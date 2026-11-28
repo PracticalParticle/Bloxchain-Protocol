@@ -46,7 +46,9 @@ type CallBehavior =
   | 'v110'
   | 'empty-string'
   | 'transport'
-  | 'rpc-internal';
+  | 'rpc-internal'
+  | 'rpc-32603-revert'
+  | 'rpc-32603-bare';
 
 function stubClient(behavior: CallBehavior): PublicClient {
   return createPublicClient({
@@ -81,6 +83,23 @@ function stubClient(behavior: CallBehavior): PublicClient {
               cause: rpc,
             });
           }
+          case 'rpc-32603-revert': {
+            // InternalRpcError -32603 *with* execution-revert text on the same node → missing selector.
+            const rpc = Object.assign(new Error('execution reverted'), {
+              name: 'InternalRpcError',
+              code: -32603,
+            });
+            throw Object.assign(new Error('execution reverted'), {
+              name: 'ContractFunctionRevertedError',
+              cause: rpc,
+            });
+          }
+          case 'rpc-32603-bare':
+            // Bare InternalRpcError -32603 without revert text → backend failure, rethrow.
+            throw Object.assign(new Error('Internal error'), {
+              name: 'InternalRpcError',
+              code: -32603,
+            });
         }
       },
     }),
@@ -193,6 +212,18 @@ export async function runProtocolVersionTests(): Promise<SurfaceTestResult[]> {
     'JSON-RPC internal error under ContractFunctionRevertedError is rethrown',
     rpcInternal !== undefined,
     rpcInternal?.slice(0, 80)
+  );
+  const rpc32603Revert = await resolveProtocolVersion(stubClient('rpc-32603-revert'), ACCOUNT);
+  add(
+    'InternalRpcError -32603 with execution-revert text resolves to 1.0.0',
+    rpc32603Revert === '1.0.0',
+    rpc32603Revert
+  );
+  const rpc32603Bare = await rejects(() => resolveProtocolVersion(stubClient('rpc-32603-bare'), ACCOUNT));
+  add(
+    'bare InternalRpcError -32603 without revert text is rethrown',
+    rpc32603Bare !== undefined,
+    rpc32603Bare?.slice(0, 80)
   );
   const misconfigured = await rejects(() => resolveProtocolVersion({} as PublicClient, ACCOUNT));
   add('a misconfigured client is rethrown, not guessed as 1.0.0', misconfigured !== undefined, misconfigured?.slice(0, 60));

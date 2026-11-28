@@ -115,6 +115,9 @@ function isBackendRpcFailure(err: unknown): boolean {
         if (typeof node.data === 'string' || (node.data && typeof node.data === 'object')) continue;
         return true;
       }
+      // Some nodes label eth_call reverts as InternalRpcError (-32603) with revert text on the same node.
+      if (name === 'InternalRpcError' && revertEvidence) continue;
+      // HTTP / timeout / bare InternalRpcError without revert evidence stay backend failures.
       return true;
     }
     // Bare JSON-RPC internal / server codes without a named viem class.
