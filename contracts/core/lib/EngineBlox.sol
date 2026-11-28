@@ -623,12 +623,17 @@ library EngineBlox {
 
     /**
      * @dev Shared approve tail for delayed approval, meta approval and request-and-approve:
-     *      EXECUTING (CEI) -> external call -> terminal status. Callers MUST have run all checks.
+     *      re-check PENDING -> EXECUTING (CEI) -> external call -> terminal status.
      * @param self The SecureOperationState to modify.
-     * @param txId The ID of a validated PENDING transaction.
+     * @param txId The ID of a PENDING transaction (re-checked here so a change during an earlier
+     *        external call - e.g. the event forwarder after `_txRequest` on request-and-approve - cannot
+     *        reach the target).
      * @return The updated TxRecord.
      */
     function _executeFromStorage(SecureOperationState storage self, uint256 txId) private returns (TxRecord memory) {
+        // CHECK: still PENDING (closes the event-forwarder window on request-and-approve)
+        _validateTxStatus(self, txId, TxStatus.PENDING);
+
         // EFFECT: Update status to EXECUTING before external call to prevent reentrancy
         self.txRecords[txId].status = TxStatus.EXECUTING;
 

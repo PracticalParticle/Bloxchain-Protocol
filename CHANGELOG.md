@@ -26,5 +26,5 @@ On-chain / EIP-712 protocol version bumps are **manual** and rare. Document them
 - **Approve / cancel** of existing transactions include the real `txId` in the digest.
 - `generateUnsignedForNewMetaTx` returns `txId = 0`; read the ledger id from the result or the `TransactionEvent` log.
 - `BaseStateMachine.protocolVersion()` returns `"1.1.0"`. Not part of `IBaseStateMachine` (ERC-165 interface id unchanged).
-- Delayed approve, meta approve, and request-and-approve share one execute path (`_executeFromStorage`).
+- Delayed approve, meta approve, and request-and-approve share one execute path (`_executeFromStorage`), which re-checks `PENDING` before setting `EXECUTING` (closes the event-forwarder window after `_txRequest` on request-and-approve).
 - **Migration:** Deployed `1.0.0` clones are unchanged. Only accounts minted from a `1.1.0` implementation/factory use the new domain and request-and-approve rule. Clients must resolve the domain per account (missing `protocolVersion` → `1.0.0`). Two different signers who sign the same intent each produce an execution; de-duplicate at the app layer if you need co-sign semantics.

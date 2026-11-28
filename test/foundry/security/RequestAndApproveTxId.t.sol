@@ -112,7 +112,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
 
     // ================================================================ race
 
-    /// Sign a config request-and-approve, interleave a PENDING request, then submit — must succeed on 1.1.0.
+    /// Sign a config request-and-approve, interleave a PENDING request, then submit - must succeed on 1.1.0.
     function test_Race_ConfigRASurvivesInterleavedRequest() public {
         EngineBlox.MetaTransaction memory ra = _signedWhitelistRA(address(0xA11CE));
         uint256 pendingId = _requestProbe(1);
