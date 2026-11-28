@@ -96,10 +96,11 @@ export async function runEip712ExportTests(): Promise<SurfaceTestResult[]> {
     },
   };
   const signer = new MetaTransactionSigner(
-    {} as any, // no reads happen on this path
+    {} as any, // no reads happen on this path: the domain version is pre-resolved
     recordingWallet,
     VERIFYING_CONTRACT,
-    { id: 31337 } as any
+    { id: 31337 } as any,
+    META_TX_DOMAIN.version
   );
 
   try {

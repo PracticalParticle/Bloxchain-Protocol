@@ -36,8 +36,8 @@ The signing process follows these security principles:
 4. **Permission Validation**: Contract-level permission checking
 5. **Entrypoint binding**: On-chain verification requires `MetaTxParams.handlerSelector` to equal the selector of the **actual** public function used to submit the meta-transaction, and `handlerContract` to equal the verifying account address (same as the EIP-712 `verifyingContract`). Do not sign one handler and submit through a different sibling wrapper.
 6. **Raw digest signing**: The contract’s `message` field is the final EIP-712 digest (`\x19\x01` ‖ domain ‖ structHash). Wallets must **not** use `personal_sign` or Viem `signMessage` on that 32-byte value—both wrap the payload with the EIP-191 “Ethereum signed message” prefix, so `ecrecover` on-chain will fail. Use `signTypedData` with the same domain/types as `EngineBlox` (see `signMetaTransactionWithWallet` in `metaTransaction.tsx`), or a direct hash-signing API such as `sign({ hash: digest })` for backend keys. There is **no ERC-1271** path: `verifySignature` requires a 65-byte ECDSA signature whose recovered address equals `metaTx.params.signer`. A contract owner can still send **direct** transactions as `msg.sender`; it cannot authorize owner-signed meta-tx the way a Safe validates signatures. Use an EOA (or equivalent ECDSA identity) as the meta-tx signer.
-7. **Per-signer sequential nonce (replay control, not a throughput bug):** On-chain, `MetaTxParams.nonce` must equal the current **`getSignerNonce(signer)`** for that signer; after a successful meta path the contract increments **only that signer’s** nonce. **Different signers** have **independent** nonce counters, so meta-transactions from distinct signers do not serialize each other. For a **single** signer, relayers must **submit in order**—parallel unrelated intents from the same address without coordination would break replay semantics. New **`SIGN_META_REQUEST_AND_APPROVE`** flows also align with sequential **`txCounter`** / `txId` allocation.
-8. **Predictable `txId` in `SIGN_META_REQUEST_AND_APPROVE`:** The next `txId` is derived from **`txCounter`**, which is observable on-chain. A griefing party could front-run to bump the counter and invalidate a pre-signed `txId`. Mitigations: **observe** `txCounter` immediately before signing, use **short deadlines**, and **monitor the mempool** for counter-bumping transactions. This is the same operational model as sequential nonces, not a missing check.
+7. **Per-signer sequential nonce (replay control):** On-chain, `MetaTxParams.nonce` must equal the current **`getSignerNonce(signer)`** for that signer; after a successful meta path the contract increments **only that signer’s** nonce. **Different signers** have **independent** nonce counters, so meta-transactions from distinct signers do not serialize each other. For a **single** signer, relayers must **submit in order**—parallel unrelated intents from the same address without coordination would break replay semantics. On protocol `1.1.0`, a **`SIGN_META_REQUEST_AND_APPROVE`** signature binds the intent and the signer nonce (not a ledger id), so two **different** signers can each land a request-and-approve in the same block.
+8. **`txId` in `SIGN_META_REQUEST_AND_APPROVE`:** On protocol **`1.1.0`**, the request-and-approve digest signs **`txRecord.txId = 0`**. The contract verifies the signature (`txId` must be 0, plus nonce, deadline, signer role) **before** creating the record, consumes the nonce, then assigns the ledger id `txCounter + 1` when the record is created and executes. A non-zero signed `txId` reverts `TransactionIdMismatch(0, txId)`. `generateUnsignedForNewMetaTx` returns `txId = 0`; read the real id from the result record or the `TransactionEvent` log (`txIdFromReceipt`), never from the preview. Approve / cancel of an **existing** transaction sign the **real** `txId` (so a signature for one pending transaction cannot be used on another with identical params). Accounts that use domain version **`1.0.0`** (no `protocolVersion()` selector) bind request-and-approve to the predicted `txCounter + 1` at signing time; any other request that creates a record first invalidates that signature (`InvalidSignature`)—observe `txCounter` just before signing, use short deadlines, or use request then meta-approve. Two different authorized signers who sign the **same** intent on `1.1.0` produce **two** executions; products that need co-sign semantics should de-duplicate at the app layer. See [Mixed fleet](#mixed-fleet-protocolversion).
 9. **No owner-driven signature invalidation:** The protocol does not provide a global "revoke all pending signatures" mechanism. Signed-but-unsubmitted meta-transactions remain valid until their **deadline** expires or the **signer's nonce** is consumed (by submitting any valid meta-tx for that signer). To invalidate a leaked signature: (a) submit a cheap no-op meta-tx to advance the signer's nonce past the leaked one, (b) rotate the signer off the role via RBAC batch, or (c) wait for deadline. A blanket "owner revoke bitmap" would be a protocol-level addition.
 
 ## Workflow Patterns
@@ -475,10 +475,22 @@ constructor(
 
 ### **EIP-712 Implementation**
 The contract implements EIP-712 with:
-- **Domain**: `Bloxchain`, version `1.0.0`
+- **Domain**: `Bloxchain`, version = the account's protocol version (the linked `EngineBlox.VERSION`, e.g. `1.1.0`; accounts without `protocolVersion()` use `1.0.0`)
 - **Chain ID**: Current blockchain chain ID
 - **Verifying Contract**: The contract address
 - **Type Hash**: Complex nested structure for MetaTransaction
+
+### Mixed fleet (`protocolVersion`)
+Accounts minted from a `1.1.0` implementation expose `protocolVersion()` (on `BaseStateMachine`), which returns `"1.1.0"`. Accounts that do not implement that selector use domain version `"1.0.0"`. Clients resolve the domain version **per account**:
+
+```text
+version = account.protocolVersion()   // e.g. "1.1.0"
+          on missing selector / revert / ""  -> "1.0.0"
+request-and-approve txId = (version == "1.0.0") ? predicted txCounter + 1 : 0
+approve / cancel txId    = the real pending txId (every generation)
+```
+
+The SDK does this for you: `MetaTransactionSigner` resolves and caches the account's version (`getProtocolVersion()`) and signs typed data with it, and the account's own helper supplies the right `txId`. For off-chain builders the SDK exports `resolveProtocolVersion(client, account)`, `requestAndApproveTxIdFor(version, predictedTxId)` and `txIdFromReceipt(receipt, { address })` (the ledger id after a request-and-approve submit). A wrong domain version fails closed (`InvalidSignature`); it never moves funds. `protocolVersion` is not part of the `IBaseStateMachine` ERC-165 interface, so interface ids stay the same across generations that share that interface.
 
 ### **Signature Verification Flow**
 1. Contract generates the EIP-712 digest (`message`) using its own implementation.

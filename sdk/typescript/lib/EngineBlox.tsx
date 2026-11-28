@@ -41,9 +41,18 @@ export class EngineBlox {
   static readonly PROTOCOL_NAME_HASH: Hex = keccak256("Bloxchain");
   
   /**
-   * Protocol version string (semver, e.g. "1.0.0"). Matches EngineBlox.sol VERSION and EIP-712 domain version.
+   * Protocol version string of the current mint generation. Matches EngineBlox.sol VERSION and the EIP-712
+   * domain version of accounts minted from it. On `1.1.0`, request-and-approve signs `txId = 0`.
+   * Resolve the domain per account with `resolveProtocolVersion` (missing `protocolVersion()` →
+   * {@link EngineBlox.LEGACY_VERSION}).
    */
-  static readonly VERSION: string = "1.0.0";
+  static readonly VERSION: string = "1.1.0";
+
+  /**
+   * EIP-712 domain version `"1.0.0"` for accounts that do not implement `protocolVersion()`.
+   * Those accounts sign request-and-approve over the predicted `txCounter + 1`.
+   */
+  static readonly LEGACY_VERSION: string = "1.0.0";
 
   // ============ FUNCTION SELECTORS ============
   

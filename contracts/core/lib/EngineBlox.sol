@@ -39,7 +39,9 @@ import "./interfaces/IEventForwarder.sol";
 library EngineBlox {
     // ============ VERSION INFORMATION ============
     bytes32 public constant PROTOCOL_NAME_HASH = keccak256("Bloxchain");
-    string public constant VERSION = "1.0.0";
+    /// @dev EIP-712 domain `version` for this Engine. With `1.1.0`, `requestAndApprove` requires signed `txRecord.txId == 0`;
+    ///      the ledger id is assigned when the record is created. Accounts linked to an older Engine use that Engine's version string.
+    string public constant VERSION = "1.1.0";
     
     // ============ SYSTEM SAFETY LIMITS ============
     // These constants define the safety range limits for system operations
@@ -484,14 +486,7 @@ library EngineBlox {
         _validateTargetWhitelist(self, self.txRecords[txId].params.executionSelector, self.txRecords[txId].params.target);
         SharedValidation.validateReleaseTime(self.txRecords[txId].releaseTime);
 
-        // EFFECT: Update status to EXECUTING before external call to prevent reentrancy
-        self.txRecords[txId].status = TxStatus.EXECUTING;
-
-        // INTERACT: External call after state update
-        (bool success, bytes memory result) = executeTransaction(self, self.txRecords[txId]);
-        
-        _completeTransaction(self, txId, success, result);
-        return self.txRecords[txId];
+        return _executeFromStorage(self, txId);
     }
 
     /**
@@ -576,22 +571,24 @@ library EngineBlox {
 
         incrementSignerNonce(self, metaTx.params.signer);
 
-        // EFFECT: Update status to EXECUTING before external call to prevent reentrancy
-        self.txRecords[txId].status = TxStatus.EXECUTING;
-
-        // INTERACT: External call after state update
-        (bool success, bytes memory result) = executeTransaction(self, self.txRecords[txId]);
-        
-        _completeTransaction(self, txId, success, result);
-        
-        return self.txRecords[txId];
+        return _executeFromStorage(self, txId);
     }
 
     /**
-     * @dev Requests and immediately approves a transaction.
+     * @dev Requests and immediately approves a transaction (one-shot meta-transaction).
      * @param self The SecureOperationState to modify.
      * @param metaTx The meta-transaction containing the signature and nonce.
-     * @return The updated TxRecord.
+     * @return The updated TxRecord (its `txId` is the ledger id assigned when the record is created).
+     * @notice The signed `metaTx.txRecord.txId` MUST be `0`. The digest binds intent (`params`, `payment`), meta-tx
+     *         params, and the per-signer nonce. The ledger id is `txCounter + 1` when the record is created; read it from
+     *         the returned record or the `TransactionEvent` log.
+     * @custom:security ORDER: verify signature (`txId` must be 0, plus nonce, deadline, signer RBAC) -> consume nonce ->
+     *         create the record -> execute from storage. No state write and no external call (event forwarder) happen before
+     *         the signature check. A non-zero signed `txId` reverts `TransactionIdMismatch(0, txId)`.
+     *         Calldata `txRecord.releaseTime`, `status`, `message` and `resultHash` are ignored; the record is built from
+     *         the signed `params` and `payment` only.
+     * @custom:security Two different authorized signers who sign the same intent each produce their own execution.
+     *         To invalidate an outstanding signature: deadline expiry, consume the signer nonce, or revoke the role.
      */
     function requestAndApprove(
         SecureOperationState storage self,
@@ -604,7 +601,12 @@ library EngineBlox {
 
         _validateAttachedPaymentPolicy(self, metaTx.txRecord.payment);
 
-        TxRecord memory txRecord = _txRequest(
+        // CHECK: verify the intent signature (signed txId must be 0) before any state write
+        _verifyNewMetaTxSignature(self, metaTx);
+        incrementSignerNonce(self, metaTx.params.signer);
+
+        // EFFECT: create the record (ledger id assigned here) then execute
+        uint256 txId = _txRequest(
             self,
             metaTx.txRecord.params.requester,
             metaTx.txRecord.params.target,
@@ -614,10 +616,32 @@ library EngineBlox {
             metaTx.txRecord.params.executionSelector,
             metaTx.txRecord.params.executionParams,
             metaTx.txRecord.payment
-        );
+        ).txId;
 
-        metaTx.txRecord = txRecord;
-        return _txApprovalWithMetaTx(self, metaTx);
+        return _executeFromStorage(self, txId);
+    }
+
+    /**
+     * @dev Shared approve tail for delayed approval, meta approval and request-and-approve:
+     *      re-check PENDING -> EXECUTING (CEI) -> external call -> terminal status.
+     * @param self The SecureOperationState to modify.
+     * @param txId The ID of a PENDING transaction (re-checked here so a change during an earlier
+     *        external call - e.g. the event forwarder after `_txRequest` on request-and-approve - cannot
+     *        reach the target).
+     * @return The updated TxRecord.
+     */
+    function _executeFromStorage(SecureOperationState storage self, uint256 txId) private returns (TxRecord memory) {
+        // CHECK: still PENDING (closes the event-forwarder window on request-and-approve)
+        _validateTxStatus(self, txId, TxStatus.PENDING);
+
+        // EFFECT: Update status to EXECUTING before external call to prevent reentrancy
+        self.txRecords[txId].status = TxStatus.EXECUTING;
+
+        // INTERACT: External call after state update
+        (bool success, bytes memory result) = executeTransaction(self, self.txRecords[txId]);
+
+        _completeTransaction(self, txId, success, result);
+        return self.txRecords[txId];
     }
 
     /**
@@ -1757,7 +1781,9 @@ library EngineBlox {
     }
 
     /**
-     * @dev Verifies the signature of a meta-transaction with detailed error reporting
+     * @dev Verifies the signature of a meta-transaction over an existing pending transaction (approve / cancel).
+     *      The digest binds the real, stored `txId`. Two PENDING transactions with identical params, payment and release
+     *      time differ only by `txId`, so a signature for one cannot be used on the other.
      * @param self The SecureOperationState to check against
      * @param metaTx The meta-transaction containing the signature to verify
      * @return True if the signature is valid, false otherwise
@@ -1768,10 +1794,33 @@ library EngineBlox {
         SecureOperationState storage self,
         MetaTransaction memory metaTx
     ) private view returns (bool) {
-        // Basic validation
-        SharedValidation.validateSignatureLength(metaTx.signature);
+        // Approve/cancel: digest includes the real PENDING txId
         _validateTxStatus(self, metaTx.txRecord.txId, TxStatus.PENDING);
-        
+        return _verifyMetaTxCommon(self, metaTx);
+    }
+
+    /**
+     * @dev Verifies a request-and-approve signature before any state write. The signed `txId` must be `0`; the ledger id
+     *      is assigned when the record is created. Reverts on any failure.
+     * @param self The SecureOperationState to check against
+     * @param metaTx The meta-transaction containing the signature to verify
+     */
+    function _verifyNewMetaTxSignature(SecureOperationState storage self, MetaTransaction memory metaTx) private view {
+        SharedValidation.validateTransactionId(metaTx.txRecord.txId, 0);
+        _verifyMetaTxCommon(self, metaTx);
+    }
+
+    /**
+     * @dev Checks shared by meta approve/cancel (`verifySignature`) and request-and-approve (`_verifyNewMetaTxSignature`):
+     *      signature length, requester, chain id, deadline, gas price, signer nonce, handler-contract binding,
+     *      signer RBAC (handler + execution selector) and EIP-712 recovery. Reverts on any failure.
+     * @param self The SecureOperationState to check against
+     * @param metaTx The meta-transaction containing the signature to verify
+     * @return True if the signature is valid
+     */
+    function _verifyMetaTxCommon(SecureOperationState storage self, MetaTransaction memory metaTx) private view returns (bool) {
+        SharedValidation.validateSignatureLength(metaTx.signature);
+
         // Transaction parameters validation
         SharedValidation.validateNotZeroAddress(metaTx.txRecord.params.requester);
         
@@ -1784,11 +1833,6 @@ library EngineBlox {
         
         // Validate signer-specific nonce
         SharedValidation.validateNonce(metaTx.params.nonce, getSignerNonce(self, metaTx.params.signer));
-
-        // txId validation for new meta transactions
-        if (metaTx.params.action == TxAction.SIGN_META_REQUEST_AND_APPROVE) {
-            SharedValidation.validateTransactionId(metaTx.txRecord.txId, self.txCounter);
-        }
 
         // Bind signed handlerContract to the verifying contract (EIP-712 verifyingContract).
         // NOTE: Entrypoint binding to the wrapper selector (msg.sig) must be enforced in the wrapper context
@@ -1819,7 +1863,7 @@ library EngineBlox {
      *      matching domain + types:
      *
      *      - primaryType: MetaTransaction
-     *      - domain: { name: "Bloxchain", version: "1.0.0", chainId, verifyingContract }
+     *      - domain: { name: "Bloxchain", version: VERSION ("1.1.0"), chainId, verifyingContract }
      *      - types: MetaTransaction, MetaTxRecord, TxParams, MetaTxParams, PaymentDetails
      *
      *      Integrators MAY:
@@ -1906,7 +1950,7 @@ library EngineBlox {
      *      Integrators have two equivalent options:
      *      - Use typed-data signing (eth_signTypedData_v4 / signTypedData) with:
      *          - primaryType: MetaTransaction
-     *          - domain: { name: "Bloxchain", version: "1.0.0", chainId, verifyingContract }
+     *          - domain: { name: "Bloxchain", version: VERSION ("1.1.0"), chainId, verifyingContract }
      *          - types: MetaTransaction, MetaTxRecord, TxParams, MetaTxParams, PaymentDetails
      *        In this case the wallet computes the same digest as generateMessageHash and signs it.
      *      - Sign the digest returned by generateMessageHash as a raw hash—e.g.
@@ -1955,7 +1999,10 @@ library EngineBlox {
 
 
     /**
-     * @dev Creates a meta-transaction for a new operation
+     * @dev Creates an unsigned meta-transaction for a new (request-and-approve) operation.
+     * @notice The returned `txRecord.txId` is `0` and `message` is the digest over that value. Preview fields
+     *         (`releaseTime`, `status`) are informational; the ledger id is assigned when `requestAndApprove` creates
+     *         the record. Read it from the result or the `TransactionEvent` log, not from this preview.
      */
     function generateUnsignedForNewMetaTx(
         SecureOperationState storage self,
@@ -1975,6 +2022,7 @@ library EngineBlox {
             txParams.executionParams,
             _emptyPayment()
         );
+        txRecord.txId = 0; // request-and-approve signs 0; ledger id is assigned when the record is created
 
          return generateMetaTransaction(self, txRecord, metaTxParams);
     }
