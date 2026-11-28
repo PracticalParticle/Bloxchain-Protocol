@@ -39,7 +39,14 @@ const ACCOUNT = '0x00000000000000000000000000000000000000a1' as Address;
 const SIGNER = '0x00000000000000000000000000000000000000b2' as Address;
 const CHAIN_ID = 31337;
 
-type CallBehavior = 'zero-data' | 'revert' | 'v110' | 'empty-string' | 'transport' | 'rpc-internal';
+type CallBehavior =
+  | 'zero-data'
+  | 'revert'
+  | 'revert-neg'
+  | 'v110'
+  | 'empty-string'
+  | 'transport'
+  | 'rpc-internal';
 
 function stubClient(behavior: CallBehavior): PublicClient {
   return createPublicClient({
@@ -53,6 +60,9 @@ function stubClient(behavior: CallBehavior): PublicClient {
             return '0x';
           case 'revert':
             throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' });
+          case 'revert-neg':
+            // Some nodes surface eth_call reverts under a negative server code with revert text.
+            throw Object.assign(new Error('execution reverted'), { code: -32000, data: '0x' });
           case 'v110':
             return encodeAbiParameters([{ type: 'string' }], ['1.1.0']);
           case 'empty-string':
@@ -61,6 +71,7 @@ function stubClient(behavior: CallBehavior): PublicClient {
             throw new HttpRequestError({ url: 'http://stub.invalid', details: 'connection refused' });
           case 'rpc-internal': {
             // Node JSON-RPC -32603 wrapped under a ContractFunctionRevertedError name (duplicate-viem shape).
+            // Cause message is *not* execution-revert evidence — must rethrow, not fall back to 1.0.0.
             const rpc = Object.assign(new Error('Internal error'), {
               name: 'RpcRequestError',
               code: -32603,
@@ -165,6 +176,12 @@ export async function runProtocolVersionTests(): Promise<SurfaceTestResult[]> {
   add('empty return data (no selector) resolves to 1.0.0', v0 === '1.0.0', v0);
   const vr = await resolveProtocolVersion(stubClient('revert'), ACCOUNT);
   add('revert (no selector) resolves to 1.0.0', vr === '1.0.0', vr);
+  const vrNeg = await resolveProtocolVersion(stubClient('revert-neg'), ACCOUNT);
+  add(
+    'negative-code execution revert (no selector) resolves to 1.0.0',
+    vrNeg === '1.0.0',
+    vrNeg
+  );
   const ve = await resolveProtocolVersion(stubClient('empty-string'), ACCOUNT);
   add('empty string resolves to 1.0.0', ve === '1.0.0', ve);
   const v1 = await resolveProtocolVersion(stubClient('v110'), ACCOUNT);

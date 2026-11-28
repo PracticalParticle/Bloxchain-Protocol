@@ -63,11 +63,17 @@ const BACKEND_RPC_ERROR_NAMES = new Set([
 /** JSON-RPC eth_call execution-revert code; anything else on an RpcRequestError is a backend failure. */
 const ETH_CALL_EXECUTION_REVERTED = 3;
 
+/** Providers sometimes attach execution-revert text to non-3 / negative JSON-RPC codes. */
+const EXECUTION_REVERT_HINT = /execution reverted|evm execution error/i;
+
 type ErrorNode = {
   name?: string;
   code?: unknown;
   cause?: unknown;
   data?: unknown;
+  message?: unknown;
+  details?: unknown;
+  shortMessage?: unknown;
 };
 
 function walkErrorChain(err: unknown): ErrorNode[] {
@@ -80,28 +86,42 @@ function walkErrorChain(err: unknown): ErrorNode[] {
   return nodes;
 }
 
+/** True when *this* node (not a parent) looks like an on-chain eth_call revert answer. */
+function hasExecutionRevertEvidence(node: ErrorNode): boolean {
+  for (const part of [node.message, node.details, node.shortMessage]) {
+    if (typeof part === 'string' && EXECUTION_REVERT_HINT.test(part)) return true;
+  }
+  return false;
+}
+
 /**
  * True when the failure is a transport or JSON-RPC backend problem (timeout, -32603, HTTP, etc.),
  * not an on-chain execution answer for `protocolVersion()`.
+ *
+ * Numeric rejection (`code !== 3`, `code <= -32000`) runs only after checking this node's
+ * message/details for execution-revert evidence — some nodes surface missing-selector reverts
+ * under negative codes. `-32603` / other server codes without that evidence stay backend failures.
  */
 function isBackendRpcFailure(err: unknown): boolean {
   for (const node of walkErrorChain(err)) {
     const name = node.name ?? '';
+    const code = typeof node.code === 'number' ? node.code : Number(node.code);
+    const revertEvidence = hasExecutionRevertEvidence(node);
+
     if (BACKEND_RPC_ERROR_NAMES.has(name)) {
-      // eth_call revert is often an RpcRequestError with code 3 (or data present). Keep that as a contract answer.
+      // eth_call revert is often an RpcRequestError with code 3, revert text, or data. Keep as contract answer.
       if (name === 'RpcRequestError') {
-        const code = typeof node.code === 'number' ? node.code : Number(node.code);
-        // Explicit non-revert RPC codes (-32603, -32000, …) are backend failures even if wrapped later.
-        if (Number.isFinite(code) && code !== ETH_CALL_EXECUTION_REVERTED) return true;
-        if (code === ETH_CALL_EXECUTION_REVERTED) continue;
+        if (code === ETH_CALL_EXECUTION_REVERTED || revertEvidence) continue;
         if (typeof node.data === 'string' || (node.data && typeof node.data === 'object')) continue;
         return true;
       }
       return true;
     }
     // Bare JSON-RPC internal / server codes without a named viem class.
-    const code = typeof node.code === 'number' ? node.code : Number(node.code);
-    if (Number.isFinite(code) && code <= -32000) return true;
+    if (Number.isFinite(code) && code <= -32000) {
+      if (revertEvidence) continue;
+      return true;
+    }
   }
   return false;
 }
