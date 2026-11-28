@@ -39,7 +39,7 @@ const ACCOUNT = '0x00000000000000000000000000000000000000a1' as Address;
 const SIGNER = '0x00000000000000000000000000000000000000b2' as Address;
 const CHAIN_ID = 31337;
 
-type CallBehavior = 'zero-data' | 'revert' | 'v110' | 'empty-string' | 'transport';
+type CallBehavior = 'zero-data' | 'revert' | 'v110' | 'empty-string' | 'transport' | 'rpc-internal';
 
 function stubClient(behavior: CallBehavior): PublicClient {
   return createPublicClient({
@@ -59,6 +59,17 @@ function stubClient(behavior: CallBehavior): PublicClient {
             return encodeAbiParameters([{ type: 'string' }], ['']);
           case 'transport':
             throw new HttpRequestError({ url: 'http://stub.invalid', details: 'connection refused' });
+          case 'rpc-internal': {
+            // Node JSON-RPC -32603 wrapped under a ContractFunctionRevertedError name (duplicate-viem shape).
+            const rpc = Object.assign(new Error('Internal error'), {
+              name: 'RpcRequestError',
+              code: -32603,
+            });
+            throw Object.assign(new Error('execution reverted'), {
+              name: 'ContractFunctionRevertedError',
+              cause: rpc,
+            });
+          }
         }
       },
     }),
@@ -160,6 +171,12 @@ export async function runProtocolVersionTests(): Promise<SurfaceTestResult[]> {
   add('protocolVersion() == "1.1.0" resolves to 1.1.0', v1 === '1.1.0', v1);
   const transportErr = await rejects(() => resolveProtocolVersion(stubClient('transport'), ACCOUNT));
   add('transport failure is rethrown, not guessed as 1.0.0', transportErr !== undefined, transportErr?.slice(0, 60));
+  const rpcInternal = await rejects(() => resolveProtocolVersion(stubClient('rpc-internal'), ACCOUNT));
+  add(
+    'JSON-RPC internal error under ContractFunctionRevertedError is rethrown',
+    rpcInternal !== undefined,
+    rpcInternal?.slice(0, 80)
+  );
   const misconfigured = await rejects(() => resolveProtocolVersion({} as PublicClient, ACCOUNT));
   add('a misconfigured client is rethrown, not guessed as 1.0.0', misconfigured !== undefined, misconfigured?.slice(0, 60));
 

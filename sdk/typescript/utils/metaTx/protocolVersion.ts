@@ -45,14 +45,76 @@ const MISSING_SELECTOR_ERROR_NAMES = new Set([
 ]);
 
 /**
- * Walks the `cause` chain by error **name**, not `instanceof`: the client may come from a different viem copy
- * than the SDK (duplicate installs), and `instanceof BaseError` is false across copies.
+ * Transport / node backend failures. These must not be treated as "no selector" even when viem wraps them
+ * under a `ContractFunction*` name (duplicate viem copies make `instanceof` unreliable across packages).
  */
-function isMissingSelectorError(err: unknown): boolean {
+const BACKEND_RPC_ERROR_NAMES = new Set([
+  'HttpRequestError',
+  'TimeoutError',
+  'WebSocketRequestError',
+  'RpcRequestError',
+  'InternalRpcError',
+  'ProviderRpcError',
+  'LimitExceededRpcError',
+  'ResourceUnavailableRpcError',
+  'TransactionRejectedRpcError'
+]);
+
+/** JSON-RPC eth_call execution-revert code; anything else on an RpcRequestError is a backend failure. */
+const ETH_CALL_EXECUTION_REVERTED = 3;
+
+type ErrorNode = {
+  name?: string;
+  code?: unknown;
+  cause?: unknown;
+  data?: unknown;
+};
+
+function walkErrorChain(err: unknown): ErrorNode[] {
+  const nodes: ErrorNode[] = [];
   let e: unknown = err;
   for (let depth = 0; e && depth < 16; depth++) {
-    if (MISSING_SELECTOR_ERROR_NAMES.has((e as Error).name ?? '')) return true;
-    e = (e as { cause?: unknown }).cause;
+    nodes.push(e as ErrorNode);
+    e = (e as ErrorNode).cause;
+  }
+  return nodes;
+}
+
+/**
+ * True when the failure is a transport or JSON-RPC backend problem (timeout, -32603, HTTP, etc.),
+ * not an on-chain execution answer for `protocolVersion()`.
+ */
+function isBackendRpcFailure(err: unknown): boolean {
+  for (const node of walkErrorChain(err)) {
+    const name = node.name ?? '';
+    if (BACKEND_RPC_ERROR_NAMES.has(name)) {
+      // eth_call revert is often an RpcRequestError with code 3 (or data present). Keep that as a contract answer.
+      if (name === 'RpcRequestError') {
+        const code = typeof node.code === 'number' ? node.code : Number(node.code);
+        // Explicit non-revert RPC codes (-32603, -32000, …) are backend failures even if wrapped later.
+        if (Number.isFinite(code) && code !== ETH_CALL_EXECUTION_REVERTED) return true;
+        if (code === ETH_CALL_EXECUTION_REVERTED) continue;
+        if (typeof node.data === 'string' || (node.data && typeof node.data === 'object')) continue;
+        return true;
+      }
+      return true;
+    }
+    // Bare JSON-RPC internal / server codes without a named viem class.
+    const code = typeof node.code === 'number' ? node.code : Number(node.code);
+    if (Number.isFinite(code) && code <= -32000) return true;
+  }
+  return false;
+}
+
+/**
+ * Walks the `cause` chain by error **name**, not `instanceof`: the client may come from a different viem copy
+ * than the SDK (duplicate installs), and `instanceof BaseError` is false across copies.
+ * Backend / transport failures are never classified as a missing selector.
+ */
+function isMissingSelectorError(err: unknown): boolean {
+  if (isBackendRpcFailure(err)) return false;
+  for (const node of walkErrorChain(err)) {
+    if (MISSING_SELECTOR_ERROR_NAMES.has(node.name ?? '')) return true;
   }
   return false;
 }
