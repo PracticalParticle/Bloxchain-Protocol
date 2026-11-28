@@ -587,6 +587,20 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
     }
 
     /**
+     * @dev Returns the EngineBlox protocol version this contract was compiled and linked against.
+     *      It equals the EIP-712 domain `version` used for this contract's meta-transactions.
+     * @return The protocol version string (`"1.1.0"` for the L5a mint generation)
+     * @notice Fleet discovery for mixed generations: `1.1.0` signs request-and-approve with `txId = 0` (sentinel);
+     *         pre-L5a deployments (`1.0.0`) have **no** `protocolVersion` selector, so clients MUST treat a missing
+     *         selector, a revert or an empty string as domain `1.0.0` (predicted-`txId` request-and-approve).
+     *         Compile-time constant inlined in the wrapper: no call into the external EngineBlox library.
+     *         Intentionally NOT part of `IBaseStateMachine`, so the ERC-165 interface id stays stable across generations.
+     */
+    function protocolVersion() public pure returns (string memory) {
+        return EngineBlox.VERSION;
+    }
+
+    /**
      * @dev Returns the time lock period
      * @return The time lock period in seconds
      */
