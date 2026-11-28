@@ -234,6 +234,42 @@ export function readInnerOutcomes(
 }
 
 /**
+ * The ledger `txId` a transaction created or touched on one Blox, read from its `TransactionEvent` logs.
+ *
+ * Use it after a request-and-approve submit: on protocol `1.1.0` (L5a) the signed record carries the
+ * sentinel `txId = 0` and the real id is assigned at inclusion, so the preview id is never the ledger id.
+ *
+ * @param receiptOrLogs A transaction receipt, or just its logs
+ * @param options `address` scopes to one Blox (recommended when the receipt may touch several)
+ * @returns The single txId, or `undefined` when the receipt has no Blox `TransactionEvent`
+ * @throws Error when the scoped logs reference more than one txId
+ */
+export function txIdFromReceipt(
+  receiptOrLogs: TransactionReceipt | { logs: readonly LogLike[] } | readonly LogLike[],
+  options: { address?: Address } = {}
+): bigint | undefined {
+  const logs: readonly LogLike[] = Array.isArray(receiptOrLogs)
+    ? (receiptOrLogs as readonly LogLike[])
+    : ((receiptOrLogs as { logs: readonly LogLike[] }).logs ?? []);
+  const wanted = options.address?.toLowerCase();
+  const ids = new Set<bigint>();
+  for (const log of logs) {
+    if (wanted && log.address?.toLowerCase() !== wanted) continue;
+    let decoded: any;
+    try {
+      decoded = decodeEventLog({ abi: ENGINE_BLOX_EVENTS_ABI, data: log.data, topics: log.topics as [Hex, ...Hex[]] });
+    } catch {
+      continue;
+    }
+    if (decoded.eventName === 'TransactionEvent') ids.add(decoded.args.txId as bigint);
+  }
+  if (ids.size > 1) {
+    throw new Error(`txIdFromReceipt: receipt references ${ids.size} txIds (${[...ids].join(', ')}); pass options.address`);
+  }
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
+/**
  * Thrown by {@link assertInnerSuccess} when a transaction mined but the Blox
  * recorded the work as failed.
  */
