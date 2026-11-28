@@ -95,7 +95,7 @@ EIP-712 today uses `keccak256(bytes(VERSION))`. Treat a `VERSION` string change 
 
 ### Mixed fleets (`protocolVersion()`)
 
-Clones are immutable: an account keeps the EngineBlox it was linked against. From `1.1.0`, `BaseStateMachine.protocolVersion()` returns the compiled `EngineBlox.VERSION`. Earlier accounts have no such selector, so clients treat **missing selector / revert / empty string as `1.0.0`**. The SDK resolves the EIP-712 domain version per account (`resolveProtocolVersion`, used by `MetaTransactionSigner`), never from the static `EngineBlox.VERSION` alone. `EngineBlox.LEGACY_VERSION` (`1.0.0`) stays available for legacy domain building. `protocolVersion` is not part of `IBaseStateMachine`, so ERC-165 interface ids do not change between generations.
+Clones are immutable: an account keeps the EngineBlox it is linked against. On `1.1.0`, `BaseStateMachine.protocolVersion()` returns the compiled `EngineBlox.VERSION`. Accounts that do not implement that selector use domain version `1.0.0` (treat **missing selector / revert / empty string as `1.0.0`**). The SDK resolves the EIP-712 domain version per account (`resolveProtocolVersion`, used by `MetaTransactionSigner`), never from the static `EngineBlox.VERSION` alone. `EngineBlox.LEGACY_VERSION` (`1.0.0`) is available for building domain `1.0.0` typed data. `protocolVersion` is not part of `IBaseStateMachine`, so ERC-165 interface ids stay the same across generations that share that interface.
 
 ## Release automation (Release Please)
 

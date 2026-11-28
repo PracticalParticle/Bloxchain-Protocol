@@ -508,8 +508,8 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
 
   /**
    * @dev EIP-712 domain version this account verifies meta-transactions against.
-   *      Reads `protocolVersion()` (`"1.1.0"` on L5a mints). Pre-L5a clones have no such selector, so a
-   *      missing selector / revert / empty string resolves to `"1.0.0"`. Transport errors are rethrown.
+   *      Reads `protocolVersion()` when present. A missing selector / revert / empty string resolves to `"1.0.0"`.
+   *      Transport errors are rethrown.
    * @return The protocol (domain) version string
    */
   async protocolVersion(): Promise<string> {

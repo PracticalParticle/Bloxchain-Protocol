@@ -1,7 +1,7 @@
 import { Address, PublicClient, Hex, decodeAbiParameters } from 'viem';
 import { MetaTransaction, TxRecord, PaymentDetails, TxParams } from '../interfaces/lib.index.js';
 import { TxAction, TxStatus } from '../types/lib.index.js';
-import { resolveProtocolVersion, usesRequestAndApproveSentinel } from './metaTx/protocolVersion.js';
+import { resolveProtocolVersion, usesRequestAndApproveZeroTxId } from './metaTx/protocolVersion.js';
 
 export class ContractValidations {
   constructor(
@@ -57,24 +57,24 @@ export class ContractValidations {
 
     // Validate transaction record
     const isRequestAndApprove = Number(metaTx.params.action) === TxAction.SIGN_META_REQUEST_AND_APPROVE;
-    const sentinel = isRequestAndApprove
-      && usesRequestAndApproveSentinel(
+    const zeroTxId = isRequestAndApprove
+      && usesRequestAndApproveZeroTxId(
         options.protocolVersion ?? await resolveProtocolVersion(this.client, metaTx.params.handlerContract)
       );
-    await this.validateTxRecord(metaTx.txRecord, sentinel);
+    await this.validateTxRecord(metaTx.txRecord, zeroTxId);
   }
 
   /**
    * @notice Validates a transaction record's parameters
    * @param txRecord The transaction record to validate
-   * @param requestAndApproveSentinel True only for a request-and-approve on an L5a (`1.1.0`+) account, where the
-   *        signed `txId` must be the sentinel `0`. Every other meta-transaction signs a real, positive `txId`.
+   * @param requestAndApproveZeroTxId True for request-and-approve on protocol `1.1.0+`, where the signed `txId`
+   *        must be `0`. Every other meta-transaction signs a real, positive `txId`.
    * @throws Error if any validation fails
    * @private
    */
-  private async validateTxRecord(txRecord: TxRecord, requestAndApproveSentinel = false): Promise<void> {
-    // Validate txId: sentinel 0 for L5a request-and-approve, a real id everywhere else
-    if (requestAndApproveSentinel) {
+  private async validateTxRecord(txRecord: TxRecord, requestAndApproveZeroTxId = false): Promise<void> {
+    // Validate txId: 0 for request-and-approve on 1.1.0+, a real id everywhere else
+    if (requestAndApproveZeroTxId) {
       if (BigInt(txRecord.txId) !== 0n) {
         throw new Error("Request-and-approve on protocol 1.1.0+ must sign txId 0 (assigned on submit)");
       }

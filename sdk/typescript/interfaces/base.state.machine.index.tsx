@@ -99,7 +99,7 @@ export interface IBaseStateMachine {
   getSupportedRoles(readAs?: Address): Promise<Hex[]>;
   getSupportedFunctions(readAs?: Address): Promise<Hex[]>;
   getTimeLockPeriodSec(): Promise<bigint>;
-  /** EIP-712 domain version of this account (`1.1.0` on L5a mints; `1.0.0` when `protocolVersion()` is missing). */
+  /** EIP-712 domain version of this account (`protocolVersion()` when present; `"1.0.0"` when missing). */
   protocolVersion(): Promise<string>;
   initialized(): Promise<boolean>;
 

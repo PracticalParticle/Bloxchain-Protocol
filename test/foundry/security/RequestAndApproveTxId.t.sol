@@ -11,18 +11,16 @@ import "../../../contracts/core/lib/utils/SharedValidation.sol";
 import "../../../contracts/core/lib/EngineBlox.sol";
 
 /**
- * @title L5aRequestAndApproveSentinelTest
- * @dev SPEC-2026-0195 (L5a) acceptance for protocol `1.1.0`:
- *      - request-and-approve (R&A) signs `txId = 0`; verify -> nonce++ -> create -> execute (shape S3)
- *      - approve / cancel of existing txs (P3) keep the real `txId` in the digest
- *      - `BaseStateMachine.protocolVersion()` exposes the domain version for mixed-fleet clients
- *      AC1 race, AC2 sentinel + replay, AC3 F-P3 approve + cancel, AC4 multi-signer, path confusion both ways.
+ * @title RequestAndApproveTxIdTest
+ * @dev Protocol `1.1.0` request-and-approve signs `txId = 0` (verify -> nonce++ -> create -> execute).
+ *      Meta approve / cancel of existing transactions keep the real `txId` in the digest.
+ *      `BaseStateMachine.protocolVersion()` exposes the EIP-712 domain version for mixed-fleet clients.
  */
-contract L5aRequestAndApproveSentinelTest is CommonBase {
+contract RequestAndApproveTxIdTest is CommonBase {
     bytes4 internal constant PROBE_SELECTOR = bytes4(keccak256("executeWithParams(uint256,address)"));
-    bytes32 internal constant PROBE_OP = keccak256("L5A_PROBE");
-    /// @dev `type(IBaseStateMachine).interfaceId` before L5a (protocol tip 70a212cc). Must not change.
-    bytes4 internal constant IBASE_STATE_MACHINE_ID_PRE_L5A = 0xc721b6bc;
+    bytes32 internal constant PROBE_OP = keccak256("RA_TXID_PROBE");
+    /// @dev `type(IBaseStateMachine).interfaceId` Pinned ERC-165 id for IBaseStateMachine. Must not change.
+    bytes4 internal constant IBASE_STATE_MACHINE_INTERFACE_ID = 0xc721b6bc;
 
     uint256 internal constant SIGNER_B_KEY = 0xB0B1;
     uint256 internal constant SIGNER_C_KEY = 0xC0C1;
@@ -48,7 +46,7 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         IGuardController.GuardConfigAction[] memory g = new IGuardController.GuardConfigAction[](2);
         g[0] = IGuardController.GuardConfigAction({
             actionType: IGuardController.GuardConfigActionType.REGISTER_FUNCTION,
-            data: abi.encode("executeWithParams(uint256,address)", "L5A_PROBE", all)
+            data: abi.encode("executeWithParams(uint256,address)", "RA_TXID_PROBE", all)
         });
         g[1] = IGuardController.GuardConfigAction({
             actionType: IGuardController.GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
@@ -62,16 +60,16 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         ownerActs[1] = EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE;
         ownerActs[2] = EngineBlox.TxAction.SIGN_META_APPROVE;
         ownerActs[3] = EngineBlox.TxAction.SIGN_META_CANCEL;
-        _grantRole("L5A_OWNER_PROBE", _one(owner), _perm1(PROBE_SELECTOR, ownerActs));
+        _grantRole("RA_TXID_OWNER_PROBE", _one(owner), _perm1(PROBE_SELECTOR, ownerActs));
 
         // Broadcaster submits every meta action on PROBE.
         EngineBlox.TxAction[] memory bcActs = new EngineBlox.TxAction[](3);
         bcActs[0] = EngineBlox.TxAction.EXECUTE_META_REQUEST_AND_APPROVE;
         bcActs[1] = EngineBlox.TxAction.EXECUTE_META_APPROVE;
         bcActs[2] = EngineBlox.TxAction.EXECUTE_META_CANCEL;
-        _grantRole("L5A_BROADCASTER_PROBE", _one(broadcaster), _perm1(PROBE_SELECTOR, bcActs));
+        _grantRole("RA_TXID_BROADCASTER_PROBE", _one(broadcaster), _perm1(PROBE_SELECTOR, bcActs));
 
-        // Two independent R&A signers (neither is the owner).
+        // Two independent request-and-approve signers (neither is the owner).
         EngineBlox.TxAction[] memory raOnly = new EngineBlox.TxAction[](1);
         raOnly[0] = EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE;
         EngineBlox.FunctionPermission[] memory signerPerms = new EngineBlox.FunctionPermission[](2);
@@ -80,28 +78,28 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         address[] memory signers = new address[](2);
         signers[0] = signerB;
         signers[1] = signerC;
-        _grantRole("L5A_RA_SIGNERS", signers, signerPerms);
+        _grantRole("RA_TXID_SIGNERS", signers, signerPerms);
     }
 
     // ================================================================ protocolVersion (R2)
 
-    function test_L5a_ProtocolVersionIs110() public view {
+    function test_ProtocolVersionIs110() public view {
         assertEq(accountBlox.protocolVersion(), "1.1.0");
         assertEq(accountBlox.protocolVersion(), EngineBlox.VERSION, "wrapper constant == linked engine VERSION");
     }
 
     /// `protocolVersion` must stay OUT of IBaseStateMachine so ERC-165 ids match across generations.
-    function test_L5a_IBaseStateMachineInterfaceIdUnchanged() public view {
-        assertEq(type(IBaseStateMachine).interfaceId, IBASE_STATE_MACHINE_ID_PRE_L5A);
-        assertTrue(accountBlox.supportsInterface(IBASE_STATE_MACHINE_ID_PRE_L5A));
+    function test_IBaseStateMachineInterfaceIdUnchanged() public view {
+        assertEq(type(IBaseStateMachine).interfaceId, IBASE_STATE_MACHINE_INTERFACE_ID);
+        assertTrue(accountBlox.supportsInterface(IBASE_STATE_MACHINE_INTERFACE_ID));
     }
 
     // ================================================================ helper digest (R1)
 
-    /// The new-meta helper emits the sentinel and its digest is the digest the engine verifies.
-    function test_L5a_HelperEmitsSentinelDigest() public {
+    /// The new-meta helper emits txId 0 and its digest is the digest the engine verifies.
+    function test_HelperEmitsZeroTxIdDigest() public {
         EngineBlox.MetaTransaction memory ra = _unsignedProbeRA(owner, 1);
-        assertEq(ra.txRecord.txId, 0, "helper must emit sentinel txId 0");
+        assertEq(ra.txRecord.txId, 0, "helper must emit txId 0");
         assertTrue(ra.message != bytes32(0), "helper must return the digest");
         // Sign the helper digest; it lands, so the engine hashed txId 0 too.
         ra.signature = _sign(owner, ra.message);
@@ -112,10 +110,10 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         _assertCompleted(id);
     }
 
-    // ================================================================ AC1 race
+    // ================================================================ race
 
-    /// Raw race: sign a config R&A, interleave a PENDING request, submit. `InvalidSignature` on 1.0.0; lands on 1.1.0.
-    function test_L5a_AC1_ConfigRASurvivesInterleavedRequest() public {
+    /// Sign a config request-and-approve, interleave a PENDING request, then submit — must succeed on 1.1.0.
+    function test_Race_ConfigRASurvivesInterleavedRequest() public {
         EngineBlox.MetaTransaction memory ra = _signedWhitelistRA(address(0xA11CE));
         uint256 pendingId = _requestProbe(1);
         vm.prank(broadcaster);
@@ -125,8 +123,8 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(uint8(_status(pendingId)), uint8(EngineBlox.TxStatus.PENDING), "interleaved request untouched");
     }
 
-    /// Same race on the generic execution R&A path, with several interleaved requests.
-    function test_L5a_AC1_ExecutionRASurvivesInterleavedRequests() public {
+    /// Same interleaved-request scenario on the generic execution request-and-approve path.
+    function test_Race_ExecutionRASurvivesInterleavedRequests() public {
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 42);
         _requestProbe(1);
         _requestProbe(2);
@@ -138,10 +136,10 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(mockTarget.data(), abi.encode(uint256(42), address(0xBEEF)));
     }
 
-    // ================================================================ AC2 sentinel + replay
+    // ================================================================ non-zero txId + replay
 
-    /// Sentinel is mandatory: the old predicted id is rejected before any state write.
-    function test_L5a_AC2_RejectsPredictedTxId() public {
+    /// Signed txId must be 0: a predicted ledger id is rejected before any state write.
+    function test_RejectsPredictedTxId() public {
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 7);
         uint256 predicted = _nextTxId();
         ra.txRecord.txId = predicted;
@@ -153,7 +151,7 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(_nextTxId(), predicted, "no record created");
     }
 
-    function testFuzz_L5a_AC2_RejectsAnyNonZeroTxId(uint256 smuggled) public {
+    function testFuzz_RejectsAnyNonZeroTxId(uint256 smuggled) public {
         vm.assume(smuggled != 0);
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 7);
         ra.txRecord.txId = smuggled;
@@ -162,8 +160,8 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         accountBlox.requestAndApproveExecution(ra);
     }
 
-    /// Replay: the same R&A signature cannot be included twice (per-signer nonce consumed before create).
-    function test_L5a_AC2_ReplayRejected() public {
+    /// Replay: the same request-and-approve signature cannot be included twice (per-signer nonce consumed before create).
+    function test_ReplayRejected() public {
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 8);
         vm.prank(broadcaster);
         uint256 id = accountBlox.requestAndApproveExecution(ra);
@@ -176,7 +174,7 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
     }
 
     /// Calldata-only record fields are ignored: the record is built from the signed params + payment.
-    function test_L5a_IgnoresUnsignedRecordFields() public {
+    function test_IgnoresUnsignedRecordFields() public {
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 9);
         ra.txRecord.releaseTime = 123;
         ra.txRecord.status = EngineBlox.TxStatus.FAILED;
@@ -187,12 +185,12 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         _assertCompleted(id);
     }
 
-    // ================================================================ AC3 F-P3 (approve + cancel)
+    // ================================================================ meta approve / cancel swap
 
-    /// FALSIFIER: two PENDING txs with identical params; a P3 approval signed for A must NOT approve B.
-    function test_L5a_AC3_P3ApproveIdenticalParamsSwapReverts() public {
+    /// Two PENDING txs with identical params; a meta-approval signed for A must not approve B.
+    function test_MetaApproveIdenticalParamsSwapReverts() public {
         (uint256 a, uint256 b) = _twinPending();
-        EngineBlox.MetaTransaction memory mtx = _signedP3(a, EngineBlox.TxAction.SIGN_META_APPROVE,
+        EngineBlox.MetaTransaction memory mtx = _signedMetaApproveOrCancel(a, EngineBlox.TxAction.SIGN_META_APPROVE,
             GuardControllerDefinitions.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR);
 
         EngineBlox.MetaTransaction memory swapped = mtx;
@@ -208,10 +206,10 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(uint8(_status(b)), uint8(EngineBlox.TxStatus.PENDING));
     }
 
-    /// FALSIFIER (cancel side): a P3 cancel signed for A must NOT cancel B.
-    function test_L5a_AC3_P3CancelIdenticalParamsSwapReverts() public {
+    /// Two PENDING txs with identical params; a meta-cancel signed for A must not cancel B.
+    function test_MetaCancelIdenticalParamsSwapReverts() public {
         (uint256 a, uint256 b) = _twinPending();
-        EngineBlox.MetaTransaction memory mtx = _signedP3(a, EngineBlox.TxAction.SIGN_META_CANCEL,
+        EngineBlox.MetaTransaction memory mtx = _signedMetaApproveOrCancel(a, EngineBlox.TxAction.SIGN_META_CANCEL,
             GuardControllerDefinitions.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR);
 
         EngineBlox.MetaTransaction memory swapped = mtx;
@@ -227,10 +225,10 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(uint8(_status(b)), uint8(EngineBlox.TxStatus.PENDING));
     }
 
-    /// P3 still binds the real id: the existing-tx helper digest carries the real txId (never the sentinel).
-    function test_L5a_P3HelperKeepsRealTxId() public {
+    /// Meta approve/cancel helper digest carries the real pending txId.
+    function test_MetaApproveHelperKeepsRealTxId() public {
         uint256 a = _requestProbe(5);
-        EngineBlox.MetaTransaction memory mtx = _signedP3(a, EngineBlox.TxAction.SIGN_META_APPROVE,
+        EngineBlox.MetaTransaction memory mtx = _signedMetaApproveOrCancel(a, EngineBlox.TxAction.SIGN_META_APPROVE,
             GuardControllerDefinitions.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR);
         assertEq(mtx.txRecord.txId, a);
         mtx.txRecord.txId = 0;
@@ -241,10 +239,10 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
 
     // ================================================================ path confusion
 
-    /// A P3 signature (real txId or 0) cannot drive an R&A entrypoint.
-    function test_L5a_P3SigOnRAPathReverts() public {
+    /// A meta-approve signature cannot drive the request-and-approve entrypoint.
+    function test_MetaApproveSigOnRequestAndApprovePathReverts() public {
         uint256 a = _requestProbe(9);
-        EngineBlox.MetaTransaction memory mtx = _signedP3(a, EngineBlox.TxAction.SIGN_META_APPROVE,
+        EngineBlox.MetaTransaction memory mtx = _signedMetaApproveOrCancel(a, EngineBlox.TxAction.SIGN_META_APPROVE,
             GuardControllerDefinitions.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR);
         vm.prank(broadcaster);
         vm.expectRevert();
@@ -256,8 +254,8 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(uint8(_status(a)), uint8(EngineBlox.TxStatus.PENDING));
     }
 
-    /// An R&A signature (sentinel or pointed at a real pending id) cannot drive a P3 approve or cancel.
-    function test_L5a_RASigOnP3PathReverts() public {
+    /// A request-and-approve signature cannot drive a meta approve or cancel.
+    function test_RequestAndApproveSigOnMetaApprovePathReverts() public {
         uint256 a = _requestProbe(10);
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 10);
         vm.startPrank(broadcaster);
@@ -274,10 +272,10 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         assertEq(uint8(_status(a)), uint8(EngineBlox.TxStatus.PENDING));
     }
 
-    // ================================================================ AC4 multi-signer
+    // ================================================================ multi-signer
 
-    /// Two different signers pre-sign two R&As from the same state; both land in the same block.
-    function test_L5a_AC4_TwoSignersTwoRAsBothLand() public {
+    /// Two different signers pre-sign two request-and-approves from the same state; both land in the same block.
+    function test_MultiSigner_TwoSignersTwoRAsBothLand() public {
         EngineBlox.MetaTransaction memory rb = _signedProbeRA(signerB, 100);
         EngineBlox.MetaTransaction memory rc = _signedProbeRA(signerC, 200);
         assertEq(rb.txRecord.txId, 0);
@@ -297,7 +295,7 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
     }
 
     /// Submission order does not matter: the second-signed lands first, the first still lands.
-    function test_L5a_AC4_TwoSignersReverseOrder() public {
+    function test_MultiSigner_TwoSignersReverseOrder() public {
         EngineBlox.MetaTransaction memory rb = _signedProbeRA(signerB, 100);
         EngineBlox.MetaTransaction memory rc = _signedProbeRA(signerC, 200);
         vm.prank(broadcaster);
@@ -310,7 +308,7 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
     }
 
     /// Residual R-2 (documented): two signers on the SAME intent now produce two executions (no implicit dedupe).
-    function test_L5a_R2_SameIntentTwoSignersTwoExecutions() public {
+    function test_SameIntentTwoSignersTwoExecutions() public {
         EngineBlox.MetaTransaction memory rb = _signedProbeRA(signerB, 300);
         EngineBlox.MetaTransaction memory rc = _signedProbeRA(signerC, 300);
         vm.prank(broadcaster);
@@ -322,8 +320,8 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         _assertCompleted(idC);
     }
 
-    /// Same signer, two pre-signed R&As: nonce ordering still serializes them (n, then n+1).
-    function test_L5a_SameSignerSequentialNonces() public {
+    /// Same signer, two pre-signed request-and-approves: nonce ordering still serializes them (n, then n+1).
+    function test_SameSignerSequentialNonces() public {
         uint256 n = _nonce(signerB);
         EngineBlox.MetaTransaction memory r0 = _signedProbeRAWithNonce(signerB, 1, n);
         EngineBlox.MetaTransaction memory r1 = _signedProbeRAWithNonce(signerB, 2, n + 1);
@@ -417,7 +415,7 @@ contract L5aRequestAndApproveSentinelTest is CommonBase {
         vm.revertToState(snap);
     }
 
-    function _signedP3(uint256 txId, EngineBlox.TxAction action, bytes4 handler)
+    function _signedMetaApproveOrCancel(uint256 txId, EngineBlox.TxAction action, bytes4 handler)
         internal
         view
         returns (EngineBlox.MetaTransaction memory m)

@@ -2,26 +2,26 @@ import type { Address, PublicClient } from 'viem';
 import { EngineBlox } from '../../lib/EngineBlox.js';
 
 /**
- * Mixed-fleet protocol version resolution (SPEC-2026-0195, L5a).
+ * Per-account EIP-712 domain version for meta-transactions.
  *
- * Accounts are immutable clones: each keeps the EngineBlox it was linked against.
+ * Accounts are immutable: each keeps the EngineBlox it is linked against.
  *
- * | Account generation | `protocolVersion()`   | EIP-712 domain `version` | Request-and-approve `txId` |
- * |--------------------|-----------------------|--------------------------|----------------------------|
- * | pre-L5a            | no selector (reverts) | `"1.0.0"`                | predicted `txCounter + 1`  |
- * | L5a mint           | `"1.1.0"`             | `"1.1.0"`                | sentinel `0`               |
+ * | Account | `protocolVersion()` | EIP-712 domain `version` | Request-and-approve `txId` |
+ * |---------|---------------------|--------------------------|----------------------------|
+ * | No selector (revert / empty) | — | `"1.0.0"` | predicted `txCounter + 1` |
+ * | Returns `"1.1.0"` | `"1.1.0"` | `"1.1.0"` | `0` (ledger id assigned when the record is created) |
  *
- * Approve / cancel of an existing transaction always sign the **real** `txId` on both generations.
+ * Approve / cancel of an existing transaction always sign the real `txId`.
  * A wrong domain version fails closed (`InvalidSignature`); it never moves funds.
  */
 
-/** Domain version of every account minted before L5a (no `protocolVersion()` selector). */
+/** EIP-712 domain version for accounts that do not implement `protocolVersion()` (`"1.0.0"`). */
 export const PROTOCOL_VERSION_LEGACY = EngineBlox.LEGACY_VERSION;
 
-/** Domain version of L5a mints: request-and-approve signs the `txId = 0` sentinel. */
-export const PROTOCOL_VERSION_L5A = EngineBlox.VERSION;
+/** EIP-712 domain version of the current Engine mint generation (`EngineBlox.VERSION`, e.g. `"1.1.0"`). */
+export const PROTOCOL_VERSION_CURRENT = EngineBlox.VERSION;
 
-/** Minimal ABI for `BaseStateMachine.protocolVersion()` (absent on pre-L5a accounts). */
+/** Minimal ABI for `BaseStateMachine.protocolVersion()` (absent on older accounts). */
 export const PROTOCOL_VERSION_ABI = [
   {
     type: 'function',
@@ -60,9 +60,9 @@ function isMissingSelectorError(err: unknown): boolean {
 /**
  * Resolve the EIP-712 domain version an account verifies meta-transactions against.
  *
- * Calls `protocolVersion()`. A missing selector (revert), empty return data or an empty string all mean a
- * pre-L5a account, so the result is {@link PROTOCOL_VERSION_LEGACY} (`"1.0.0"`). Any other failure (HTTP,
- * WebSocket, timeout, a misconfigured client) is rethrown: the account was not asked, so the SDK does not guess.
+ * Calls `protocolVersion()`. A missing selector (revert), empty return data or an empty string all resolve to
+ * {@link PROTOCOL_VERSION_LEGACY} (`"1.0.0"`). Any other failure (HTTP, WebSocket, timeout, a misconfigured client)
+ * is rethrown: the account was not asked, so the SDK does not guess.
  *
  * @param client Public client on the account's chain
  * @param account Account (BaseStateMachine) address — the EIP-712 `verifyingContract`
@@ -83,18 +83,19 @@ export async function resolveProtocolVersion(client: PublicClient, account: Addr
 }
 
 /**
- * Whether request-and-approve on this domain version signs the `txId = 0` sentinel (L5a, `>= 1.1.0`).
- * Only `"1.0.0"` binds the predicted ledger id.
+ * Whether request-and-approve on this domain version signs `txId = 0`.
+ * Only `"1.0.0"` binds the predicted ledger id (`txCounter + 1` at signing time).
  */
-export function usesRequestAndApproveSentinel(protocolVersion: string): boolean {
+export function usesRequestAndApproveZeroTxId(protocolVersion: string): boolean {
   return protocolVersion !== PROTOCOL_VERSION_LEGACY;
 }
 
 /**
  * The `txRecord.txId` to sign for a **new** request-and-approve meta-transaction.
  *
- * - `"1.0.0"`: the predicted ledger id (`txCounter + 1` at signing time; any interleaved request invalidates it).
- * - `"1.1.0"`+: `0n`. The ledger id is assigned at inclusion — read it from the receipt ({@link txIdFromReceipt}).
+ * - `"1.0.0"`: the predicted ledger id (`txCounter + 1` at signing time).
+ * - `"1.1.0"` and later: `0n`. The ledger id is assigned when the record is created — read it from the receipt
+ *   ({@link txIdFromReceipt}).
  *
  * Contract-built unsigned meta-transactions (`generateUnsignedMetaTransactionForNew`) already carry the right
  * value; use this only when building typed data off-chain.
@@ -103,7 +104,7 @@ export function usesRequestAndApproveSentinel(protocolVersion: string): boolean 
  * @param predictedTxId Predicted next id; required for `"1.0.0"`
  */
 export function requestAndApproveTxIdFor(protocolVersion: string, predictedTxId?: bigint): bigint {
-  if (usesRequestAndApproveSentinel(protocolVersion)) return 0n;
+  if (usesRequestAndApproveZeroTxId(protocolVersion)) return 0n;
   if (predictedTxId === undefined || predictedTxId <= 0n) {
     throw new Error(
       `requestAndApproveTxIdFor: protocol ${protocolVersion} binds the predicted txId; pass predictedTxId (> 0)`

@@ -39,8 +39,8 @@ import "./interfaces/IEventForwarder.sol";
 library EngineBlox {
     // ============ VERSION INFORMATION ============
     bytes32 public constant PROTOCOL_NAME_HASH = keccak256("Bloxchain");
-    /// @dev EIP-712 domain `version`. `1.1.0` (L5a): `requestAndApprove` signs `txId = 0` (sentinel) instead of the
-    ///      predicted `txCounter + 1`. Pre-L5a deployments link a `1.0.0` engine and keep the predicted-id digest.
+    /// @dev EIP-712 domain `version` for this Engine. With `1.1.0`, `requestAndApprove` requires signed `txRecord.txId == 0`;
+    ///      the ledger id is assigned when the record is created. Accounts linked to an older Engine use that Engine's version string.
     string public constant VERSION = "1.1.0";
     
     // ============ SYSTEM SAFETY LIMITS ============
@@ -578,18 +578,17 @@ library EngineBlox {
      * @dev Requests and immediately approves a transaction (one-shot meta-transaction).
      * @param self The SecureOperationState to modify.
      * @param metaTx The meta-transaction containing the signature and nonce.
-     * @return The updated TxRecord (its `txId` is the ledger id assigned at inclusion).
-     * @notice L5a (`VERSION` 1.1.0): the signed `metaTx.txRecord.txId` MUST be the sentinel `0`. The digest binds the
-     *         intent (`params`, `payment`), the meta-tx params and the per-signer nonce, not a predicted ledger id, so an
-     *         interleaved request that lands first no longer invalidates the signature. The ledger id is
-     *         `txCounter + 1` at inclusion; read it from the returned record or the `TransactionEvent` log.
-     * @custom:security ORDER: verify signature (sentinel, nonce, deadline, signer RBAC) -> consume nonce -> create the
-     *         record -> execute from storage. No state write and no external call (event forwarder) happen before the
-     *         signature check. A non-zero signed `txId` reverts `TransactionIdMismatch(0, txId)`.
+     * @return The updated TxRecord (its `txId` is the ledger id assigned when the record is created).
+     * @notice The signed `metaTx.txRecord.txId` MUST be `0`. The digest binds intent (`params`, `payment`), meta-tx
+     *         params, and the per-signer nonce. The ledger id is `txCounter + 1` when the record is created; read it from
+     *         the returned record or the `TransactionEvent` log.
+     * @custom:security ORDER: verify signature (`txId` must be 0, plus nonce, deadline, signer RBAC) -> consume nonce ->
+     *         create the record -> execute from storage. No state write and no external call (event forwarder) happen before
+     *         the signature check. A non-zero signed `txId` reverts `TransactionIdMismatch(0, txId)`.
      *         Calldata `txRecord.releaseTime`, `status`, `message` and `resultHash` are ignored; the record is built from
      *         the signed `params` and `payment` only.
-     * @custom:security Two different authorized signers who sign the same intent now produce two executions (no implicit
-     *         de-duplication). Revocation levers for an outstanding signature: deadline, nonce burn, or role revocation.
+     * @custom:security Two different authorized signers who sign the same intent each produce their own execution.
+     *         To invalidate an outstanding signature: deadline expiry, consume the signer nonce, or revoke the role.
      */
     function requestAndApprove(
         SecureOperationState storage self,
@@ -602,11 +601,11 @@ library EngineBlox {
 
         _validateAttachedPaymentPolicy(self, metaTx.txRecord.payment);
 
-        // CHECK: verify the intent signature (txId sentinel 0) before any state write
+        // CHECK: verify the intent signature (signed txId must be 0) before any state write
         _verifyNewMetaTxSignature(self, metaTx);
         incrementSignerNonce(self, metaTx.params.signer);
 
-        // EFFECT: ledger id assigned at inclusion, not predicted at signing
+        // EFFECT: create the record (ledger id assigned here) then execute
         uint256 txId = _txRequest(
             self,
             metaTx.txRecord.params.requester,
@@ -1777,9 +1776,9 @@ library EngineBlox {
     }
 
     /**
-     * @dev Verifies the signature of a meta-transaction over an EXISTING pending transaction (approve / cancel).
-     *      The digest binds the real, stored `txId` (P3). This is load-bearing: two PENDING transactions with identical
-     *      params, payment and release time differ only by `txId`, so a signature for one cannot be replayed on the other.
+     * @dev Verifies the signature of a meta-transaction over an existing pending transaction (approve / cancel).
+     *      The digest binds the real, stored `txId`. Two PENDING transactions with identical params, payment and release
+     *      time differ only by `txId`, so a signature for one cannot be used on the other.
      * @param self The SecureOperationState to check against
      * @param metaTx The meta-transaction containing the signature to verify
      * @return True if the signature is valid, false otherwise
@@ -1790,14 +1789,14 @@ library EngineBlox {
         SecureOperationState storage self,
         MetaTransaction memory metaTx
     ) private view returns (bool) {
-        // P3 approve/cancel: digest keeps the real, existing PENDING txId
+        // Approve/cancel: digest includes the real PENDING txId
         _validateTxStatus(self, metaTx.txRecord.txId, TxStatus.PENDING);
         return _verifyMetaTxCommon(self, metaTx);
     }
 
     /**
-     * @dev L5a: verifies a new-meta (request-and-approve) signature before any state write. The signed `txId` must be
-     *      the sentinel `0`; the ledger id is assigned at inclusion. Reverts on any failure.
+     * @dev Verifies a request-and-approve signature before any state write. The signed `txId` must be `0`; the ledger id
+     *      is assigned when the record is created. Reverts on any failure.
      * @param self The SecureOperationState to check against
      * @param metaTx The meta-transaction containing the signature to verify
      */
@@ -1807,7 +1806,7 @@ library EngineBlox {
     }
 
     /**
-     * @dev Checks shared by P3 (`verifySignature`) and new-meta (`_verifyNewMetaTxSignature`) verification:
+     * @dev Checks shared by meta approve/cancel (`verifySignature`) and request-and-approve (`_verifyNewMetaTxSignature`):
      *      signature length, requester, chain id, deadline, gas price, signer nonce, handler-contract binding,
      *      signer RBAC (handler + execution selector) and EIP-712 recovery. Reverts on any failure.
      * @param self The SecureOperationState to check against
@@ -1996,9 +1995,9 @@ library EngineBlox {
 
     /**
      * @dev Creates an unsigned meta-transaction for a new (request-and-approve) operation.
-     * @notice L5a: the returned `txRecord.txId` is the sentinel `0` and `message` is the digest over that sentinel.
-     *         The other preview fields (`releaseTime`, `status`) are informational; the ledger id is assigned when
-     *         `requestAndApprove` is included. Read it from the result or the `TransactionEvent` log, not the preview.
+     * @notice The returned `txRecord.txId` is `0` and `message` is the digest over that value. Preview fields
+     *         (`releaseTime`, `status`) are informational; the ledger id is assigned when `requestAndApprove` creates
+     *         the record. Read it from the result or the `TransactionEvent` log, not from this preview.
      */
     function generateUnsignedForNewMetaTx(
         SecureOperationState storage self,
@@ -2018,7 +2017,7 @@ library EngineBlox {
             txParams.executionParams,
             _emptyPayment()
         );
-        txRecord.txId = 0; // L5a sentinel: the ledger id is assigned at inclusion, never signed
+        txRecord.txId = 0; // request-and-approve signs 0; ledger id is assigned when the record is created
 
          return generateMetaTransaction(self, txRecord, metaTxParams);
     }

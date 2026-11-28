@@ -236,8 +236,8 @@ export function readInnerOutcomes(
 /**
  * The ledger `txId` a transaction created or touched on one Blox, read from its `TransactionEvent` logs.
  *
- * Use it after a request-and-approve submit: on protocol `1.1.0` (L5a) the signed record carries the
- * sentinel `txId = 0` and the real id is assigned at inclusion, so the preview id is never the ledger id.
+ * Use it after a request-and-approve submit: on protocol `1.1.0` the signed record carries `txId = 0` and the
+ * ledger id is assigned when the record is created, so the preview id is never the ledger id.
  *
  * @param receiptOrLogs A transaction receipt, or just its logs
  * @param options `address` scopes to one Blox (recommended when the receipt may touch several)

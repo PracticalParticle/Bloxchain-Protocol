@@ -98,14 +98,14 @@ export {
 } from './utils/metaTx/metaTransaction.js';
 export type { MetaTxTypedData, MetaTxDeadlineDuration } from './utils/metaTx/metaTransaction.js';
 
-// Mixed-fleet protocol version (SPEC-2026-0195, L5a): per-account EIP-712 domain version and
-// request-and-approve txId policy (1.0.0 → predicted id; 1.1.0 → sentinel 0).
+// Per-account EIP-712 domain version and request-and-approve txId policy
+// (`1.0.0` → predicted id; `1.1.0` → signed txId 0).
 export {
   PROTOCOL_VERSION_LEGACY,
-  PROTOCOL_VERSION_L5A,
+  PROTOCOL_VERSION_CURRENT,
   PROTOCOL_VERSION_ABI,
   resolveProtocolVersion,
-  usesRequestAndApproveSentinel,
+  usesRequestAndApproveZeroTxId,
   requestAndApproveTxIdFor
 } from './utils/metaTx/protocolVersion.js';
 

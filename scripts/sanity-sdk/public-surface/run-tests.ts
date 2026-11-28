@@ -32,7 +32,7 @@ const SUITES: Suite[] = [
   { key: 'errors', title: 'R4 / R5 — error unwrap and signer classification', run: runErrorUnwrapTests },
   { key: 'inner', title: 'R7 — inner transaction status', run: runInnerStatusTests },
   { key: 'gate', title: 'SPEC-2026-0130 R7 — account gate rejects the canonical factory', run: runAccountGateTests },
-  { key: 'version', title: 'SPEC-2026-0195 R5 — mixed-fleet protocol version (L5a)', run: runProtocolVersionTests },
+  { key: 'version', title: 'Mixed-fleet protocol version (1.0.0 / 1.1.0)', run: runProtocolVersionTests },
 ];
 
 function printUsage(): void {

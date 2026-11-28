@@ -1,9 +1,9 @@
 /**
- * SPEC-2026-0195 (L5a) — mixed-fleet protocol version, offline.
+ * Mixed-fleet protocol version — offline.
  *
- * AC6: an account with no `protocolVersion()` resolves to domain `1.0.0` and keeps the predicted-txId
- *      request-and-approve rule.
- * AC7: an account whose `protocolVersion()` returns `"1.1.0"` resolves to domain `1.1.0` and signs `txId = 0`.
+ * An account with no `protocolVersion()` resolves to domain `1.0.0` and the predicted-txId
+ * request-and-approve rule. An account whose `protocolVersion()` returns `"1.1.0"` resolves to
+ * domain `1.1.0` and signs `txId = 0`.
  *
  * A real viem public client runs over a stub `custom` transport, so the resolver sees the same error
  * shapes it would see from a node (empty return data, revert, transport failure) without any RPC.
@@ -23,9 +23,9 @@ import {
   MetaTransactionSigner,
   ContractValidations,
   PROTOCOL_VERSION_LEGACY,
-  PROTOCOL_VERSION_L5A,
+  PROTOCOL_VERSION_CURRENT,
   resolveProtocolVersion,
-  usesRequestAndApproveSentinel,
+  usesRequestAndApproveZeroTxId,
   requestAndApproveTxIdFor,
   buildMetaTxTypedData,
   txIdFromReceipt,
@@ -145,27 +145,27 @@ export async function runProtocolVersionTests(): Promise<SurfaceTestResult[]> {
   };
 
   // --- constants ---
-  add('EngineBlox.VERSION is the L5a generation 1.1.0', EngineBlox.VERSION === '1.1.0', EngineBlox.VERSION);
-  add('EngineBlox.LEGACY_VERSION stays 1.0.0', EngineBlox.LEGACY_VERSION === '1.0.0', EngineBlox.LEGACY_VERSION);
-  add('PROTOCOL_VERSION_* mirror EngineBlox', PROTOCOL_VERSION_L5A === '1.1.0' && PROTOCOL_VERSION_LEGACY === '1.0.0');
+  add('EngineBlox.VERSION is 1.1.0', EngineBlox.VERSION === '1.1.0', EngineBlox.VERSION);
+  add('EngineBlox.LEGACY_VERSION is 1.0.0', EngineBlox.LEGACY_VERSION === '1.0.0', EngineBlox.LEGACY_VERSION);
+  add('PROTOCOL_VERSION_* mirror EngineBlox', PROTOCOL_VERSION_CURRENT === '1.1.0' && PROTOCOL_VERSION_LEGACY === '1.0.0');
 
-  // --- resolution (AC6 / AC7) ---
+  // --- resolution ---
   const v0 = await resolveProtocolVersion(stubClient('zero-data'), ACCOUNT);
-  add('AC6: empty return data (no selector) resolves to 1.0.0', v0 === '1.0.0', v0);
+  add('empty return data (no selector) resolves to 1.0.0', v0 === '1.0.0', v0);
   const vr = await resolveProtocolVersion(stubClient('revert'), ACCOUNT);
-  add('AC6: revert (no selector) resolves to 1.0.0', vr === '1.0.0', vr);
+  add('revert (no selector) resolves to 1.0.0', vr === '1.0.0', vr);
   const ve = await resolveProtocolVersion(stubClient('empty-string'), ACCOUNT);
-  add('AC6: empty string resolves to 1.0.0', ve === '1.0.0', ve);
+  add('empty string resolves to 1.0.0', ve === '1.0.0', ve);
   const v1 = await resolveProtocolVersion(stubClient('v110'), ACCOUNT);
-  add('AC7: protocolVersion() == "1.1.0" resolves to 1.1.0', v1 === '1.1.0', v1);
+  add('protocolVersion() == "1.1.0" resolves to 1.1.0', v1 === '1.1.0', v1);
   const transportErr = await rejects(() => resolveProtocolVersion(stubClient('transport'), ACCOUNT));
   add('transport failure is rethrown, not guessed as 1.0.0', transportErr !== undefined, transportErr?.slice(0, 60));
   const misconfigured = await rejects(() => resolveProtocolVersion({} as PublicClient, ACCOUNT));
   add('a misconfigured client is rethrown, not guessed as 1.0.0', misconfigured !== undefined, misconfigured?.slice(0, 60));
 
   // --- txId policy ---
-  add('1.1.0 request-and-approve uses the sentinel', usesRequestAndApproveSentinel('1.1.0'));
-  add('1.0.0 request-and-approve binds the predicted id', !usesRequestAndApproveSentinel('1.0.0'));
+  add('1.1.0 request-and-approve uses txId 0', usesRequestAndApproveZeroTxId('1.1.0'));
+  add('1.0.0 request-and-approve binds the predicted id', !usesRequestAndApproveZeroTxId('1.0.0'));
   add('requestAndApproveTxIdFor("1.1.0") === 0n', requestAndApproveTxIdFor('1.1.0', 9n) === 0n);
   add('requestAndApproveTxIdFor("1.0.0", 9n) === 9n', requestAndApproveTxIdFor('1.0.0', 9n) === 9n);
   const missingPredicted = await rejects(async () => requestAndApproveTxIdFor('1.0.0'));
@@ -173,9 +173,9 @@ export async function runProtocolVersionTests(): Promise<SurfaceTestResult[]> {
 
   // --- signer domain per account ---
   const signedLegacy = await capturedDomainVersion(stubClient('zero-data'));
-  add('AC6: MetaTransactionSigner signs domain 1.0.0 for a pre-L5a account', signedLegacy === '1.0.0', signedLegacy);
-  const signedL5a = await capturedDomainVersion(stubClient('v110'));
-  add('AC7: MetaTransactionSigner signs domain 1.1.0 for an L5a account', signedL5a === '1.1.0', signedL5a);
+  add('MetaTransactionSigner signs domain 1.0.0 when protocolVersion is missing', signedLegacy === '1.0.0', signedLegacy);
+  const signedCurrent = await capturedDomainVersion(stubClient('v110'));
+  add('MetaTransactionSigner signs domain 1.1.0 when protocolVersion returns 1.1.0', signedCurrent === '1.1.0', signedCurrent);
   const signedPre = await capturedDomainVersion({} as PublicClient, '1.0.0');
   add('pre-resolved protocolVersion skips the read', signedPre === '1.0.0', signedPre);
   add(
@@ -184,19 +184,19 @@ export async function runProtocolVersionTests(): Promise<SurfaceTestResult[]> {
       buildMetaTxTypedData(raMetaTx(0n), ACCOUNT).domain.version === EngineBlox.VERSION
   );
 
-  // --- validation: txId 0 only for L5a request-and-approve ---
+  // --- validation: txId 0 only for 1.1.0+ request-and-approve ---
   const v110 = new ContractValidations(stubClient('v110'));
   const v100 = new ContractValidations(stubClient('zero-data'));
-  add('validate: 1.1.0 R&A with txId 0 passes', (await rejects(() => v110.validateMetaTransaction(raMetaTx(0n)))) === undefined);
-  const nonZeroOnL5a = await rejects(() => v110.validateMetaTransaction(raMetaTx(5n)));
-  add('validate: 1.1.0 R&A with a non-zero txId is rejected', nonZeroOnL5a !== undefined, nonZeroOnL5a);
+  add('validate: 1.1.0 request-and-approve with txId 0 passes', (await rejects(() => v110.validateMetaTransaction(raMetaTx(0n)))) === undefined);
+  const nonZeroOnCurrent = await rejects(() => v110.validateMetaTransaction(raMetaTx(5n)));
+  add('validate: 1.1.0 request-and-approve with a non-zero txId is rejected', nonZeroOnCurrent !== undefined, nonZeroOnCurrent);
   const zeroOnLegacy = await rejects(() => v100.validateMetaTransaction(raMetaTx(0n)));
-  add('validate: 1.0.0 R&A with txId 0 is rejected', zeroOnLegacy !== undefined, zeroOnLegacy);
-  add('validate: 1.0.0 R&A with predicted txId passes', (await rejects(() => v100.validateMetaTransaction(raMetaTx(5n)))) === undefined);
-  const p3 = raMetaTx(0n);
-  p3.params.action = 4; // SIGN_META_APPROVE: always a real id
-  const p3Zero = await rejects(() => v110.validateMetaTransaction(p3, { protocolVersion: '1.1.0' }));
-  add('validate: P3 approve with txId 0 is rejected on 1.1.0', p3Zero !== undefined, p3Zero);
+  add('validate: 1.0.0 request-and-approve with txId 0 is rejected', zeroOnLegacy !== undefined, zeroOnLegacy);
+  add('validate: 1.0.0 request-and-approve with predicted txId passes', (await rejects(() => v100.validateMetaTransaction(raMetaTx(5n)))) === undefined);
+  const approveMeta = raMetaTx(0n);
+  approveMeta.params.action = 4; // SIGN_META_APPROVE: always a real id
+  const approveZero = await rejects(() => v110.validateMetaTransaction(approveMeta, { protocolVersion: '1.1.0' }));
+  add('validate: meta-approve with txId 0 is rejected on 1.1.0', approveZero !== undefined, approveZero);
 
   // --- receipt id (post-submit) ---
   const txEvent = (ENGINE_BLOX_EVENTS_ABI as readonly any[]).find((e) => e.name === 'TransactionEvent');

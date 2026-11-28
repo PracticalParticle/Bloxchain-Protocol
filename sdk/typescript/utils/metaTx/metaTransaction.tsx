@@ -31,8 +31,9 @@ export const META_TX_PRIMARY_TYPE = 'MetaTransaction' as const;
 
 /**
  * EIP-712 domain and types matching EngineBlox (selective MetaTxRecord: txId, params, payment only).
- * `version` is the **current mint generation** (`EngineBlox.VERSION`). Pre-L5a accounts verify against `1.0.0`:
- * resolve per account with `resolveProtocolVersion` before signing typed data (MetaTransactionSigner does this).
+ * `version` defaults to the current mint generation (`EngineBlox.VERSION`). Accounts that do not implement
+ * `protocolVersion()` verify against `1.0.0` — resolve per account with `resolveProtocolVersion` before signing
+ * typed data (`MetaTransactionSigner` does this).
  */
 export const META_TX_DOMAIN = {
   name: META_TX_DOMAIN_NAME,
@@ -206,9 +207,8 @@ export interface MetaTxTypedData {
  *        the same address the meta-tx is submitted to (`address(this)` on verify)
  * @param chainId Chain id; defaults to `metaTx.params.chainId`
  * @param domainVersion EIP-712 domain version of `verifyingContract`. Defaults to the current mint generation
- *        (`EngineBlox.VERSION`, `1.1.0`). For a fleet that may include pre-L5a accounts, pass
- *        `await resolveProtocolVersion(client, verifyingContract)` (`1.0.0` when `protocolVersion()` is missing);
- *        a wrong version produces a signature the account rejects.
+ *        (`EngineBlox.VERSION`). For a mixed fleet, pass `await resolveProtocolVersion(client, verifyingContract)`
+ *        (`1.0.0` when `protocolVersion()` is missing); a wrong version produces a signature the account rejects.
  */
 export function buildMetaTxTypedData(
   metaTx: MetaTransaction,
@@ -297,9 +297,9 @@ export async function metaTxDeadlineFor(
  * Security: Uses the contract's generateUnsignedForNewMetaTx/generateUnsignedForExistingMetaTx
  * functions to ensure exact EIP-712 compliance with the on-chain implementation.
  *
- * Mixed fleet (L5a): typed-data signing uses the account's own domain version, resolved once via
- * `protocolVersion()` (missing → `1.0.0`). The `txId` comes from the account's helper, so a `1.1.0` account
- * yields `txId = 0` for request-and-approve and a `1.0.0` account yields the predicted id, with no caller change.
+ * Typed-data signing uses the account's own domain version, resolved once via `protocolVersion()`
+ * (missing → `1.0.0`). The `txId` comes from the account's helper: `1.1.0` request-and-approve uses `0`,
+ * `1.0.0` uses the predicted id — no caller change required.
  */
 export class MetaTransactionSigner {
   private client: PublicClient;
@@ -327,8 +327,8 @@ export class MetaTransactionSigner {
   }
 
   /**
-   * @dev EIP-712 domain version of this account: `protocolVersion()` on L5a mints (`1.1.0`), `1.0.0` when the
-   *      selector is missing (pre-L5a clone). Cached per signer instance.
+   * @dev EIP-712 domain version of this account: `protocolVersion()` when present (e.g. `1.1.0`), else `1.0.0`.
+   *      Cached per signer instance.
    */
   async getProtocolVersion(): Promise<string> {
     if (this.protocolVersion === undefined) {
