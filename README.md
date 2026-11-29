@@ -14,13 +14,15 @@
 
 # Bloxchain Protocol
 
-**Open-source composable security framework for governed Ethereum applications.**
+**Programmable governance for secure blockchain execution.**
 
-Build on-chain security and authorization rules into vaults, tokens, payments, and governed accounts.
+Open-source composable framework for building governed accounts and infrastructure for on-chain applications.
+
+Enforce who may act, where funds can go, and which actions must wait for review instead of finishing right away — without building that governance layer from scratch.
 
 ## Why Bloxchain
 
-Reusable on-chain authorization and operation lifecycles. Pick a path:
+Pick a path:
 
 | I am… | Start here |
 |-------|------------|
@@ -28,24 +30,72 @@ Reusable on-chain authorization and operation lifecycles. Pick a path:
 | Integrating from a product (TypeScript) | [Integrate with the SDK](#integrate-with-the-sdk) · [Getting started](./docs/getting-started.md) |
 | Building smart contracts (Solidity) | [What you can build](#what-you-can-build) · [`@bloxchain/contracts`](https://www.npmjs.com/package/@bloxchain/contracts) |
 | Reviewing security | [Nethermind report](./audits/nethermind/) · [AUDIT.md](./contracts/core/AUDIT.md) · [Architecture](#architecture) |
-| Evaluating for an organization | [docs.bloxchain.app](https://docs.bloxchain.app) · [Particle CS](https://particlecs.com/) |
+| Evaluating for an organization | [Watch overview](https://www.youtube.com/watch?v=mQFC_rRirQY) · [docs.bloxchain.app](https://docs.bloxchain.app) · [Particle CS](https://particlecs.com/) |
 
 The optional hosted app ([bloxchain.app](https://bloxchain.app)) uses the same on-chain rules. The open protocol does not require it.
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=mQFC_rRirQY"><img src="https://img.youtube.com/vi/mQFC_rRirQY/hqdefault.jpg" alt="Watch: What is Bloxchain (overview)" width="480"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=mQFC_rRirQY"><strong>Watch overview (~2 min)</strong></a> — signing starts a process; the account enforces the rules on-chain.
+</p>
+
+## Quick start
+### Deploy a governed account
+
+Deploy a **governed account** (ownership, roles, and execution rules) on any [supported network](#official-createx-catalog). **BasicFactory** mints **BasicAccount**. The time-lock is **1 to 90 days** (default 1 day).
+
+1. **Safest.** Use [bloxchain.app](https://bloxchain.app). Your wallet confirms the transaction. This script never sees a private key.
+2. **Guided, on your machine.** From a clone of this repository:
+
+```bash
+npm run create-account
+```
+
+Pick a network by number and follow the prompts. The script can mint a new address or a deterministic one, prints the predicted address before sending, and waits for **yes** before it broadcasts.
+
+Put the signing key in a gitignored `.env.deployment` as `DEPLOY_PRIVATE_KEY`. `DEPLOY_RPC_URL` is optional. A key typed at the prompt is visible and can be stored in shell history, so the env file is the recommended local path.
+
+3. **Developer, non-interactive.** `CREATE_ACCOUNT_USE_DEFAULTS=1 npm run create-account` reads deployment settings from `.env.deployment`.
+
+Full flags, deterministic mint details, and deployment notes: [Getting started](./docs/getting-started.md) · [Account pattern](./docs/account-pattern.md) · [shared addresses](#official-createx-catalog).
+
+### Build smart contracts
+
+**Package consumption** (Node.js **>=18.20.5**):
+
+```bash
+npm install @bloxchain/contracts
+```
+
+**Build from this repository** (Node.js **>=22.12.0**):
+
+```bash
+git clone https://github.com/PracticalParticle/Bloxchain-Protocol.git
+cd Bloxchain-Protocol
+npm install
+npm run compile:foundry
+npm run test:foundry
+```
+
+For live deployments, pin exact package versions and use the official mint path. [VERSIONING](./docs/VERSIONING.md).
+
 ## Architecture
 
-EngineBlox is the shared library. BaseStateMachine owns storage. SecureOwnable, RuntimeRBAC, and GuardController are **optional siblings**. Most apps use a subset. The **Account** pattern composes all three. **BasicAccount** is the governed account integrators mint. Educational samples under `contracts/examples/` sit below as learning evidence only.
+A shared on-chain rules engine holds operation state. Optional ownership, roles, and execution controls compose into a full **governed account**. Most apps use a **subset**. **BasicFactory** mints **BasicAccount**. Teaching samples under `contracts/examples/` are learning evidence only — not for live value.
 
 <p align="center">
   <img src="./docs/assets/protocol-composition-dark.svg" alt="How the protocol fits together: shared rules engine, on-chain state, optional ownership roles and guards, full governed account, and educational sample applications" width="920">
 </p>
 
-**Composition (text):** EngineBlox → BaseStateMachine → optional SecureOwnable / RuntimeRBAC / GuardController → Account. Most apps use a subset. BasicFactory mints BasicAccount. Teaching samples (vaults, payments, tokens, Safe) under `contracts/examples/` sit below Account as learning evidence — not for live value.
-
 Full diagrams: [Architecture](./docs/bloxchain-architecture.md) · [State machine](./docs/state-machine-engine.md) · [Technical overview](./TECHNICAL_OVERVIEW.md) · [Account pattern](./docs/account-pattern.md)
 
 <details>
-<summary><strong>Architecture graph (machine-readable)</strong></summary>
+<summary><strong>Named components and composition</strong></summary>
+
+**Composition:** EngineBlox → BaseStateMachine → optional SecureOwnable / RuntimeRBAC / GuardController → Account. Most apps use a subset. BasicFactory mints BasicAccount. Teaching samples (vaults, payments, tokens, Safe) under `contracts/examples/` sit below Account as learning evidence — not for live value.
 
 ```mermaid
 graph TB
@@ -77,51 +127,9 @@ The audited core (`contracts/core/`) is a **library architecture**, not a single
 
 </details>
 
-## Quick start
-### Deploy a governed account
-
-Deploy a **governed account** (ownership, roles, and execution rules) on any [supported network](#official-createx-catalog). **BasicFactory** mints **BasicAccount**. The time-lock is **1 to 90 days** (default 1 day).
-
-1. **Safest.** Use [bloxchain.app](https://bloxchain.app). Your wallet confirms the transaction. This script never sees a private key.
-2. **Guided, on your machine.** From a clone of this repository:
-
-```bash
-npm run create-account
-```
-
-Pick a network by number. The chain id comes from that list. Each later question explains itself: who may submit approved operations, who may start an ownership transfer, how many days a direct approval waits, and whether the account address is new or deterministic. A deterministic address uses an index and a 32-byte salt. The same key, index, and salt land on the same address on every supported network. The script prints that address and waits for **yes** before it sends.
-
-Put the signing key in a gitignored `.env.deployment` as `DEPLOY_PRIVATE_KEY` only. That is the recommended local method. A key typed at the prompt is visible and can be stored in shell history. The key pays the fee and becomes the owner. Use a key that holds only the fee for this deployment. `DEPLOY_RPC_URL` is optional. It is used only when it is a node for the network you picked. Otherwise the script uses a built-in public connection, or asks for a node URL.
-
-3. **Developer, non-interactive.** `CREATE_ACCOUNT_USE_DEFAULTS=1 npm run create-account` reads `DEPLOY_PRIVATE_KEY`, `DEPLOY_RPC_URL`, and `DEPLOY_NETWORK_NAME` from `.env.deployment`. Time-lock stays in seconds (`BLOX_TIMELOCK_SECONDS`). Deterministic: add `CREATE_ACCOUNT_DETERMINISTIC=1` (`CREATE_ACCOUNT_INDEX` and `CREATE_ACCOUNT_SALT` optional).
-
-See [Account pattern](./docs/account-pattern.md) · [shared addresses](#official-createx-catalog).
-
-The 1-second **AccountBlox** template and **CopyBlox** stay out of the guided menu. Developers on Sepolia can set `CREATE_ACCOUNT_EXPERIMENTAL=1` (with `DEPLOY_NETWORK_NAME=sepolia` when running non-interactive). That path is outside the audited core and **must not** be used in production (open factory: any owner, caller-chosen recovery; see [Getting Started §10](./docs/getting-started.md#10-experimental-copyblox--accountblox-on-sepolia)).
-
-### Build smart contracts
-
-**Package consumption** (Node.js **>=18.20.5**):
-
-```bash
-npm install @bloxchain/contracts
-```
-
-**Build from this repository** (Node.js **>=22.12.0**):
-
-```bash
-git clone https://github.com/PracticalParticle/Bloxchain-Protocol.git
-cd Bloxchain-Protocol
-npm install
-npm run compile:foundry
-npm run test:foundry
-```
-
-For live deployments, pin exact package versions and use the official mint path. [VERSIONING](./docs/VERSIONING.md).
-
 ## What you can build
 
-Compose only what you need. Account wires all three core components (SecureOwnable, RuntimeRBAC, GuardController). Most apps use a **subset**. See [Account pattern](./docs/account-pattern.md) and [State abstraction vs account abstraction](./docs/state-abstraction-vs-account-abstraction.md).
+Compose only what you need. The Account pattern wires ownership, roles, and execution controls. Most apps use a **subset**. See [Account pattern](./docs/account-pattern.md) and [State abstraction vs account abstraction](./docs/state-abstraction-vs-account-abstraction.md).
 
 | I want to build… | In plain terms | Path |
 |------------------|----------------|------|
@@ -234,28 +242,13 @@ Polygon PoS mints need a higher gas limit than the other networks. `create-accou
 
 Polygon PoS, BNB Smart Chain, Avalanche C-Chain, and Monad are mainnet-only in this catalog.
 
-### Experimental developer path (Sepolia)
-
-**AccountBlox** and **CopyBlox** are example contracts for **developer / test** work on Sepolia.
-**Do not use them in production.** Production mint is BasicFactory → BasicAccount.
-
-- **AccountBlox.** Account-pattern template with a **1-second** time-lock floor.
-- **CopyBlox.** Open factory that can clone any standard `IBaseStateMachine` blox (including AccountBlox) for **any** named owner, with caller-chosen recovery and timelock. That openness is intentional for lab mint-for-another-entity flows; BasicFactory is deliberately more restrictive (self-owner only). For the documented Sepolia deployment (`supports.clonesOf: false`), enumerate clones from **`BloxCloned` logs**. Use on-chain `clonesOf` only when `supports.clonesOf` is true. Either way the index is not proof of custody — verify `owner()` and recovery before funding.
-
-**BasicAccount** uses a **1-day** floor. **BasicFactory** clones BasicAccount only. These example addresses are under `networks.sepolia.developerTools` in the JSON file. Their bytecode is **not** in `@bloxchain/contracts` artifacts. ABIs ship with `@bloxchain/sdk` (`accountBloxAbi`; raw `CopyBlox.abi.json` under `@bloxchain/sdk/abi/`). There is no CopyBlox client in the SDK. These examples are outside the Nethermind core audit. The guided `create-account` menu does not offer this path. From a Protocol checkout, set `CREATE_ACCOUNT_EXPERIMENTAL=1` and select Sepolia. Details: [Getting Started §10](./docs/getting-started.md#10-experimental-copyblox--accountblox-on-sepolia).
-
-| Contract | Address |
-|----------|---------|
-| AccountBlox (experimental) | [`0x783eb64d7d5de55f6913f9cb42ef5a4c402884c0`](https://sepolia.etherscan.io/address/0x783eb64d7d5de55f6913f9cb42ef5a4c402884c0) |
-| CopyBlox (experimental) | [`0x928a2bd6c13e4f48a0850d2171a8d79b29959fc7`](https://sepolia.etherscan.io/address/0x928a2bd6c13e4f48a0850d2171a8d79b29959fc7) |
-
 ### Other networks
 
 A private chain, or a public chain that is not in the tables above, is outside the supported catalog. You can deploy the contracts from this repository onto that chain yourself and point your integration at the addresses you deployed. A local deploy does not add that chain to the published catalog. Record the addresses in your own project.
 
 ## Security
 
-- **Audit scope:** [`contracts/core/`](./contracts/core/) — [Nethermind NM_0828](./audits/nethermind/Nethermind-Bloxchain-Core-NM_0828.pdf) · [AUDIT.md](./contracts/core/AUDIT.md). Examples are out of scope, including the Sepolia AccountBlox / CopyBlox developer path (open factory trust model is intentional; not for production).
+- **Audit scope:** [`contracts/core/`](./contracts/core/) — [Nethermind NM_0828](./audits/nethermind/Nethermind-Bloxchain-Core-NM_0828.pdf) · [AUDIT.md](./contracts/core/AUDIT.md). Example contracts under `contracts/examples/` are out of scope and not for production.
 - **Reporting:** [SECURITY.md](./SECURITY.md) only.
 - **Model notes:** Direct approval can enforce a delay. Meta-transaction approval separates signing from submission and does **not** inherit that delay. See [WHITEPAPER.md](./WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies).
 
@@ -263,13 +256,16 @@ A private chain, or a public chain that is not in the tables above, is outside t
 <summary><strong>FAQ — organizations</strong></summary>
 
 **What is Bloxchain in one sentence?**
-An open-source framework so teams run blockchain operations through auditable on-chain rules: roles, waiting periods, and controlled external calls.
+Programmable governance for secure blockchain execution — an open-source protocol for governed accounts and on-chain application infrastructure, with the same on-chain rules as the optional hosted app. Prefer video? [Watch overview (~2 min)](https://www.youtube.com/watch?v=mQFC_rRirQY).
+
+**How do sensitive operations work?**
+Typical sensitive work follows **request → on hold → review → approve or cancel**: during the hold the team can review and cancel; approve after the wait. Who may request, approve, or cancel, and what may run (including where funds can go), are set on the account. Pending or signed work under the account can be reviewed and stopped before it settles — by a wait, by who must sign or submit, or both; **not every action uses the same window**.
 
 **Can we deploy a governed account on mainnet?**
 Yes. BasicFactory and BasicAccount each keep their own address on all [10 live networks and 6 testnets](#official-createx-catalog), including Ethereum mainnet.
 
 **What is bloxchain.app?**
-An optional hosted app for operating governed accounts in the browser. It follows the same on-chain rules as a self-hosted integration. [docs.bloxchain.app](https://docs.bloxchain.app).
+An optional hosted app for operating governed accounts in the browser. It follows the same on-chain rules as a self-hosted integration. See [docs.bloxchain.app](https://docs.bloxchain.app) and [Particle CS](https://particlecs.com/).
 
 **What was audited?**
 The protocol **core framework**. The example apps are a separate tree. [Nethermind NM_0828](./audits/nethermind/) · [AUDIT.md](./contracts/core/AUDIT.md).

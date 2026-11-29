@@ -10,9 +10,10 @@ They are **not** ready products, are **outside** the Nethermind core audit (`con
 
 | Area | Examples | Notes |
 |------|----------|--------|
-| `templates/` | `AccountBlox` | 1-second time-lock floor; Sepolia developer toolkit |
+| `templates/` | `AccountBlox` | 1-second time-lock floor; teaching template |
 | `applications/` | `CopyBlox`, `SimpleVault`, `PayBlox`, `SimpleRWA20` | Open factory and sample apps; not for live value |
 | `integrations/` | `GuardianSafe` | Safe guard sample; not for live value |
 | `extra/` | helpers (e.g. `BasicERC20`) | Test fixtures |
 
-Sepolia publishes AccountBlox / CopyBlox addresses under `networks.sepolia.developerTools` in `official-deployed-addresses.json` for lab discovery only. Their ABI/bytecode are **not** shipped in `@bloxchain/contracts` — compile from this tree. Details: [Getting Started §10](../../docs/getting-started.md#10-experimental-copyblox--accountblox-on-sepolia).
+If you want to explore these examples, compile and deploy them from this repository on your own
+lab chain. They are not part of the official published mint path.
