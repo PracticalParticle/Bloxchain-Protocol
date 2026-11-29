@@ -27,6 +27,8 @@ const CATALOG_REQUIRED = [
 ];
 
 const KINDS = new Set(['library', 'definition-library', 'template', 'factory']);
+// Teaching samples under contracts/examples/: never catalogued (SPEC-2026-0196).
+const EXAMPLE_CONTRACTS = new Set(['CopyBlox', 'TestAccount', 'AccountBlox']);
 const STATUSES = new Set(['official', 'pending-declaration', 'deprecated']);
 
 const errors = [];
@@ -108,6 +110,15 @@ function validateContract(where, contractName, row) {
     error(where, `kind must be one of ${[...KINDS].join(', ')} (got ${JSON.stringify(row.kind)})`);
   }
 
+  // Reject examples before the pending early-return so a null-address example row
+  // cannot hide behind pending-declaration (SPEC-2026-0196).
+  if (EXAMPLE_CONTRACTS.has(contractName)) {
+    error(
+      where,
+      `${contractName} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
+    );
+  }
+
   const pending = row.status === 'pending-declaration' || row.address === null;
 
   if (pending) {
@@ -133,16 +144,6 @@ function validateContract(where, contractName, row) {
 
   if (row.artifact !== undefined && typeof row.artifact !== 'string') {
     error(where, 'artifact must be a path string when present');
-  }
-
-  if (contractName === 'CopyBlox') {
-    if (!row.supports || typeof row.supports.clonesOf !== 'boolean') {
-      error(
-        where,
-        'a CopyBlox factory row must declare supports.clonesOf (false for factories deployed before the owner index)'
-      );
-    }
-    validateFactoryGas(where, row, contractName);
   }
 
   if (contractName === 'BasicAccount') {
@@ -242,7 +243,8 @@ function validateNetworkV2(networkName, network, catalogId, catalogContracts, se
     error(where, `catalog must be "${catalogId}" (got ${JSON.stringify(network.catalog)})`);
   }
 
-  // Networks must not repeat the shared six-pack under contracts.
+  // Networks must not repeat the shared six-pack under contracts, and must not
+  // catalogue example contracts (same policy as developerTools removal).
   if (network.contracts && typeof network.contracts === 'object') {
     for (const name of CATALOG_REQUIRED) {
       if (name in network.contracts) {
@@ -252,30 +254,37 @@ function validateNetworkV2(networkName, network, catalogId, catalogContracts, se
         );
       }
     }
+    for (const name of Object.keys(network.contracts)) {
+      if (EXAMPLE_CONTRACTS.has(name)) {
+        error(
+          `${where}.contracts.${name}`,
+          `${name} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
+        );
+      }
+    }
   }
 
   if (network.legacy) {
-    error(where, 'legacy is not part of this format; use developerTools');
+    error(where, 'legacy is not part of this format');
   }
 
-  const tools = network.developerTools;
-  if (tools && typeof tools === 'object') {
-    for (const [name, row] of Object.entries(tools)) {
-      validateContract(`${where}.developerTools.${name}`, name, row);
-    }
+  if (network.developerTools !== undefined) {
+    error(
+      `${where}.developerTools`,
+      'developerTools was removed (SPEC-2026-0196); example contracts are never catalogued'
+    );
   }
 
   if (network.gas && typeof network.gas === 'object') {
     const knownKeys = new Set([
       ...Object.keys(catalogRows),
-      ...Object.keys(network.developerTools ?? {}),
       ...Object.keys(network.contracts ?? {}),
     ]);
     for (const [name, overlay] of Object.entries(network.gas)) {
       if (!knownKeys.has(name)) {
         error(
           `${where}.gas.${name}`,
-          'unknown contract key; must match catalog.contracts, developerTools, or network.contracts'
+          'unknown contract key; must match catalog.contracts or network.contracts'
         );
         continue;
       }

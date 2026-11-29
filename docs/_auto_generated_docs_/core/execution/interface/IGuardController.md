@@ -2,7 +2,7 @@
 
 # IGuardController
 
-Interface for GuardController contract that AccountBlox and other contracts delegate to
+Interface for GuardController contract that TestAccount and other contracts delegate to
 
 
 **Notice:** This interface defines only GuardController-specific methods

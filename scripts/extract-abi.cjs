@@ -16,7 +16,7 @@ const contractsToProcess = [
   'GuardController',
   'GuardControllerDefinitions',
   'IDefinition',
-  'AccountBlox',
+  'TestAccount',
   'CopyBlox',
   // SPEC-2026-0130 canonical source (no official deployment declared)
   'BasicAccount',

@@ -1,6 +1,6 @@
 # Solidity API
 
-# AccountBlox
+# TestAccount
 
 Complete controller implementation using the Account pattern (GuardController, RuntimeRBAC, SecureOwnable).
 
@@ -9,7 +9,7 @@ This contract delegates all behavior to Account:
 - RuntimeRBAC: Runtime role creation and management
 - SecureOwnable: Secure ownership transfer and management
 
-Top-level initializer: only concrete contracts (AccountBlox) use the initializer modifier;
+Top-level initializer: only concrete contracts (TestAccount) use the initializer modifier;
 Account.initialize uses onlyInitializing and is invoked from here.
 
 

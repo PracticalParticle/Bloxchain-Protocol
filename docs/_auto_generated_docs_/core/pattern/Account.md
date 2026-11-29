@@ -4,7 +4,7 @@
 
 Abstract account pattern combining GuardController, RuntimeRBAC, and SecureOwnable.
 
-Use this as the base for account-style contracts (e.g. AccountBlox) to avoid duplicating
+Use this as the base for account-style contracts (e.g. TestAccount) to avoid duplicating
 initialization, interface support, and receive/fallback boilerplate.
 
 Combines:

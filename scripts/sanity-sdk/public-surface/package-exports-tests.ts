@@ -128,7 +128,7 @@ export async function runPackageExportTests(): Promise<SurfaceTestResult[]> {
 
     for (const [specifier, named] of [
       ['@bloxchain/sdk/abi/BasicAccount', 'basicAccountAbi'],
-      ['@bloxchain/sdk/abi/AccountBlox', 'accountBloxAbi'],
+      ['@bloxchain/sdk/abi/TestAccount', 'testAccountAbi'],
       ['@bloxchain/sdk/abi/ERC20', 'erc20MinimalAbi'],
     ] as const) {
       try {
@@ -147,13 +147,13 @@ export async function runPackageExportTests(): Promise<SurfaceTestResult[]> {
       const wanted = [
         'BasicFactory',
         'BasicAccount',
-        'AccountBlox',
+        'TestAccount',
         'ERC20',
         'GuardController',
         'RuntimeRBAC',
         'SecureOwnable',
       ];
-      add('barrel ABIS does not include CopyBlox (developer toolkit is outside the SDK)', !names.includes('CopyBlox'));
+      add('barrel ABIS does not include CopyBlox (example factory is outside the SDK)', !names.includes('CopyBlox'));
       const missing = wanted.filter((n) => !names.includes(n));
       add(
         "barrel '@bloxchain/sdk/abi' exposes ABIS",
@@ -217,7 +217,7 @@ type AddResult = (name: string, passed: boolean, detail?: string) => void;
 
 /**
  * SPEC-2026-0140 / 0137 revise — Platform mint is BasicFactory → BasicAccount.
- * CopyBlox is an official developer toolkit on Sepolia but is not part of the SDK surface.
+ * SPEC-2026-0196 — CopyBlox / TestAccount are examples only: no SDK client, no catalog rows.
  */
 async function runOfficialMintSurfaceTests(
   importAsConsumer: (specifier: string) => Promise<any>,
@@ -262,7 +262,7 @@ async function runOfficialMintSurfaceTests(
 
   add('package root exports BasicFactory (official client)', typeof root.BasicFactory === 'function');
   add(
-    'package root does not export CopyBlox (developer toolkit is outside the SDK)',
+    'package root does not export CopyBlox (example factory is outside the SDK)',
     root.CopyBlox === undefined
   );
   add(
@@ -272,11 +272,17 @@ async function runOfficialMintSurfaceTests(
     JSON.stringify(root.OFFICIAL_MINT_CONTRACTS)
   );
   add(
-    'DEVELOPER_TOOL_CONTRACTS names CopyBlox / AccountBlox (address-book keys only)',
-    root.DEVELOPER_TOOL_CONTRACTS?.factory === 'CopyBlox' &&
-      root.DEVELOPER_TOOL_CONTRACTS?.template === 'AccountBlox',
-    JSON.stringify(root.DEVELOPER_TOOL_CONTRACTS)
+    'DEVELOPER_TOOL_CONTRACTS / factorySupportsClonesOf are removed from the package root',
+    root.DEVELOPER_TOOL_CONTRACTS === undefined && root.factorySupportsClonesOf === undefined
   );
+  {
+    const gone = Object.keys(root).filter((k) => /AccountBlox/i.test(k));
+    add('package root exports no *AccountBlox* name', gone.length === 0, gone.join(', ') || 'none');
+    add(
+      'package root exports the account gate as isAccount / inspectAccount',
+      typeof root.isAccount === 'function' && typeof root.inspectAccount === 'function'
+    );
+  }
   add(
     'LEGACY_MINT_CONTRACTS is removed from the package root',
     root.LEGACY_MINT_CONTRACTS === undefined
@@ -284,10 +290,16 @@ async function runOfficialMintSurfaceTests(
   const entrySource = fs.readFileSync(path.join(SDK_ROOT, 'index.tsx'), 'utf8');
   add('index does not export a CopyBlox client', !/export \{ default as CopyBlox/.test(entrySource));
 
-  // Shipped address file (format /2): CreateX catalog + Sepolia developerTools.
+  // Shipped address file (format /2): CreateX catalog only; no developerTools overlay.
   const official = JSON.parse(fs.readFileSync(OFFICIAL_ADDRESSES, 'utf8'));
-  const copyBloxRow: string | undefined =
-    official.networks?.sepolia?.developerTools?.CopyBlox?.address;
+  const overlayNetworks = Object.entries(official.networks ?? {})
+    .filter(([, n]: [string, any]) => n?.developerTools !== undefined)
+    .map(([k]) => k);
+  add(
+    'official address file has no developerTools overlay',
+    overlayNetworks.length === 0,
+    overlayNetworks.join(', ') || 'none'
+  );
   const catalogFactory: string | undefined = official.catalog?.contracts?.BasicFactory?.address;
   const catalogImpl: string | undefined = official.catalog?.contracts?.BasicAccount?.address;
   const throwsName = (fn: () => unknown): string | null => {
@@ -344,17 +356,10 @@ async function runOfficialMintSurfaceTests(
     String(base.contracts?.BasicFactory?.gas?.sendWithGasLimit)
   );
   add(
-    'getOfficialBasicMint never falls back to the developer-toolkit CopyBlox row',
-    !copyBloxRow ||
-      (sepoliaMint?.factory !== undefined &&
-        sepoliaMint.factory.toLowerCase() !== copyBloxRow.toLowerCase())
+    'Sepolia declares no CopyBlox / TestAccount rows',
+    throwsName(() => root.getOfficialAddress(sepolia, 'CopyBlox')) === 'OfficialContractNotDeclaredError' &&
+      throwsName(() => root.getOfficialAddress(sepolia, 'TestAccount')) === 'OfficialContractNotDeclaredError'
   );
-  if (copyBloxRow) {
-    add(
-      'Sepolia developer-toolkit CopyBlox remains readable via getOfficialAddress',
-      throwsName(() => root.getOfficialAddress(sepolia, 'CopyBlox')) === null
-    );
-  }
 
   const FACTORY = '0x00000000000000000000000000000000000000f1';
   const IMPL = '0x00000000000000000000000000000000000000b1';
@@ -366,21 +371,21 @@ async function runOfficialMintSurfaceTests(
       },
       31337
     );
-  const developerToolsOnly = {
+  const exampleRowsOnly = {
     CopyBlox: { address: '0x00000000000000000000000000000000000000c0', kind: 'factory' },
-    AccountBlox: { address: '0x00000000000000000000000000000000000000a0', kind: 'template' },
+    TestAccount: { address: '0x00000000000000000000000000000000000000a0', kind: 'template' },
   };
 
   add(
-    'getOfficialBasicMint throws on a network with only developer-toolkit rows',
-    throwsName(() => root.getOfficialBasicMint(network(developerToolsOnly))) ===
+    'getOfficialBasicMint throws on a network with only example-contract rows',
+    throwsName(() => root.getOfficialBasicMint(network(exampleRowsOnly))) ===
       'OfficialContractNotDeclaredError'
   );
   add(
     'getOfficialBasicMint throws when BasicAccount is missing',
     throwsName(() =>
       root.getOfficialBasicMint(
-        network({ ...developerToolsOnly, BasicFactory: { address: FACTORY, kind: 'factory' } })
+        network({ ...exampleRowsOnly, BasicFactory: { address: FACTORY, kind: 'factory' } })
       )
     ) === 'OfficialContractNotDeclaredError'
   );
@@ -420,7 +425,7 @@ async function runOfficialMintSurfaceTests(
   try {
     const got = root.getOfficialBasicMint(
       network({
-        ...developerToolsOnly,
+        ...exampleRowsOnly,
         BasicFactory: { address: FACTORY, kind: 'factory' },
         BasicAccount: { address: IMPL, kind: 'template' },
       })

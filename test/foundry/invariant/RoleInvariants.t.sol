@@ -21,17 +21,17 @@ contract RoleInvariantsTest is CommonBase {
         secureOwnableExecutionSelectors[2] = UPDATE_RECOVERY_SELECTOR;
         secureOwnableExecutionSelectors[3] = UPDATE_TIMELOCK_SELECTOR;
         excludeSelector(
-            StdInvariant.FuzzSelector({ addr: address(accountBlox), selectors: secureOwnableExecutionSelectors })
+            StdInvariant.FuzzSelector({ addr: address(testAccount), selectors: secureOwnableExecutionSelectors })
         );
     }
 
     function invariant_RoleWalletLimits() public {
         vm.prank(owner);
-        bytes32[] memory roles = accountBlox.getSupportedRoles();
+        bytes32[] memory roles = testAccount.getSupportedRoles();
         
         for (uint256 i = 0; i < roles.length; i++) {
             vm.prank(owner);
-            (, , uint256 maxWallets, uint256 walletCount, ) = accountBlox.getRole(roles[i]);
+            (, , uint256 maxWallets, uint256 walletCount, ) = testAccount.getRole(roles[i]);
             assertLe(walletCount, maxWallets);
         }
     }
@@ -39,19 +39,19 @@ contract RoleInvariantsTest is CommonBase {
     function invariant_ProtectedRolesImmutable() public {
         // Protected roles should always exist
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(OWNER_ROLE, owner));
+        assertTrue(testAccount.hasRole(OWNER_ROLE, owner));
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(BROADCASTER_ROLE, broadcaster));
+        assertTrue(testAccount.hasRole(BROADCASTER_ROLE, broadcaster));
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(RECOVERY_ROLE, recovery));
+        assertTrue(testAccount.hasRole(RECOVERY_ROLE, recovery));
 
         // Protected roles should have isProtected = true
         vm.prank(owner);
-        (, , , , bool ownerProtected) = accountBlox.getRole(OWNER_ROLE);
+        (, , , , bool ownerProtected) = testAccount.getRole(OWNER_ROLE);
         vm.prank(owner);
-        (, , , , bool broadcasterProtected) = accountBlox.getRole(BROADCASTER_ROLE);
+        (, , , , bool broadcasterProtected) = testAccount.getRole(BROADCASTER_ROLE);
         vm.prank(owner);
-        (, , , , bool recoveryProtected) = accountBlox.getRole(RECOVERY_ROLE);
+        (, , , , bool recoveryProtected) = testAccount.getRole(RECOVERY_ROLE);
 
         assertTrue(ownerProtected);
         assertTrue(broadcasterProtected);
@@ -64,9 +64,9 @@ contract RoleInvariantsTest is CommonBase {
      */
     function invariant_ProtectedRolesNeverModifiedViaRuntimeRBAC() public {
         // Verify protected roles unchanged
-        address currentOwner = accountBlox.owner();
-        address currentRecovery = accountBlox.getRecovery();
-        address[] memory currentBroadcasters = accountBlox.getBroadcasters();
+        address currentOwner = testAccount.owner();
+        address currentRecovery = testAccount.getRecovery();
+        address[] memory currentBroadcasters = testAccount.getBroadcasters();
 
         assertEq(currentOwner, owner, "Owner should never change via RuntimeRBAC");
         assertEq(currentRecovery, recovery, "Recovery should never change via RuntimeRBAC");
@@ -75,11 +75,11 @@ contract RoleInvariantsTest is CommonBase {
 
         // Verify protection flags remain true
         vm.prank(owner);
-        (, , , , bool ownerProtected) = accountBlox.getRole(OWNER_ROLE);
+        (, , , , bool ownerProtected) = testAccount.getRole(OWNER_ROLE);
         vm.prank(owner);
-        (, , , , bool broadcasterProtected) = accountBlox.getRole(BROADCASTER_ROLE);
+        (, , , , bool broadcasterProtected) = testAccount.getRole(BROADCASTER_ROLE);
         vm.prank(owner);
-        (, , , , bool recoveryProtected) = accountBlox.getRole(RECOVERY_ROLE);
+        (, , , , bool recoveryProtected) = testAccount.getRole(RECOVERY_ROLE);
 
         assertTrue(ownerProtected, "OWNER_ROLE should remain protected");
         assertTrue(broadcasterProtected, "BROADCASTER_ROLE should remain protected");
@@ -88,22 +88,22 @@ contract RoleInvariantsTest is CommonBase {
 
     function invariant_RoleHashConsistency() public {
         vm.prank(owner);
-        bytes32[] memory roles = accountBlox.getSupportedRoles();
+        bytes32[] memory roles = testAccount.getSupportedRoles();
         
         for (uint256 i = 0; i < roles.length; i++) {
             vm.prank(owner);
-            (, bytes32 roleHash, , , ) = accountBlox.getRole(roles[i]);
+            (, bytes32 roleHash, , , ) = testAccount.getRole(roles[i]);
             assertEq(roleHash, roles[i]);
         }
     }
 
     function invariant_FunctionPermissionConsistency() public {
         vm.prank(owner);
-        bytes32[] memory roles = accountBlox.getSupportedRoles();
+        bytes32[] memory roles = testAccount.getSupportedRoles();
         
         for (uint256 i = 0; i < roles.length; i++) {
             vm.prank(owner);
-            EngineBlox.FunctionPermission[] memory permissions = accountBlox.getActiveRolePermissions(roles[i]);
+            EngineBlox.FunctionPermission[] memory permissions = testAccount.getActiveRolePermissions(roles[i]);
             
             // Verify permissions are valid
             for (uint256 j = 0; j < permissions.length; j++) {

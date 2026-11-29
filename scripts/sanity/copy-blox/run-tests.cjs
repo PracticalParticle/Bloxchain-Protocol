@@ -1,14 +1,14 @@
 /**
  * CopyBlox Test Runner
- * Runs CopyBlox sanity tests (clone AccountBlox and verify)
+ * Runs CopyBlox sanity tests (clone TestAccount and verify)
  */
 
-const CloneAccountBloxTests = require('./clone-account-blox-tests.cjs');
+const CloneTestAccountTests = require('./clone-test-account-tests.cjs');
 
 class CopyBloxTestRunner {
     constructor() {
         this.testSuites = {
-            'clone-account-blox': CloneAccountBloxTests
+            'clone-test-account': CloneTestAccountTests
         };
 
         this.results = {
@@ -27,17 +27,17 @@ class CopyBloxTestRunner {
         console.log();
         console.log('Options:');
         console.log('  --all                    Run all test suites');
-        console.log('  --clone-account-blox     Run clone AccountBlox tests only');
+        console.log('  --clone-test-account     Run clone TestAccount tests only');
         console.log('  --help                   Show this help message');
         console.log();
         console.log('Examples:');
         console.log('  node run-tests.cjs --all');
-        console.log('  node run-tests.cjs --clone-account-blox');
+        console.log('  node run-tests.cjs --clone-test-account');
         console.log();
         console.log('Environment Variables:');
         console.log('  TEST_MODE=auto|manual    Test mode (default: manual)');
         console.log('  COPYBLOX_ADDRESS         CopyBlox contract (manual mode)');
-        console.log('  ACCOUNTBLOX_ADDRESS     AccountBlox to clone (manual mode)');
+        console.log('  TESTACCOUNT_ADDRESS     TestAccount to clone (manual mode)');
         console.log('  OWNER_PRIVATE_KEY       Owner key for clone roles (manual mode)');
         console.log('  BROADCASTER_PRIVATE_KEY Broadcaster key (manual mode)');
         console.log('  RECOVERY_PRIVATE_KEY    Recovery key (manual mode)');

@@ -1,10 +1,10 @@
 /**
  * Hardhat deployment script: Foundation libraries (production / public network).
- * Deploys: EngineBlox, SecureOwnableDefinitions, RuntimeRBACDefinitions, GuardControllerDefinitions, AccountBlox.
+ * Deploys: EngineBlox, SecureOwnableDefinitions, RuntimeRBACDefinitions, GuardControllerDefinitions, TestAccount.
  * Aligns with migrations/1_deploy_foundation_libraries.cjs, 2_deploy_guardian_contracts.cjs and foundry.toml compiler config.
  * Uses viem (Hardhat 3 default) for deployment.
  *
- * AccountBlox is deployed after the four libraries and linked to them, then initialized with the deployer as owner/broadcaster/recovery so the implementation cannot be taken by others (safe for use as clone source).
+ * TestAccount is deployed after the four libraries and linked to them, then initialized with the deployer as owner/broadcaster/recovery so the implementation cannot be taken by others (safe for use as clone source).
  *
  * Output: Writes deployed addresses to deployed-addresses.json (merged by network).
  *
@@ -29,14 +29,14 @@ const FOUNDATION_LIBRARIES = [
   "GuardControllerDefinitions",
 ];
 
-const ACCOUNTBLOX_ARTIFACT_PATH = path.join(
+const TESTACCOUNT_ARTIFACT_PATH = path.join(
   ROOT_DIR,
   "artifacts",
   "contracts",
   "examples",
   "templates",
-  "AccountBlox.sol",
-  "AccountBlox.json"
+  "TestAccount.sol",
+  "TestAccount.json"
 );
 
 /**
@@ -131,33 +131,33 @@ async function main() {
     console.log(`   ✅ ${contractName}: ${addr}`);
   }
 
-  // Deploy AccountBlox with libraries linked
-  console.log(`📦 Deploying AccountBlox (linked to foundation libraries)...`);
-  if (!fs.existsSync(ACCOUNTBLOX_ARTIFACT_PATH)) {
+  // Deploy TestAccount with libraries linked
+  console.log(`📦 Deploying TestAccount (linked to foundation libraries)...`);
+  if (!fs.existsSync(TESTACCOUNT_ARTIFACT_PATH)) {
     throw new Error(
-      `AccountBlox artifact not found at ${ACCOUNTBLOX_ARTIFACT_PATH}. Run "npx hardhat compile".`
+      `TestAccount artifact not found at ${TESTACCOUNT_ARTIFACT_PATH}. Run "npx hardhat compile".`
     );
   }
-  const accountBloxArtifact = JSON.parse(fs.readFileSync(ACCOUNTBLOX_ARTIFACT_PATH, "utf8"));
+  const testAccountArtifact = JSON.parse(fs.readFileSync(TESTACCOUNT_ARTIFACT_PATH, "utf8"));
   const linkedBytecode = linkBytecode(
-    accountBloxArtifact.bytecode,
-    accountBloxArtifact.linkReferences,
+    testAccountArtifact.bytecode,
+    testAccountArtifact.linkReferences,
     deployed
   );
   const { deployContract } = await import("viem/actions");
-  const accountBloxHash = await deployContract(walletClient, {
-    abi: accountBloxArtifact.abi,
+  const testAccountHash = await deployContract(walletClient, {
+    abi: testAccountArtifact.abi,
     bytecode: linkedBytecode,
     account: deployerAccount,
     args: [],
   });
-  const accountBloxReceipt = await waitForTransactionReceipt(publicClient, { hash: accountBloxHash });
-  const accountBloxAddress = accountBloxReceipt.contractAddress;
-  if (!accountBloxAddress) {
-    throw new Error(`AccountBlox deployment tx ${accountBloxHash} did not return contractAddress.`);
+  const testAccountReceipt = await waitForTransactionReceipt(publicClient, { hash: testAccountHash });
+  const testAccountAddress = testAccountReceipt.contractAddress;
+  if (!testAccountAddress) {
+    throw new Error(`TestAccount deployment tx ${testAccountHash} did not return contractAddress.`);
   }
-  deployed.AccountBlox = accountBloxAddress;
-  console.log(`   ✅ AccountBlox: ${accountBloxAddress}`);
+  deployed.TestAccount = testAccountAddress;
+  console.log(`   ✅ TestAccount: ${testAccountAddress}`);
 
   // Save deployed addresses before initialization so a failed init does not lose them
   const now = new Date().toISOString();
@@ -193,10 +193,10 @@ async function main() {
       ? BigInt(String(timeLockRaw).trim())
       : 1n;
 
-  console.log(`🔧 Initializing AccountBlox (owner/broadcaster/recovery from env or deployer defaults)...`);
+  console.log(`🔧 Initializing TestAccount (owner/broadcaster/recovery from env or deployer defaults)...`);
   const initHash = await walletClient.writeContract({
-    address: accountBloxAddress,
-    abi: accountBloxArtifact.abi,
+    address: testAccountAddress,
+    abi: testAccountArtifact.abi,
     functionName: "initialize",
     args: [
       initialOwner,
@@ -210,13 +210,13 @@ async function main() {
   const initReceipt = await waitForTransactionReceipt(publicClient, { hash: initHash });
   if (initReceipt.status !== "success" && initReceipt.status !== 1n) {
     console.error(
-      `⚠️ AccountBlox initialization transaction did not succeed (status: ${String(
+      `⚠️ TestAccount initialization transaction did not succeed (status: ${String(
         initReceipt.status
       )}). Please inspect tx: ${initHash}`
     );
-    throw new Error("AccountBlox initialization failed");
+    throw new Error("TestAccount initialization failed");
   }
-  console.log(`   ✅ AccountBlox initialized (tx: ${initHash})`);
+  console.log(`   ✅ TestAccount initialized (tx: ${initHash})`);
 
   console.log("\n🎉 Foundation libraries deployment complete.");
   console.log("📋 Deployed addresses (logged to deployed-addresses.json):");

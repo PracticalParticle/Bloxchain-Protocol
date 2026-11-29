@@ -21,7 +21,7 @@ import {
   encodeAddFunctionToRole,
   encodeRemoveFunctionFromRole,
 } from '../../../sdk/typescript/lib/definitions/RuntimeRBACDefinitions';
-import AccountBloxABIJson from '../../../sdk/typescript/abi/AccountBlox.abi.json';
+import TestAccountABIJson from '../../../sdk/typescript/abi/TestAccount.abi.json';
 
 export interface RuntimeRBACRoles {
   owner: Address;
@@ -93,31 +93,31 @@ export abstract class BaseRuntimeRBACTest extends BaseSDKTest {
   }
 
   /**
-   * Get contract address from artifacts (AccountBlox is the single account contract)
+   * Get contract address from artifacts (TestAccount is the single account contract)
    */
   protected async getContractAddress(): Promise<Address | null> {
-    return getContractAddressFromArtifacts('AccountBlox');
+    return getContractAddressFromArtifacts('TestAccount');
   }
 
   /**
    * Get contract address from environment
    */
   protected getContractAddressFromEnv(): Address | null {
-    const address = getTestConfig().contractAddresses.accountBlox;
+    const address = getTestConfig().contractAddresses.testAccount;
     if (address) {
       return address as Address;
     }
-    const fromDeployed = getDeployedAddress('AccountBlox');
+    const fromDeployed = getDeployedAddress('TestAccount');
     if (fromDeployed) {
-      console.log(`📋 Using AccountBlox from deployed-addresses.json: ${fromDeployed}`);
+      console.log(`📋 Using TestAccount from deployed-addresses.json: ${fromDeployed}`);
       return fromDeployed;
     }
-    throw new Error('ACCOUNTBLOX_ADDRESS not set and deployed-addresses.json has no AccountBlox for current network');
+    throw new Error('TESTACCOUNT_ADDRESS not set and deployed-addresses.json has no TestAccount for current network');
   }
 
   /**
    * Initialize RuntimeRBAC SDK instance
-   * AccountBlox implements RuntimeRBAC; we use AccountBlox ABI for full function coverage.
+   * TestAccount implements RuntimeRBAC; we use TestAccount ABI for full function coverage.
    */
   protected async initializeSDK(): Promise<void> {
     if (!this.contractAddress) {
@@ -136,10 +136,10 @@ export abstract class BaseRuntimeRBACTest extends BaseSDKTest {
       this.chain
     );
 
-    // Override the ABI to use AccountBlox ABI which includes all RuntimeRBAC + GuardController + SecureOwnable functions
-    (this.runtimeRBAC as any).abi = AccountBloxABIJson;
+    // Override the ABI to use TestAccount ABI which includes all RuntimeRBAC + GuardController + SecureOwnable functions
+    (this.runtimeRBAC as any).abi = TestAccountABIJson;
 
-    console.log('✅ RuntimeRBAC SDK initialized (AccountBlox)');
+    console.log('✅ RuntimeRBAC SDK initialized (TestAccount)');
   }
 
   /**
@@ -212,7 +212,7 @@ export abstract class BaseRuntimeRBACTest extends BaseSDKTest {
         (k) => this.wallets[k].address.toLowerCase() === ownerWallet.address.toLowerCase()
       ) || 'wallet1';
     const rbac = this.createRuntimeRBACWithWallet(ownerWalletName);
-    (rbac as any).abi = AccountBloxABIJson;
+    (rbac as any).abi = TestAccountABIJson;
     return rbac;
   }
 

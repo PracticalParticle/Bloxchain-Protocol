@@ -113,9 +113,9 @@ contract SecureOwnableTest is CommonBase {
 
     function test_TransferOwnershipRequest_RecoveryCanRequest() public {
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
 
         assertGt(txRecord.txId, 0);
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.PENDING));
@@ -125,82 +125,82 @@ contract SecureOwnableTest is CommonBase {
     function test_TransferOwnershipRequest_Revert_Unauthorized() public {
         vm.prank(attacker);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.RestrictedRecovery.selector, attacker, recovery));
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
     }
 
     function test_TransferOwnershipRequest_Revert_DuplicateRequest() public {
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         vm.prank(recovery);
         vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
     }
 
     function test_TransferOwnershipDelayedApproval_AfterTimelock() public {
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         // Advance time past timelock
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
         vm.prank(recovery);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
-        assertEq(accountBlox.owner(), recovery);
+        assertEq(testAccount.owner(), recovery);
     }
 
     function test_TransferOwnershipDelayedApproval_Revert_BeforeTimelock() public {
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         // Don't advance time
         vm.prank(recovery);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.BeforeReleaseTime.selector, requestTx.releaseTime, block.timestamp));
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
     }
 
     function test_TransferOwnershipDelayedApproval_OwnerCanApprove() public {
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(owner);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
         // After approval, recovery is the new owner; use recovery to query
         vm.prank(recovery);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
     }
 
     function test_TransferOwnershipCancellation_RecoveryCanCancel() public {
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         vm.prank(recovery);
-        accountBlox.transferOwnershipCancellation(txId);
+        testAccount.transferOwnershipCancellation(txId);
         vm.prank(recovery);
-        EngineBlox.TxRecord memory cancelTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory cancelTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(cancelTx.status), uint8(EngineBlox.TxStatus.CANCELLED));
-        assertEq(accountBlox.owner(), owner); // Owner unchanged
+        assertEq(testAccount.owner(), owner); // Owner unchanged
     }
 
     // ============ BROADCASTER UPDATE TESTS ============
@@ -208,9 +208,9 @@ contract SecureOwnableTest is CommonBase {
     function test_UpdateBroadcasterRequest_OwnerCanRequest() public {
         address newBroadcaster = user1;
         vm.prank(owner);
-        uint256 txId = accountBlox.updateBroadcasterRequest(newBroadcaster, broadcaster);
+        uint256 txId = testAccount.updateBroadcasterRequest(newBroadcaster, broadcaster);
         vm.prank(owner);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
 
         assertGt(txRecord.txId, 0);
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.PENDING));
@@ -220,59 +220,59 @@ contract SecureOwnableTest is CommonBase {
     function test_UpdateBroadcasterRequest_Revert_Unauthorized() public {
         vm.prank(attacker);
         vm.expectRevert();
-        accountBlox.updateBroadcasterRequest(user1, broadcaster);
+        testAccount.updateBroadcasterRequest(user1, broadcaster);
     }
 
     function test_UpdateBroadcasterRequest_Revert_NoOpReplace() public {
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.ItemAlreadyExists.selector, broadcaster));
-        accountBlox.updateBroadcasterRequest(broadcaster, broadcaster);
+        testAccount.updateBroadcasterRequest(broadcaster, broadcaster);
     }
 
     function test_UpdateBroadcasterRequest_Revert_AlreadyActiveBroadcaster() public {
         vm.prank(owner);
-        uint256 addTxId = accountBlox.updateBroadcasterRequest(user2, address(0));
+        uint256 addTxId = testAccount.updateBroadcasterRequest(user2, address(0));
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(addTxId);
+        testAccount.updateBroadcasterDelayedApproval(addTxId);
 
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.ItemAlreadyExists.selector, broadcaster));
-        accountBlox.updateBroadcasterRequest(broadcaster, user2);
+        testAccount.updateBroadcasterRequest(broadcaster, user2);
     }
 
     function test_UpdateBroadcasterDelayedApproval_AfterTimelock() public {
         address newBroadcaster = user1;
         vm.prank(owner);
-        uint256 requestTxId = accountBlox.updateBroadcasterRequest(newBroadcaster, broadcaster);
+        uint256 requestTxId = testAccount.updateBroadcasterRequest(newBroadcaster, broadcaster);
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(txId);
+        testAccount.updateBroadcasterDelayedApproval(txId);
         vm.prank(owner);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
-        address[] memory broadcasters = accountBlox.getBroadcasters();
+        address[] memory broadcasters = testAccount.getBroadcasters();
         assertEq(broadcasters[0], newBroadcaster);
     }
 
     function test_UpdateBroadcasterCancellation_OwnerCanCancel() public {
         address newBroadcaster = user1;
         vm.prank(owner);
-        uint256 requestTxId = accountBlox.updateBroadcasterRequest(newBroadcaster, broadcaster);
+        uint256 requestTxId = testAccount.updateBroadcasterRequest(newBroadcaster, broadcaster);
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         vm.prank(owner);
-        accountBlox.updateBroadcasterCancellation(txId);
+        testAccount.updateBroadcasterCancellation(txId);
         vm.prank(owner);
-        EngineBlox.TxRecord memory cancelTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory cancelTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(cancelTx.status), uint8(EngineBlox.TxStatus.CANCELLED));
     }
@@ -280,32 +280,32 @@ contract SecureOwnableTest is CommonBase {
     function test_UpdateBroadcasterRequest_RevokeAtLocation_ZeroAddress() public {
         // Add a second broadcaster at location 1 first (BROADCASTER_ROLE is protected: cannot revoke the last wallet)
         vm.prank(owner);
-        uint256 addTxId = accountBlox.updateBroadcasterRequest(user2, address(0));
+        uint256 addTxId = testAccount.updateBroadcasterRequest(user2, address(0));
         vm.prank(owner);
-        EngineBlox.TxRecord memory addTx = accountBlox.getTransaction(addTxId);
+        EngineBlox.TxRecord memory addTx = testAccount.getTransaction(addTxId);
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(addTxId);
-        address[] memory before = accountBlox.getBroadcasters();
+        testAccount.updateBroadcasterDelayedApproval(addTxId);
+        address[] memory before = testAccount.getBroadcasters();
         assertEq(before.length, 2);
         assertEq(before[1], user2);
 
         // Request revoke at location 1 (zero address = revoke)
         vm.prank(owner);
-        uint256 requestTxId = accountBlox.updateBroadcasterRequest(address(0), user2);
+        uint256 requestTxId = testAccount.updateBroadcasterRequest(address(0), user2);
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(txId);
+        testAccount.updateBroadcasterDelayedApproval(txId);
         vm.prank(owner);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
-        address[] memory broadcasters = accountBlox.getBroadcasters();
+        address[] memory broadcasters = testAccount.getBroadcasters();
         assertEq(broadcasters.length, 1);
         assertEq(broadcasters[0], broadcaster);
     }
@@ -314,19 +314,19 @@ contract SecureOwnableTest is CommonBase {
      * @dev Fuzz test for revoke-at-location path: seeds broadcaster list to >= 2,
      * clamps location, submits revoke with address(0), approves, then asserts
      * length decreased by one, removal-at-index behavior, no duplicates.
-     * References: accountBlox.updateBroadcasterRequest, updateBroadcasterDelayedApproval,
+     * References: testAccount.updateBroadcasterRequest, updateBroadcasterDelayedApproval,
      * getBroadcasters, test_UpdateBroadcasterRequest_RevokeAtLocation_ZeroAddress.
      */
     function testFuzz_UpdateBroadcasterRequest_RevokeAtLocation(uint256 location) public {
         // Seed broadcaster list to at least two entries (same as test_UpdateBroadcasterRequest_RevokeAtLocation_ZeroAddress)
         vm.prank(owner);
-        uint256 addTxId = accountBlox.updateBroadcasterRequest(user2, address(0));
+        uint256 addTxId = testAccount.updateBroadcasterRequest(user2, address(0));
         vm.prank(owner);
-        EngineBlox.TxRecord memory addTx = accountBlox.getTransaction(addTxId);
+        EngineBlox.TxRecord memory addTx = testAccount.getTransaction(addTxId);
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(addTxId);
-        address[] memory before = accountBlox.getBroadcasters();
+        testAccount.updateBroadcasterDelayedApproval(addTxId);
+        address[] memory before = testAccount.getBroadcasters();
         assertEq(before.length, 2);
         assertEq(before[1], user2);
 
@@ -335,20 +335,20 @@ contract SecureOwnableTest is CommonBase {
 
         // Submit revoke-at-location request (address(0) = revoke)
         vm.prank(owner);
-        uint256 requestTxId = accountBlox.updateBroadcasterRequest(address(0), before[loc]);
+        uint256 requestTxId = testAccount.updateBroadcasterRequest(address(0), before[loc]);
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(txId);
+        testAccount.updateBroadcasterDelayedApproval(txId);
         vm.prank(owner);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
-        address[] memory after_ = accountBlox.getBroadcasters();
+        address[] memory after_ = testAccount.getBroadcasters();
 
         // Post-conditions: length decreased by one
         assertEq(after_.length, before.length - 1, "length should decrease by one");
@@ -375,23 +375,23 @@ contract SecureOwnableTest is CommonBase {
      * delayed approval catches the internal revert and returns status FAILED, list unchanged.
      */
     function test_UpdateBroadcasterRequest_RevokeAtLocation_LastBroadcaster_Reverts() public {
-        address[] memory b = accountBlox.getBroadcasters();
+        address[] memory b = testAccount.getBroadcasters();
         assertEq(b.length, 1, "exactly one broadcaster initially");
 
         vm.prank(owner);
-        uint256 requestTxId = accountBlox.updateBroadcasterRequest(address(0), broadcaster);
+        uint256 requestTxId = testAccount.updateBroadcasterRequest(address(0), broadcaster);
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(txId);
+        testAccount.updateBroadcasterDelayedApproval(txId);
         vm.prank(owner);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.FAILED), "owner protection: revoke last must fail");
-        address[] memory after_ = accountBlox.getBroadcasters();
+        address[] memory after_ = testAccount.getBroadcasters();
         assertEq(after_.length, 1, "broadcaster list unchanged");
         assertEq(after_[0], broadcaster, "single broadcaster preserved");
     }
@@ -405,12 +405,12 @@ contract SecureOwnableTest is CommonBase {
      * test_UpdateBroadcasterRequest_RevokeAtLocation_ZeroAddress.
      */
     function invariant_BroadcasterListSafety() public {
-        address[] memory broadcasters = accountBlox.getBroadcasters();
+        address[] memory broadcasters = testAccount.getBroadcasters();
 
         assertGe(broadcasters.length, 1, "at least one broadcaster");
 
         vm.prank(owner);
-        (, , uint256 maxWallets, , ) = accountBlox.getRole(BROADCASTER_ROLE);
+        (, , uint256 maxWallets, , ) = testAccount.getRole(BROADCASTER_ROLE);
         assertLe(broadcasters.length, maxWallets, "broadcasters within role limit");
 
         for (uint256 i = 0; i < broadcasters.length; i++) {
@@ -473,39 +473,39 @@ contract SecureOwnableTest is CommonBase {
         
         // Create a transaction that will call executeTransferOwnership
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         // The approval will internally call executeTransferOwnership
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
 
-        assertEq(accountBlox.owner(), recovery);
+        assertEq(testAccount.owner(), recovery);
     }
 
     function test_ExecuteTransferOwnership_Revert_ExternalCall() public {
-        vm.expectRevert(abi.encodeWithSelector(SharedValidation.OnlyCallableByContract.selector, attacker, address(accountBlox)));
+        vm.expectRevert(abi.encodeWithSelector(SharedValidation.OnlyCallableByContract.selector, attacker, address(testAccount)));
         vm.prank(attacker);
-        accountBlox.executeTransferOwnership(user1);
+        testAccount.executeTransferOwnership(user1);
     }
 
     // ============ INTERFACE SUPPORT TESTS ============
 
     function test_SupportsInterface_ISecureOwnable() public {
         bytes4 interfaceId = type(ISecureOwnable).interfaceId;
-        assertTrue(accountBlox.supportsInterface(interfaceId));
+        assertTrue(testAccount.supportsInterface(interfaceId));
     }
 
     function test_SupportsInterface_ERC165() public {
-        assertTrue(accountBlox.supportsInterface(0x01ffc9a7));
+        assertTrue(testAccount.supportsInterface(0x01ffc9a7));
     }
 
     function test_SupportsInterface_InvalidInterface() public {
-        assertFalse(accountBlox.supportsInterface(0x12345678));
+        assertFalse(testAccount.supportsInterface(0x12345678));
     }
 
     // ============ META-TRANSACTION TESTS ============
@@ -516,19 +516,19 @@ contract SecureOwnableTest is CommonBase {
 
         // Step 1: Create ownership transfer request
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         // Step 2: Create meta-transaction parameters
-        address handlerContract = address(accountBlox);
+        address handlerContract = address(testAccount);
         bytes4 handlerSelector = bytes4(keccak256("transferOwnershipDelayedApproval(uint256)"));
         EngineBlox.TxAction action = EngineBlox.TxAction.EXECUTE_META_APPROVE;
         uint256 deadlineDuration = 3600; // Duration in seconds
         uint256 maxGasPrice = 100 gwei;
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
             handlerContract,
             handlerSelector,
             action,
@@ -539,7 +539,7 @@ contract SecureOwnableTest is CommonBase {
 
         // Step 3: Generate unsigned meta-transaction
         vm.prank(recovery);
-        EngineBlox.MetaTransaction memory unsignedMetaTx = accountBlox.generateUnsignedMetaTransactionForExisting(
+        EngineBlox.MetaTransaction memory unsignedMetaTx = testAccount.generateUnsignedMetaTransactionForExisting(
             txId,
             metaTxParams
         );
@@ -548,7 +548,7 @@ contract SecureOwnableTest is CommonBase {
         bytes memory signature = metaTxSigner.signMetaTransaction(
             unsignedMetaTx,
             privateKey,
-            address(accountBlox)
+            address(testAccount)
         );
 
         // Step 5: Verify signature structure
@@ -558,7 +558,7 @@ contract SecureOwnableTest is CommonBase {
         // Step 6: Verify message hash consistency
         bytes32 expectedHash = metaTxSigner.generateMessageHash(
             unsignedMetaTx,
-            address(accountBlox)
+            address(testAccount)
         );
         assertEq(unsignedMetaTx.message, expectedHash);
 
@@ -570,12 +570,12 @@ contract SecureOwnableTest is CommonBase {
 
     function test_MultiplePendingRequests_OnlyOneOwnership() public {
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         // Try to create another ownership request
         vm.prank(recovery);
         vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
     }
 
     function test_OwnershipTransfer_CompleteWorkflow() public {
@@ -583,14 +583,14 @@ contract SecureOwnableTest is CommonBase {
 
         // Step 1: Request
         vm.prank(recovery);
-        uint256 requestTxId = accountBlox.transferOwnershipRequest();
+        uint256 requestTxId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(requestTxId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(requestTxId);
         uint256 txId = requestTx.txId;
 
         // Verify pending
         vm.prank(owner);
-        EngineBlox.TxRecord memory pendingTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory pendingTx = testAccount.getTransaction(txId);
         assertEq(uint8(pendingTx.status), uint8(EngineBlox.TxStatus.PENDING));
 
         // Step 2: Advance time
@@ -598,12 +598,12 @@ contract SecureOwnableTest is CommonBase {
 
         // Step 3: Approve
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
         vm.prank(recovery);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         // Step 4: Verify completion
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
-        assertEq(accountBlox.owner(), recovery);
+        assertEq(testAccount.owner(), recovery);
     }
 }

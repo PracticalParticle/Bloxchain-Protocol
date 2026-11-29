@@ -548,7 +548,7 @@ Example and sample code is under **`contracts/examples/`**, not a top-level `app
 ```text
 contracts/examples/
 ├── applications/          # Sample apps (PayBlox, SimpleVault, SimpleRWA20, CopyBlox, …)
-├── templates/             # AccountBlox — full Account-pattern reference implementation
+├── templates/             # TestAccount — full Account-pattern reference implementation
 ├── integrations/          # Third-party integrations (e.g. GuardianSafe under Safe/)
 └── extra/                 # Small helpers (e.g. BasicERC20)
 ```
@@ -563,7 +563,7 @@ Guides: [docs/examples-basic.md](docs/examples-basic.md), [docs/getting-started.
 |------|----------------------|
 | **Client / proprietary product** | **Separate repository** — depend on Bloxchain (submodule, Foundry `lib/`, or published package). License client-specific contracts under your commercial terms; comply with MPL for `contracts/core/` you distribute. |
 | **Open example you think belongs upstream** | Build it in your own fork, then start a [Discussion](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions) linking it. Particle decides whether to adopt it; the team may build its own version or invite a PR. Do not open an unsolicited PR. |
-| **Experiment locally** | Copy patterns from `contracts/examples/templates/AccountBlox.sol` and existing applications. |
+| **Experiment locally** | Copy patterns from `contracts/examples/templates/TestAccount.sol` and existing applications. |
 
 ### Fork-first development (recommended)
 
@@ -611,7 +611,7 @@ git commit -s -m "feat(examples): add YourApp sample application"
 git push origin your-branch
 ```
 
-Use **`contracts/examples/templates/AccountBlox.sol`** when you need the full **Account** pattern (SecureOwnable + RuntimeRBAC + GuardController). Use **`CopyBlox`** as a reference for factory + `initialize` in one transaction ([getting-started.md](docs/getting-started.md)).
+Use **`contracts/examples/templates/TestAccount.sol`** when you need the full **Account** pattern (SecureOwnable + RuntimeRBAC + GuardController). Use **`CopyBlox`** as a reference for factory + `initialize` in one transaction ([getting-started.md](docs/getting-started.md)).
 
 **Private / client repo** — same compile/test commands if you vendor this repository; keep Bloxchain core as a **read-only dependency** and put custom logic in your own paths.
 

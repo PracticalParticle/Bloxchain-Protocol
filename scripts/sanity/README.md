@@ -70,16 +70,16 @@ node scripts/sanity/run-all-tests.cjs --simple-rwa20
 
 ## Contract Configuration
 
-All sanity tests use a **single account contract** (AccountBlox).
+All sanity tests use a **single account contract** (TestAccount).
 
 **Manual mode** (`TEST_MODE=manual`, recommended for `remote_evm`):
 
 - Set `NETWORK_NAME=remote_evm`, `RPC_URL`, and wallet keys in `.env` (see `env.example`).
-- `ACCOUNTBLOX_ADDRESS` is optional when `deployed-addresses.json` has `remote_evm.AccountBlox` (same key as `NETWORK_NAME`).
+- `TESTACCOUNT_ADDRESS` is optional when `deployed-addresses.json` has `remote_evm.TestAccount` (same key as `NETWORK_NAME`).
 
 **Auto mode** (`TEST_MODE=auto`):
 
-- Prefer `deployed-addresses.json` for the configured network, then fall back to Truffle artifacts at `build/contracts/AccountBlox.json`.
+- Prefer `deployed-addresses.json` for the configured network, then fall back to Truffle artifacts at `build/contracts/TestAccount.json`.
 
 SDK-based sanity tests live under `scripts/sanity-sdk/` (`npm run test:sanity-sdk:core`).
 

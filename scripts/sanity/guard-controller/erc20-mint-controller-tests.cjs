@@ -1,8 +1,8 @@
 /**
  * ERC20 Mint via GuardController Sanity Tests
- * Demonstrates operating BasicERC20.mint on an external contract through AccountBlox:
+ * Demonstrates operating BasicERC20.mint on an external contract through TestAccount:
  * MINT_REQUESTOR (requester) → MINT_APPROVER (sign meta approve) → BROADCASTER (execute).
- * Verifies TxStatus COMPLETED and token balance increase on AccountBlox.
+ * Verifies TxStatus COMPLETED and token balance increase on TestAccount.
  */
 
 const path = require('path');
@@ -35,7 +35,7 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
             throw new Error('BasicERC20 address not set (BASICERC20_ADDRESS) and deployed-addresses.json not found');
         }
         const addresses = JSON.parse(fs.readFileSync(addressesPath, 'utf8'));
-        // Use development only for remote dev; keeps AccountBlox and BasicERC20 in sync (same deployed-addresses.json key)
+        // Use development only for remote dev; keeps TestAccount and BasicERC20 in sync (same deployed-addresses.json key)
         const network = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
         const info = addresses[network]?.BasicERC20;
         if (!info?.address) {
@@ -55,7 +55,7 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
         console.log('   5. Request (requester=MINT_REQUESTOR) → Sign (MINT_APPROVER) → Execute (BROADCASTER)');
         console.log('   6. Verify tokens minted and passed to destination (totalSupply + balance increase)');
 
-        // Ensure AccountBlox and BasicERC20 are in sync (BasicERC20.minter must be this AccountBlox)
+        // Ensure TestAccount and BasicERC20 are in sync (BasicERC20.minter must be this TestAccount)
         const tokenAddress = this.getBasicErc20Address();
         const network = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
         const addressesPath = path.join(__dirname, '../../../deployed-addresses.json');
@@ -68,12 +68,12 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
                 const accountNorm = this.contractAddress.toLowerCase();
                 if (minterNorm !== accountNorm) {
                     throw new Error(
-                        `AccountBlox and BasicERC20 are out of sync for network "${network}". ` +
-                        `AccountBlox is ${this.contractAddress} but BasicERC20 minter is ${expectedMinter}. ` +
+                        `TestAccount and BasicERC20 are out of sync for network "${network}". ` +
+                        `TestAccount is ${this.contractAddress} but BasicERC20 minter is ${expectedMinter}. ` +
                         `Use deployed-addresses.json["${network}"] for both (re-run migrations to that network).`
                     );
                 }
-                console.log(`  ✅ AccountBlox and BasicERC20 in sync (minter = AccountBlox for network ${network})`);
+                console.log(`  ✅ TestAccount and BasicERC20 in sync (minter = TestAccount for network ${network})`);
             }
         }
 
@@ -462,7 +462,7 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
     }
 
     async testStep5MintFlow() {
-        await this.startTest('Mint 100 tokens to AccountBlox via 3-step flow (timelock request + meta approve)');
+        await this.startTest('Mint 100 tokens to TestAccount via 3-step flow (timelock request + meta approve)');
         try {
             console.log('  [DEBUG] step5 BEFORE createExternalExecutionMetaTx');
             const tokenAddress = this.getBasicErc20Address();
@@ -602,7 +602,7 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
             }
             await this.passTest('Mint flow executed', `Tx accepted (txId: ${this._mintTxId ?? 'n/a'}; mint verification in step 6)`);
         } catch (error) {
-            await this.failTest('Mint 100 tokens to AccountBlox', error);
+            await this.failTest('Mint 100 tokens to TestAccount', error);
             throw error;
         }
     }
@@ -677,7 +677,7 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
             const balanceBefore = this._balanceBeforeMint != null ? this._balanceBeforeMint : this.web3.utils.toBN(0);
             const totalSupplyBefore = this._totalSupplyBeforeMint != null ? this._totalSupplyBeforeMint : this.web3.utils.toBN(0);
 
-            // --- Balance: tokens passed to destination (AccountBlox) ---
+            // --- Balance: tokens passed to destination (TestAccount) ---
             const balanceOfCallData = this.web3.eth.abi.encodeFunctionCall(
                 {
                     name: 'balanceOf',
@@ -705,11 +705,11 @@ class ERC20MintControllerTests extends BaseGuardControllerTest {
             }
             this.assertTest(
                 actualBalanceIncrease.eq(expectedIncrease),
-                `Tokens passed to destination: AccountBlox balance must increase by 100e18 (got +${this.web3.utils.fromWei(actualBalanceIncrease.toString(), 'ether')} BASIC)`
+                `Tokens passed to destination: TestAccount balance must increase by 100e18 (got +${this.web3.utils.fromWei(actualBalanceIncrease.toString(), 'ether')} BASIC)`
             );
-            console.log(`  ✅ Verified: tokens passed to destination (AccountBlox balance +100e18)`);
+            console.log(`  ✅ Verified: tokens passed to destination (TestAccount balance +100e18)`);
 
-            this.assertTest(balanceAfter.gte(expectedIncrease), `AccountBlox token balance >= 100 (got ${this.web3.utils.fromWei(balanceAfter.toString(), 'ether')})`);
+            this.assertTest(balanceAfter.gte(expectedIncrease), `TestAccount token balance >= 100 (got ${this.web3.utils.fromWei(balanceAfter.toString(), 'ether')})`);
 
             // --- TotalSupply: tokens were actually minted ---
             const totalSupplyCallData = this.web3.eth.abi.encodeFunctionCall(

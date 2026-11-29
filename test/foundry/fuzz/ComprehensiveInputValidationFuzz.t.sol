@@ -50,7 +50,7 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.prank(owner);
         vm.expectRevert();
-        accountBlox.executeWithTimeLock(
+        testAccount.executeWithTimeLock(
             address(0), // Zero address
             0,
             functionSelector,
@@ -87,7 +87,7 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
         
         // Attempt to add zero address to role
         IRuntimeRBAC.RoleConfigAction[] memory addActions = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -104,9 +104,9 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(addMetaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(addMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Should fail with InvalidAddress
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
@@ -149,9 +149,9 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         
         // Execute - should handle large arrays
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Transaction should either complete or fail gracefully
         assertTrue(
@@ -174,7 +174,7 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
     ) public {
         // Try to get role wallets - may fail if role doesn't exist
         vm.prank(owner);
-        try accountBlox.getAuthorizedWallets(roleHash) returns (address[] memory wallets) {
+        try testAccount.getAuthorizedWallets(roleHash) returns (address[] memory wallets) {
             uint256 walletCount = wallets.length;
             
             if (walletCount > 0) {
@@ -209,9 +209,9 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         
         // Execute empty batch - should succeed (no-op)
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Empty batch should complete (no operations to perform)
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.COMPLETED));
@@ -274,9 +274,9 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Should handle various name lengths
         assertTrue(
@@ -346,7 +346,7 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         // Note: Zero selector validation depends on implementation
         // If validation exists, this will revert; otherwise it may proceed
         // The important property is that zero selectors are handled appropriately
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             bytes4(0), // Zero selector
@@ -406,7 +406,7 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         // Zero operation type validation may occur at different points
         // Accept either ZeroOperationTypeNotAllowed or other validation errors
         // Both indicate the zero operation type is being handled
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -485,9 +485,9 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
             );
             
             vm.prank(broadcaster);
-            uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+            uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
 
             // Should fail with MaxWalletsZero
             assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
@@ -506,8 +506,8 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
         bytes memory executionParams,
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -515,9 +515,9 @@ contract ComprehensiveInputValidationFuzzTest is CommonBase {
             signer
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,

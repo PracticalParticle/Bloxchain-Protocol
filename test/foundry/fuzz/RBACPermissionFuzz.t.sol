@@ -38,7 +38,7 @@ contract RBACPermissionFuzzTest is CommonBase {
         // Ensure we are truly testing an EXTERNAL caller, not the contract itself
         // Otherwise _validateExecuteBySelf() will pass and later logic may revert
         // with a different error (e.g. ResourceNotFound), breaking this expectation.
-        vm.assume(unauthorizedUser != address(accountBlox));
+        vm.assume(unauthorizedUser != address(testAccount));
         vm.assume(wallet != address(0));
         
         // Ensure user doesn't have the role (or create a non-existent role)
@@ -57,10 +57,10 @@ contract RBACPermissionFuzzTest is CommonBase {
             abi.encodeWithSelector(
                 SharedValidation.OnlyCallableByContract.selector,
                 unauthorizedUser,
-                address(accountBlox)
+                address(testAccount)
             )
         );
-        accountBlox.executeRoleConfigBatch(actions);
+        testAccount.executeRoleConfigBatch(actions);
     }
 
     /**
@@ -108,7 +108,7 @@ contract RBACPermissionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
         
         // Add wallets up to the limit
         for (uint256 i = 0; i < maxWallets; i++) {
@@ -126,7 +126,7 @@ contract RBACPermissionFuzzTest is CommonBase {
             );
             
             vm.prank(broadcaster);
-            accountBlox.roleConfigBatchRequestAndApprove(addMetaTx);
+            testAccount.roleConfigBatchRequestAndApprove(addMetaTx);
         }
         
         // Try to add one more - should fail
@@ -144,9 +144,9 @@ contract RBACPermissionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(overflowMetaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(overflowMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Transaction should fail with RoleWalletLimitReached error
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED), "Transaction should fail");
@@ -195,7 +195,7 @@ contract RBACPermissionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
         
         // Add wallet first time
         IRuntimeRBAC.RoleConfigAction[] memory addActions1 = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -212,7 +212,7 @@ contract RBACPermissionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(addMetaTx1);
+        testAccount.roleConfigBatchRequestAndApprove(addMetaTx1);
         
         // Try to add same wallet again - should fail
         IRuntimeRBAC.RoleConfigAction[] memory addActions2 = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -229,9 +229,9 @@ contract RBACPermissionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(addMetaTx2);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(addMetaTx2);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Transaction should fail with ItemAlreadyExists error
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED), "Transaction should fail");
@@ -252,8 +252,8 @@ contract RBACPermissionFuzzTest is CommonBase {
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
         // Create meta-transaction parameters
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -262,9 +262,9 @@ contract RBACPermissionFuzzTest is CommonBase {
         );
 
         // Generate unsigned meta-transaction
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0, // value
             0, // gasLimit
             ROLE_CONFIG_BATCH_OPERATION_TYPE,

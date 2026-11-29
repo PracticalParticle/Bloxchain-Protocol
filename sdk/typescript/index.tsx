@@ -12,8 +12,7 @@ export { default as GuardController } from './contracts/core/GuardController.js'
 // sender == initialOwner. Direct-EOA mint only under the EIP-7825 cap (M-1).
 // Operate the BasicAccount clone with the SecureOwnable / RuntimeRBAC / GuardController wrappers.
 // getOfficialBasicMint reads the shared CreateX catalog (format /2).
-// Sepolia CopyBlox / AccountBlox are an experiment and are not exported here.
-// Use @bloxchain/contracts artifacts on networks.sepolia.developerTools.
+// Example contracts (CopyBlox, TestAccount) have no client here and no official deployment.
 export { default as BasicFactory, BASIC_FACTORY_SELECTORS } from './contracts/factories/BasicFactory.js';
 export type {
   BasicCloneParams,
@@ -171,14 +170,14 @@ export {
 
 // The account shape gate: never adopt an address without it (SPEC-2026-0118 R3)
 export {
-  isAccountBlox,
-  inspectAccountBlox,
+  isAccount,
+  inspectAccount,
   assertOwnedAccount,
   isExpectedContractFailure,
   NotAnAccountError,
   AccountNotOwnedError,
 } from './utils/account-gate.js';
-export type { AccountBloxInspection, AccountBloxRejection } from './utils/account-gate.js';
+export type { AccountInspection, AccountRejection } from './utils/account-gate.js';
 
 // Gas envelope and the EIP-7825 per-transaction cap (SPEC-2026-0118 R4; M-1 limitation, SPEC-2026-0140)
 export {
@@ -201,9 +200,7 @@ export {
   getOfficialBasicMint,
   basicFactorySendGasLimit,
   OFFICIAL_MINT_CONTRACTS,
-  DEVELOPER_TOOL_CONTRACTS,
   pendingOfficialContracts,
-  factorySupportsClonesOf,
   OfficialNetworkNotFoundError,
   OfficialContractNotDeclaredError,
   NetworkNotOfficialError,

@@ -30,10 +30,10 @@ declares the official factory. You do not need to clone or compile this reposito
 | `@bloxchain/sdk` | Typed wrappers (including the official `BasicFactory` client), every ABI (`BasicFactory`, `BasicAccount`, …), encoders, meta-transaction signing, the account shape gate |
 | `@bloxchain/contracts` | `artifacts/*.json` (ABI **and** bytecode, link references, compiler settings) for BasicAccount, BasicFactory, EngineBlox and definition libraries; `official-deployed-addresses.json`; Solidity under `core/`, `account/`, and `factory/` |
 
-The **official mint is `BasicFactory` → `BasicAccount`**. Teaching samples under
-`contracts/examples/` are for local study and self-deploy only; they are not part of the npm
-package's public provisioning story. See [Provisioning an account](#-provisioning-an-account-from-npm-alone)
-and [`contracts/examples/README.md`](../contracts/examples/README.md).
+The **official mint is `BasicFactory` → `BasicAccount`**. `CopyBlox` and `TestAccount` are
+teaching samples under `contracts/examples/`: not in the npm package and not in the official
+address catalog. See [Provisioning an account](#-provisioning-an-account-from-npm-alone) and
+[§10](#10-example-contracts-self-deploy).
 
 ```typescript
 // Official mint ABIs ship with the SDK
@@ -85,10 +85,9 @@ const walletClient = createWalletClient({
 
 ### 3. **Connect to an Account-Based Contract**
 
-Point the wrappers at an account you own: typically a `BasicAccount` clone minted through the
-official `BasicFactory` (see [Provisioning an account](#-provisioning-an-account-from-npm-alone)).
-Gate the address with `assertOwnedAccount` first. Never operate a template or implementation
-address as an account.
+Point the wrappers at an account you own: a `BasicAccount` clone minted through the official
+`BasicFactory` (see [Provisioning an account](#-provisioning-an-account-from-npm-alone)). Gate the address with `assertOwnedAccount`
+first. Never operate a template or implementation address as an account.
 
 ```typescript
 import { assertOwnedAccount } from '@bloxchain/sdk';
@@ -239,7 +238,7 @@ const runtimeRBAC = new RuntimeRBAC(publicClient, walletClient, account, chain);
 const guardController = new GuardController(publicClient, walletClient, account, chain);
 ```
 
-`BasicAccount` differs from the experimental `AccountBlox` template in its rules, not its surface:
+`BasicAccount` differs from the `TestAccount` example template in its rules, not its surface:
 the timelock is bounded to 1 day through 90 days, and the implementation's own initializer is
 locked so the pinned implementation cannot be claimed.
 
@@ -270,8 +269,7 @@ An owner can hold **more than one** account. `BasicFactory` has no on-chain `clo
   because public providers refuse wide ranges.
 
 Taking "the latest `BloxCloned` log" strands every earlier account the owner holds, including
-ones with balances or pending time-locked transfers. Some lab-only example factories may expose
-`clonesOf(owner)`, but that is not part of the official mint path.
+ones with balances or pending time-locked transfers.
 
 ### 4. The shape gate: never adopt an address unchecked
 
@@ -279,10 +277,10 @@ Before you point a session, a signing policy or a user's passbook at an address,
 that it is actually an account **and** that the caller owns it:
 
 ```typescript
-import { isAccountBlox, inspectAccountBlox, assertOwnedAccount } from '@bloxchain/sdk';
+import { isAccount, inspectAccount, assertOwnedAccount } from '@bloxchain/sdk';
 
-await isAccountBlox(publicClient, candidate);                    // boolean
-await inspectAccountBlox(publicClient, candidate);               // which check failed, and why
+await isAccount(publicClient, candidate);                    // boolean
+await inspectAccount(publicClient, candidate);               // which check failed, and why
 await assertOwnedAccount(publicClient, candidate, ownerAddress); // throws unless owned
 ```
 
@@ -294,10 +292,11 @@ every part earns its place. Measured against four real contracts:
 | An account clone | 20,853 B | the owner | `true` | `true` | `true` |
 | An EOA | none | reverts | reverts | reverts | reverts |
 | A plain ERC-20 | 2,771 B | reverts | reverts | `false` | `false` |
-| **Experimental CopyBlox** | 11,684 B | reverts | `false` | **`true`** | **`false`** |
+| **`CopyBlox` example factory** | 11,684 B | reverts | `false` | **`true`** | **`false`** |
 
-CopyBlox answers `IBaseStateMachine` because it **is** one. A gate built on that check
-alone loads that factory as if it were an account. `BasicFactory` is not a state machine: it
+The `CopyBlox` example (an open factory under `contracts/examples/`) answers
+`IBaseStateMachine` because it **is** one. A gate built on that check alone loads that factory
+as if it were an account. `BasicFactory` is not a state machine: it
 answers ERC-165 `IEventForwarder`, has no `owner()`, and never answers `ISecureOwnable`, so the
 gate rejects it at the owner check.
 
@@ -423,22 +422,21 @@ rather than to apply:
   wall clock and the latest block, or the deadline is already past when the transaction
   mines while `eth_call` still passes.
 
-### 9. Official mint and example factory patterns
+### 9. The official mint: BasicFactory → BasicAccount
 
-Integrators mint with **BasicFactory → BasicAccount**. That is the supported published path.
-Example contracts under `contracts/examples/` illustrate alternate trust models and lower-friction
-lab setups, but they are not part of the official mint story.
+Integrators mint with **BasicFactory → BasicAccount**. It is the only mint the official address
+catalog declares.
 
-| | Official mint | Example study code |
-|---|---|---|
-| Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked | Example templates under `contracts/examples/` for local study and self-deploy only |
-| Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones **one** implementation, fixed in its constructor | Example factories under `contracts/examples/` with their own trust models |
-| SDK / wiring | `BasicFactory` in `@bloxchain/sdk` | Compile and wire from this repository yourself if you need to study or fork them |
-| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. On networks that enforce the EIP-7825 gas cap, the mint must also be a **direct EOA** call to the factory (M-1); contract wallets and nested frames are unsupported there | Whatever the example contract implements; review before use |
-| What may be minted | Only the blox pinned at construction (`BasicAccount`) | Varies by example |
-| How the address is chosen | New address each call (`cloneBlox`), or a deterministic address (`cloneBloxDeterministic`, `CREATE2`) with `predictClone` | Varies by example |
-| Governance on the factory | None: no owner, no roles, no timelock, no whitelist. Another account is another mint from the same factory | Varies by example |
-| License | MPL-2.0 | Per-file example licenses |
+| | Official mint |
+|---|---|
+| Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked |
+| Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones **one** implementation, fixed in its constructor |
+| SDK / wiring | `BasicFactory` in `@bloxchain/sdk`; addresses from `getOfficialBasicMint(network)` |
+| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. On networks that enforce the EIP-7825 gas cap, the mint must also be a **direct EOA** call to the factory (M-1); contract wallets and nested frames are unsupported there |
+| What may be minted | Only the blox pinned at construction (`BasicAccount`) |
+| How the address is chosen | New address each call (`cloneBlox`), or a deterministic address (`cloneBloxDeterministic`, `CREATE2`) with `predictClone` |
+| Governance on the factory | None: no owner, no roles, no timelock, no whitelist. Another account is another mint from the same factory |
+| License | MPL-2.0 |
 
 `BasicFactory.cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)` clones
 `implementation()` and runs `initialize` on the clone in the same transaction (clone, register,
@@ -514,7 +512,7 @@ const tx = await factory.cloneBloxDeterministic(
 
 The factory vets the pin **once, in its constructor**: the implementation must answer ERC-165
 `IBaseStateMachine`. A failed call or a false answer reverts the deployment, including an
-address without code. `AccountBlox`, `CopyBlox`, and `BasicAccount` all pass, because each is
+address without code. `TestAccount`, `CopyBlox`, and `BasicAccount` all pass, because each is
 a blox. This is not a bytecode proof. Neither mint repeats the check. The clone's own
 `initialize` still enforces that pin's rules, so a `BasicAccount` clone keeps the 1-day to
 90-day timelock. The factory is not an account: it answers ERC-165
@@ -532,14 +530,13 @@ in `official-deployed-addresses.json` (format `/2`). The SDK ships their ABIs. R
 pair with `getOfficialBasicMint`. The Nethermind core audit (NM_0828) covers `contracts/core/`.
 `BasicAccount` and `BasicFactory` sit outside that report.
 
-### 10. Example contracts and self-deploy paths
+### 10. Example contracts (self-deploy)
 
-All of `contracts/examples/` (templates, applications, integrations) are **teaching samples** —
-not ready products and **not** for live networks. See [`contracts/examples/README.md`](../contracts/examples/README.md).
-
-If you want to study or fork the 1-second-floor account template or the open factory examples,
-compile and deploy them from this repository on your own lab chain. Treat them as source code to
-review and harden, not as an official published mint path.
+Everything under `contracts/examples/` (including the `TestAccount` template with a 1-second
+time-lock floor and the open `CopyBlox` factory) is a **teaching sample**: not a product, not in
+`@bloxchain/contracts`, not in the official address catalog, outside the core audit, and not for
+live value. If you need one for local or lab work, compile it from this repository and deploy
+your own copy. See [`contracts/examples/README.md`](../contracts/examples/README.md).
 
 ---
 
@@ -630,7 +627,7 @@ To avoid “forgot to call `initialize`” or wrong ordering when spinning up ma
 - **`Clones.clone`** (EIP‑1167, or `cloneDeterministic` for the CREATE2 mint) then **`call`s** `initialize` on the new clone.
 - If initialization **reverts**, the whole transaction **reverts**—you do not end up with a live, uninitialized clone from that path.
 
-For your **own** blox types, the example **`CopyBlox`** (`contracts/examples/applications/CopyBlox/CopyBlox.sol`) is a **lab reference** for an open factory that clones any `IBaseStateMachine` and initializes it atomically (including mint-for-another-owner). Argument order differs by call: `initialize` / `_initializeBaseStateMachine` take `initialOwner`, `broadcaster`, `recovery`, `timeLockPeriodSec`, and `eventForwarder`; `CopyBlox.cloneBlox` takes `bloxAddress`, then `initialOwner`, `broadcaster`, `recovery`, and `timeLockPeriodSec`, and sets `eventForwarder` to the CopyBlox address internally. Always follow the concrete contract’s initializer signature. Do **not** deploy CopyBlox itself for production users; prefer a pinned factory in the style of **BasicFactory**, or your own factory with the trust model you need.
+For your **own** blox types, the example **`CopyBlox`** (`contracts/examples/applications/CopyBlox/CopyBlox.sol`) is a **lab reference** for an open factory that clones any `IBaseStateMachine` and initializes it atomically (including mint-for-another-owner). Argument order differs by call: `initialize` / `_initializeBaseStateMachine` take `initialOwner`, `broadcaster`, `recovery`, `timeLockPeriodSec`, and `eventForwarder`; `CopyBlox.cloneBlox` takes `bloxAddress`, then `initialOwner`, `broadcaster`, `recovery`, and `timeLockPeriodSec`, and sets `eventForwarder` to the CopyBlox address internally. Always follow the concrete contract’s initializer signature. Do **not** deploy CopyBlox itself for production users; prefer a pinned factory in the style of **BasicFactory**, or your own factory with the trust model you need. CopyBlox is not published at any official address; compile and deploy your own copy for lab work ([§10](#10-example-contracts-self-deploy)).
 
 ### **2. Proxy deploy runbook (atomic `initialize`)**
 

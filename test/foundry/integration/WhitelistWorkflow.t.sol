@@ -46,7 +46,7 @@ contract WhitelistWorkflowTest is CommonBase {
      */
     function test_Whitelist_StartsEmpty() public {
         vm.prank(owner);
-        address[] memory targets = accountBlox.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
+        address[] memory targets = testAccount.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
         assertEq(targets.length, 0);
     }
 
@@ -58,7 +58,7 @@ contract WhitelistWorkflowTest is CommonBase {
         
         vm.prank(owner);
         vm.expectRevert(); // Will fail due to whitelist check or permissions
-        accountBlox.executeWithTimeLock(
+        testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             TEST_FUNCTION_SELECTOR,

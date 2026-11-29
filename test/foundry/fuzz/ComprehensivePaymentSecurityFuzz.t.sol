@@ -27,9 +27,9 @@ contract ComprehensivePaymentSecurityFuzzTest is CommonBase {
     
     function setUp() public override {
         super.setUp();
-        // Fund accountBlox for payment tests
-        vm.deal(address(accountBlox), 1000 ether);
-        mockERC20.mint(address(accountBlox), 1000000e18);
+        // Fund testAccount for payment tests
+        vm.deal(address(testAccount), 1000 ether);
+        mockERC20.mint(address(testAccount), 1000000e18);
         
         // Deploy payment helper contract
         paymentHelper = new PaymentTestHelper();
@@ -225,7 +225,7 @@ contract ComprehensivePaymentSecurityFuzzTest is CommonBase {
         vm.assume(recipient != address(0));
         // Exclude the paying contract: self-transfer leaves balance unchanged and breaks the assertion
         vm.assume(recipient != address(paymentHelper));
-        vm.assume(recipient != address(accountBlox));
+        vm.assume(recipient != address(testAccount));
         // Bound payment amount to available balance
         paymentAmount = bound(paymentAmount, 1, address(paymentHelper).balance);
         

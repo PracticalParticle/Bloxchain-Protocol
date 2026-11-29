@@ -6,7 +6,7 @@
 import { Address, Hex } from 'viem';
 import { GuardController } from '../../../sdk/typescript/contracts/core/GuardController.tsx';
 import { RuntimeRBAC } from '../../../sdk/typescript/contracts/core/RuntimeRBAC.tsx';
-import AccountBloxABIJson from '../../../sdk/typescript/abi/AccountBlox.abi.json';
+import TestAccountABIJson from '../../../sdk/typescript/abi/TestAccount.abi.json';
 import { BaseSDKTest, TestWallet } from '../base/BaseSDKTest.ts';
 import { getContractAddressFromArtifacts, getDefinitionAddress, getDeployedAddress } from '../base/test-helpers.ts';
 import { getTestConfig } from '../base/test-config.ts';
@@ -71,7 +71,7 @@ export interface GuardControllerRoles {
 
 export abstract class BaseGuardControllerTest extends BaseSDKTest {
   protected guardController: GuardController | null = null;
-  /** RuntimeRBAC SDK (AccountBlox ABI) for role config batch (mint roles). */
+  /** RuntimeRBAC SDK (TestAccount ABI) for role config batch (mint roles). */
   protected runtimeRBAC: RuntimeRBAC | null = null;
   /** Deployed GuardControllerDefinitions library address (for execution params) */
   protected guardControllerDefinitionsAddress: Address | null = null;
@@ -131,23 +131,23 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
    * Get contract address from artifacts
    */
   protected async getContractAddress(): Promise<Address | null> {
-    return getContractAddressFromArtifacts('AccountBlox');
+    return getContractAddressFromArtifacts('TestAccount');
   }
 
   /**
    * Get contract address from environment (single account contract)
    */
   protected getContractAddressFromEnv(): Address | null {
-    const address = getTestConfig().contractAddresses.accountBlox;
+    const address = getTestConfig().contractAddresses.testAccount;
     if (address) {
       return address as Address;
     }
-    const fromDeployed = getDeployedAddress('AccountBlox');
+    const fromDeployed = getDeployedAddress('TestAccount');
     if (fromDeployed) {
-      console.log(`📋 Using AccountBlox from deployed-addresses.json: ${fromDeployed}`);
+      console.log(`📋 Using TestAccount from deployed-addresses.json: ${fromDeployed}`);
       return fromDeployed;
     }
-    throw new Error('ACCOUNTBLOX_ADDRESS not set and deployed-addresses.json has no AccountBlox for current network');
+    throw new Error('TESTACCOUNT_ADDRESS not set and deployed-addresses.json has no TestAccount for current network');
   }
 
   /**
@@ -170,7 +170,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
       this.contractAddress,
       this.chain
     );
-    (this.guardController as any).abi = AccountBloxABIJson;
+    (this.guardController as any).abi = TestAccountABIJson;
 
     this.runtimeRBAC = new RuntimeRBAC(
       this.publicClient,
@@ -178,7 +178,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
       this.contractAddress,
       this.chain
     );
-    (this.runtimeRBAC as any).abi = AccountBloxABIJson;
+    (this.runtimeRBAC as any).abi = TestAccountABIJson;
 
     console.log('✅ GuardController SDK initialized');
   }
@@ -222,7 +222,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
       }
     } catch (error: any) {
       const addr = this.contractAddress ?? 'unknown';
-      let hint = `Contract at ${addr} reverted when calling owner() or getBroadcasters/getRecovery. Ensure AccountBlox is deployed and initialized for this network (see deployed-addresses.json).`;
+      let hint = `Contract at ${addr} reverted when calling owner() or getBroadcasters/getRecovery. Ensure TestAccount is deployed and initialized for this network (see deployed-addresses.json).`;
       const revertData = getRevertDataFromError(error);
       if (revertData) {
         const { userMessage, error: decoded } = extractErrorInfo(revertData);
@@ -630,7 +630,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
    * Check if role exists (for mint flow setup).
    * Prefer getRole; if that reverts, fall back to getSupportedRoles — same pattern as
    * runtime-rbac/base-test so ResourceAlreadyExists soft-continues stay honest.
-   * AccountBlox/viem may return getRole as a positional tuple
+   * TestAccount/viem may return getRole as a positional tuple
    * `[roleName, roleHash, maxWallets, walletCount, isProtected]` rather than a named object.
    */
   protected async roleExists(roleHash: Hex): Promise<boolean> {
@@ -640,7 +640,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
       Object.keys(this.wallets).find(
         (k) => this.wallets[k].address.toLowerCase() === ownerWallet.address.toLowerCase()
       ) || 'wallet1';
-    // createRuntimeRBACWithWallet already installs AccountBloxABIJson on the wrapper.
+    // createRuntimeRBACWithWallet already installs TestAccountABIJson on the wrapper.
     const rbac = this.createRuntimeRBACWithWallet(ownerWalletName);
 
     try {
@@ -782,7 +782,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
 
   /**
    * Assert role config batch succeeded by checking tx record status (5 = COMPLETED, 6 = FAILED).
-   * Uses the same transaction history as GuardController / AccountBlox (shared EngineBlox state).
+   * Uses the same transaction history as GuardController / TestAccount (shared EngineBlox state).
    */
   protected async assertRoleConfigBatchSucceeded(receipt: any, operationName: string): Promise<void> {
     const txId = await this.resolveTxIdForControllerOperation(receipt);
@@ -840,7 +840,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
       this.contractAddress,
       this.chain
     );
-    (rbac as any).abi = AccountBloxABIJson;
+    (rbac as any).abi = TestAccountABIJson;
     return rbac;
   }
 
@@ -1070,7 +1070,7 @@ export abstract class BaseGuardControllerTest extends BaseSDKTest {
   }
 
   /**
-   * Get transaction record from contract (GuardController/AccountBlox has getTransaction).
+   * Get transaction record from contract (GuardController/TestAccount has getTransaction).
    * getTransaction requires _validateAnyRole(), so we use the owner wallet for the read.
    */
   protected async getGuardTransactionRecord(txId: bigint): Promise<any> {

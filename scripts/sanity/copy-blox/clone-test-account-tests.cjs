@@ -1,19 +1,19 @@
 /**
- * CopyBlox Sanity: Clone AccountBlox
- * Uses CopyBlox to clone the AccountBlox implementation and verifies clone state
+ * CopyBlox Sanity: Clone TestAccount
+ * Uses CopyBlox to clone the TestAccount implementation and verifies clone state
  */
 
 const path = require('path');
 const BaseCopyBloxTest = require('./base-test.cjs');
 
-class CloneAccountBloxTests extends BaseCopyBloxTest {
+class CloneTestAccountTests extends BaseCopyBloxTest {
     constructor() {
-        super('CopyBlox Clone AccountBlox');
+        super('CopyBlox Clone TestAccount');
     }
 
     async executeTests() {
         await this.testInitialCloneCount();
-        await this.testCloneAccountBlox();
+        await this.testCloneTestAccount();
         await this.testCloneStateAndRegistry();
         await this.testSecondCloneIncrementsCount();
     }
@@ -30,8 +30,8 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
         }
     }
 
-    async testCloneAccountBlox() {
-        await this.startTest('Clone AccountBlox via CopyBlox.cloneBlox');
+    async testCloneTestAccount() {
+        await this.startTest('Clone TestAccount via CopyBlox.cloneBlox');
 
         try {
             const initialOwner = this.wallets.owner.address;
@@ -41,7 +41,7 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
             const tx = await this.executeTransaction(
                 this.contract.methods.cloneBlox,
                 [
-                    this.accountBloxAddress,
+                    this.testAccountAddress,
                     initialOwner,
                     broadcaster,
                     recovery,
@@ -50,7 +50,7 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
             );
 
             console.log(`   Transaction hash: ${tx.transactionHash}`);
-            console.log(`   Blox (original): ${this.accountBloxAddress}`);
+            console.log(`   Blox (original): ${this.testAccountAddress}`);
             console.log(`   initialOwner: ${initialOwner}`);
             console.log(`   broadcaster: ${broadcaster}`);
             console.log(`   recovery: ${recovery}`);
@@ -93,9 +93,9 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
 
             this.lastCloneAddress = cloneAddress;
             console.log(`   Clone address: ${cloneAddress}`);
-            await this.passTest('Clone AccountBlox', `Clone at ${cloneAddress}`);
+            await this.passTest('Clone TestAccount', `Clone at ${cloneAddress}`);
         } catch (error) {
-            await this.failTest('Clone AccountBlox', error);
+            await this.failTest('Clone TestAccount', error);
             throw error;
         }
     }
@@ -125,9 +125,9 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
             console.log(`   getCloneCount(): ${count}`);
             console.log(`   getCloneAtIndex(${lastIndex}): ${atLastIndex}`);
 
-            // Verify cloned blox has correct owner, broadcaster, recovery (AccountBlox interface)
-            const accountBloxABI = this.loadABI('AccountBlox');
-            const cloneContract = new this.web3.eth.Contract(accountBloxABI, cloneAddress);
+            // Verify cloned blox has correct owner, broadcaster, recovery (TestAccount interface)
+            const testAccountABI = this.loadABI('TestAccount');
+            const cloneContract = new this.web3.eth.Contract(testAccountABI, cloneAddress);
 
             const owner = await cloneContract.methods.owner().call();
             const broadcasters = await cloneContract.methods.getBroadcasters().call();
@@ -171,7 +171,7 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
             await this.executeTransaction(
                 this.contract.methods.cloneBlox,
                 [
-                    this.accountBloxAddress,
+                    this.testAccountAddress,
                     this.wallets.owner.address,
                     this.wallets.broadcaster.address,
                     this.wallets.recovery.address,
@@ -198,4 +198,4 @@ class CloneAccountBloxTests extends BaseCopyBloxTest {
     }
 }
 
-module.exports = CloneAccountBloxTests;
+module.exports = CloneTestAccountTests;

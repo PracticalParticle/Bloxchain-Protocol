@@ -25,7 +25,7 @@ export interface TestConfig {
   rpcTimeoutMs: number;
   contractAddresses: {
     /** Single account contract used for all sanity tests (SecureOwnable, RuntimeRBAC, GuardController) */
-    accountBlox?: string;
+    testAccount?: string;
   };
   privateKeys: {
     wallet1?: string;
@@ -92,7 +92,7 @@ export function getTestConfig(): TestConfig {
     gasPriceGwei,
     rpcTimeoutMs: Number.isNaN(rpcTimeoutMs) ? 30_000 : rpcTimeoutMs,
     contractAddresses: {
-      accountBlox: process.env.ACCOUNTBLOX_ADDRESS,
+      testAccount: process.env.TESTACCOUNT_ADDRESS,
     },
     privateKeys: {
       wallet1: process.env.TEST_WALLET_1_PRIVATE_KEY,

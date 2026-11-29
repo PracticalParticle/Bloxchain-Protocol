@@ -17,7 +17,7 @@ import {
 } from 'viem';
 import { TransactionOptions, TransactionResult } from '../../interfaces/base.index.js';
 import { GAS_ENVELOPE, MAX_TX_GAS } from '../../utils/gas.js';
-import { isAccountBlox } from '../../utils/account-gate.js';
+import { isAccount } from '../../utils/account-gate.js';
 import { handleViemError } from '../../utils/viem-error-handler.js';
 import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json' };
 
@@ -26,7 +26,7 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  * @notice Thin TypeScript wrapper for the **official** factory: BasicFactory → BasicAccount.
  *
  * This is the official mint path for `@bloxchain/sdk`.
- * Sepolia CopyBlox / AccountBlox are an experiment outside this package.
+ * The CopyBlox / TestAccount examples are outside this package.
  *
  * `BasicFactory` clones exactly one implementation, fixed
  * in its constructor (a `BasicAccount`), and initializes the clone in the same transaction.
@@ -68,7 +68,7 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *
  * The account gate rejects the factory address because it has no `owner()`. Prefer
  * `getOfficialBasicMint(network)` from the shared CreateX catalog in
- * `official-deployed-addresses.json`. The Sepolia CopyBlox row is the experiment.
+ * `official-deployed-addresses.json`.
  */
 
 /** Selectors on the pinned factory. */
@@ -287,7 +287,7 @@ export class BasicFactory {
    * True when this factory minted the address.
    *
    * Lineage of this factory only: other copies of the same implementation (deployed or cloned
-   * by another path) are not `isClone` here. Combine with {@link isAccountBlox} for shape.
+   * by another path) are not `isClone` here. Combine with {@link isAccount} for shape.
    */
   async isClone(cloneAddress: Address): Promise<boolean> {
     return this.read<boolean>('isClone', [cloneAddress]);
@@ -352,8 +352,8 @@ export class BasicFactory {
   /**
    * True when the address is a governed user account. False for this factory.
    */
-  async isAccountBlox(address: string): Promise<boolean> {
-    return isAccountBlox(this.client, address);
+  async isAccount(address: string): Promise<boolean> {
+    return isAccount(this.client, address);
   }
 
   /** The per-transaction gas cap this wrapper sizes clones against (EIP-7825). */

@@ -5,7 +5,7 @@ import "../../core/pattern/Account.sol";
 import "../../core/lib/utils/SharedValidation.sol";
 
 /**
- * @title AccountBlox
+ * @title TestAccount
  * @dev Teaching sample under contracts/examples/ — not a ready product; do not use on live networks.
  * @dev Complete controller implementation using the Account pattern (GuardController, RuntimeRBAC, SecureOwnable).
  *
@@ -14,16 +14,16 @@ import "../../core/lib/utils/SharedValidation.sol";
  * - RuntimeRBAC: Runtime role creation and management
  * - SecureOwnable: Secure ownership transfer and management
  *
- * Top-level initializer: only concrete contracts (AccountBlox) use the initializer modifier;
+ * Top-level initializer: only concrete contracts (TestAccount) use the initializer modifier;
  * Account.initialize uses onlyInitializing and is invoked from here.
  */
-contract AccountBlox is Account {
+contract TestAccount is Account {
     // Timelock period constants (in seconds)
     uint256 private constant MIN_TIMELOCK_PERIOD = 1; // 1 second
     uint256 private constant MAX_TIMELOCK_PERIOD = 90 * 24 * 60 * 60; // 90 days
 
     /**
-     * @notice Initializer for AccountBlox (top-level; sets initializing flag then delegates to Account).
+     * @notice Initializer for TestAccount (top-level; sets initializing flag then delegates to Account).
      */
     function initialize(
         address initialOwner,

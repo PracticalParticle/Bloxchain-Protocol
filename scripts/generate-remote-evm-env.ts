@@ -89,7 +89,7 @@ function main(): void {
 
   const { chainId, rpcUrl } = resolveNetworkConnection(networkName);
 
-  const accountBlox = requireAddress(network, 'AccountBlox', networkName);
+  const testAccount = requireAddress(network, 'TestAccount', networkName);
   const secureOwnableDefinitions = requireAddress(network, 'SecureOwnableDefinitions', networkName);
   const runtimeRBACDefinitions = requireAddress(network, 'RuntimeRBACDefinitions', networkName);
   const guardControllerDefinitions = requireAddress(network, 'GuardControllerDefinitions', networkName);
@@ -106,7 +106,7 @@ function main(): void {
     `CHAIN_ID=${chainId}`,
     `RPC_URL=${rpcUrl}`,
     '',
-    `ACCOUNTBLOX_ADDRESS=${accountBlox}`,
+    `TESTACCOUNT_ADDRESS=${testAccount}`,
     '',
     '# Definition libraries (stable protocol artifacts)',
     `SECURE_OWNABLE_DEFINITIONS_ADDRESS=${secureOwnableDefinitions}`,

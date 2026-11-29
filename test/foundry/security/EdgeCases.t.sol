@@ -24,16 +24,16 @@ contract EdgeCasesTest is CommonBase {
     function test_InvalidStateTransitions() public {
         // Create and complete a transaction
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
 
         // Try to cancel a completed transaction (should fail)
         vm.prank(recovery);
         vm.expectRevert();
-        accountBlox.transferOwnershipCancellation(txId);
+        testAccount.transferOwnershipCancellation(txId);
     }
 
     function test_CreateMetaTxParams_ShortDeadline() public {
@@ -41,13 +41,13 @@ contract EdgeCasesTest is CommonBase {
         // Note: createMetaTxParams expects duration, so we use a small duration
         uint256 shortDuration = 1; // 1 second duration
         
-        address handlerContract = address(accountBlox);
+        address handlerContract = address(testAccount);
         bytes4 handlerSelector = bytes4(keccak256("testHandler()"));
         EngineBlox.TxAction action = EngineBlox.TxAction.EXECUTE_META_APPROVE;
         uint256 maxGasPrice = 100 gwei;
 
         // Creating params with short duration should be allowed (validation happens on execution)
-        EngineBlox.MetaTxParams memory params = accountBlox.createMetaTxParams(
+        EngineBlox.MetaTxParams memory params = testAccount.createMetaTxParams(
             handlerContract,
             handlerSelector,
             action,
@@ -68,12 +68,12 @@ contract EdgeCasesTest is CommonBase {
     function test_DuplicateRequests() public {
         // Create first request
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         // Try to create duplicate (should fail)
         vm.prank(recovery);
         vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
     }
 
     function test_EmptyArrays() public {
@@ -111,35 +111,35 @@ contract EdgeCasesTest is CommonBase {
     function test_ConcurrentOperations() public {
         // Broadcaster update requires a fully idle secure queue; ownership pending blocks it
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         vm.prank(owner);
         vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
-        accountBlox.updateBroadcasterRequest(user1, broadcaster);
+        testAccount.updateBroadcasterRequest(user1, broadcaster);
 
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         assertEq(pending.length, 1);
     }
 
     function test_OwnershipRequest_AllowedWhileBroadcasterPending() public {
         vm.prank(owner);
-        accountBlox.updateBroadcasterRequest(user1, broadcaster);
+        testAccount.updateBroadcasterRequest(user1, broadcaster);
 
         vm.prank(recovery);
-        uint256 ownTxId = accountBlox.transferOwnershipRequest();
+        uint256 ownTxId = testAccount.transferOwnershipRequest();
 
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         assertEq(pending.length, 2);
 
         vm.prank(owner);
         vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
-        accountBlox.updateBroadcasterRequest(user2, broadcaster);
+        testAccount.updateBroadcasterRequest(user2, broadcaster);
 
         vm.prank(recovery);
         vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         assertGt(ownTxId, 0);
     }
@@ -148,19 +148,19 @@ contract EdgeCasesTest is CommonBase {
         // Try to approve non-existent transaction
         vm.prank(recovery);
         vm.expectRevert();
-        accountBlox.transferOwnershipDelayedApproval(99999);
+        testAccount.transferOwnershipDelayedApproval(99999);
     }
 
     function test_BeforeReleaseTime() public {
         // Create request
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(txId);
 
         // Try to approve before release time
         vm.prank(recovery);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.BeforeReleaseTime.selector, requestTx.releaseTime, block.timestamp));
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
     }
 }

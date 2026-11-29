@@ -17,14 +17,14 @@ contract BaseStateMachineTest is CommonBase {
     // ============ META-TRANSACTION UTILITIES TESTS ============
 
     function test_CreateMetaTxParams_ValidParams() public {
-        address handlerContract = address(accountBlox);
+        address handlerContract = address(testAccount);
         bytes4 handlerSelector = bytes4(keccak256("testHandler()"));
         EngineBlox.TxAction action = EngineBlox.TxAction.EXECUTE_META_APPROVE;
         uint256 deadlineDuration = 3600; // Duration in seconds
         uint256 maxGasPrice = 100 gwei;
         address signer = owner;
 
-        EngineBlox.MetaTxParams memory params = accountBlox.createMetaTxParams(
+        EngineBlox.MetaTxParams memory params = testAccount.createMetaTxParams(
             handlerContract,
             handlerSelector,
             action,
@@ -50,12 +50,12 @@ contract BaseStateMachineTest is CommonBase {
     function test_GetTransaction_ReturnsCorrectTransaction() public {
         // Create a transaction first
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(txId);
 
         vm.prank(owner);
-        EngineBlox.TxRecord memory retrievedTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory retrievedTx = testAccount.getTransaction(txId);
         assertEq(retrievedTx.txId, txId);
         assertEq(uint8(retrievedTx.status), uint8(EngineBlox.TxStatus.PENDING));
     }
@@ -63,112 +63,112 @@ contract BaseStateMachineTest is CommonBase {
     function test_GetTransactionHistory_ReturnsRange() public {
         // Create first transaction (ownership request)
         vm.prank(recovery);
-        uint256 txId1 = accountBlox.transferOwnershipRequest();
+        uint256 txId1 = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory tx1 = accountBlox.getTransaction(txId1);
+        EngineBlox.TxRecord memory tx1 = testAccount.getTransaction(txId1);
 
         // Complete it so we can create a broadcaster request (broadcaster path requires idle queue)
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId1);
+        testAccount.transferOwnershipDelayedApproval(txId1);
         // After approval, recovery is now the owner
 
         // Create second transaction (broadcaster request) as new owner
         vm.prank(recovery);
-        uint256 txId2 = accountBlox.updateBroadcasterRequest(user1, broadcaster);
+        uint256 txId2 = testAccount.updateBroadcasterRequest(user1, broadcaster);
         vm.prank(recovery);
-        EngineBlox.TxRecord memory tx2 = accountBlox.getTransaction(txId2);
+        EngineBlox.TxRecord memory tx2 = testAccount.getTransaction(txId2);
 
         // Inclusive range [txId1, txId2] after ids are assigned
         vm.prank(recovery);
-        EngineBlox.TxRecord[] memory history = accountBlox.getTransactionHistory(txId1, txId2);
+        EngineBlox.TxRecord[] memory history = testAccount.getTransactionHistory(txId1, txId2);
         assertGe(history.length, 2);
     }
 
     function test_GetTransactionHistory_EmptyWhenNoTransactions() public {
-        // setUp() leaves accountBlox with no tx ids yet (txCounter == 0).
+        // setUp() leaves testAccount with no tx ids yet (txCounter == 0).
         vm.prank(owner);
-        EngineBlox.TxRecord[] memory empty = accountBlox.getTransactionHistory(0, type(uint256).max);
+        EngineBlox.TxRecord[] memory empty = testAccount.getTransactionHistory(0, type(uint256).max);
         assertEq(empty.length, 0);
     }
 
     function test_GetTransactionHistory_EmptyWhenRangeDoesNotOverlap() public {
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
         // Exactly one tx: id 1. Requesting ids entirely above counter yields empty slice (no revert).
         vm.prank(owner);
-        EngineBlox.TxRecord[] memory empty = accountBlox.getTransactionHistory(5, 10);
+        EngineBlox.TxRecord[] memory empty = testAccount.getTransactionHistory(5, 10);
         assertEq(empty.length, 0);
     }
 
     function test_GetPendingTransactions_ReturnsPendingOnly() public {
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         assertGt(pending.length, 0);
     }
 
     function test_GetSupportedOperationTypes_ReturnsAllTypes() public {
         vm.prank(owner);
-        bytes32[] memory types = accountBlox.getSupportedOperationTypes();
+        bytes32[] memory types = testAccount.getSupportedOperationTypes();
         assertGt(types.length, 0);
     }
 
     function test_GetSupportedRoles_ReturnsAllRoles() public {
         vm.prank(owner);
-        bytes32[] memory roles = accountBlox.getSupportedRoles();
+        bytes32[] memory roles = testAccount.getSupportedRoles();
         assertGe(roles.length, 3); // At least OWNER, BROADCASTER, RECOVERY
     }
 
     function test_GetSupportedFunctions_ReturnsAllFunctions() public {
         vm.prank(owner);
-        bytes4[] memory functions = accountBlox.getSupportedFunctions();
+        bytes4[] memory functions = testAccount.getSupportedFunctions();
         assertGt(functions.length, 0);
     }
 
     function test_GetTimeLockPeriodSec_ReturnsCorrectPeriod() public {
-        assertEq(accountBlox.getTimeLockPeriodSec(), DEFAULT_TIMELOCK_PERIOD);
+        assertEq(testAccount.getTimeLockPeriodSec(), DEFAULT_TIMELOCK_PERIOD);
     }
 
     function test_Initialized_ReturnsTrue() public {
-        assertTrue(accountBlox.initialized());
+        assertTrue(testAccount.initialized());
     }
 
     // ============ ROLE QUERIES TESTS ============
 
     function test_Owner_ReturnsOwnerAddress() public {
-        assertEq(accountBlox.owner(), owner);
+        assertEq(testAccount.owner(), owner);
     }
 
     function test_GetBroadcasters_ReturnsBroadcasterAddresses() public {
-        address[] memory broadcasters = accountBlox.getBroadcasters();
+        address[] memory broadcasters = testAccount.getBroadcasters();
         assertEq(broadcasters.length, 1);
         assertEq(broadcasters[0], broadcaster);
     }
 
     function test_GetRecovery_ReturnsRecoveryAddress() public {
-        assertEq(accountBlox.getRecovery(), recovery);
+        assertEq(testAccount.getRecovery(), recovery);
     }
 
     function test_HasRole_ReturnsCorrectPermissions() public {
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(OWNER_ROLE, owner));
+        assertTrue(testAccount.hasRole(OWNER_ROLE, owner));
         
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(BROADCASTER_ROLE, broadcaster));
+        assertTrue(testAccount.hasRole(BROADCASTER_ROLE, broadcaster));
         
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(RECOVERY_ROLE, recovery));
+        assertTrue(testAccount.hasRole(RECOVERY_ROLE, recovery));
         
         vm.prank(owner);
-        assertFalse(accountBlox.hasRole(OWNER_ROLE, attacker));
+        assertFalse(testAccount.hasRole(OWNER_ROLE, attacker));
     }
 
     function test_GetActiveRolePermissions_ReturnsPermissions() public {
         vm.prank(owner);
-        EngineBlox.FunctionPermission[] memory permissions = accountBlox.getActiveRolePermissions(OWNER_ROLE);
+        EngineBlox.FunctionPermission[] memory permissions = testAccount.getActiveRolePermissions(OWNER_ROLE);
         
         // Permissions may be empty or populated depending on initialization
         // We verify the function executes successfully and returns a valid array
@@ -185,12 +185,12 @@ contract BaseStateMachineTest is CommonBase {
         address freshAddress = address(0x9999);
         
         vm.prank(owner);
-        uint256 freshNonce = accountBlox.getSignerNonce(freshAddress);
+        uint256 freshNonce = testAccount.getSignerNonce(freshAddress);
         assertEq(freshNonce, 0, "Nonce should start at 0 for addresses that haven't signed meta-transactions");
         
         // Test that nonce for owner is accessible (may be 0 or higher depending on prior meta-transactions)
         vm.prank(owner);
-        uint256 ownerNonce = accountBlox.getSignerNonce(owner);
+        uint256 ownerNonce = testAccount.getSignerNonce(owner);
         // Owner nonce should be >= 0 (always true for uint256, but documents expected behavior)
         // The actual value depends on whether any meta-transactions have been executed
         assertGe(ownerNonce, 0, "Owner nonce should be accessible");
@@ -200,10 +200,10 @@ contract BaseStateMachineTest is CommonBase {
 
     function test_SupportsInterface_IBaseStateMachine() public {
         bytes4 interfaceId = type(IBaseStateMachine).interfaceId;
-        assertTrue(accountBlox.supportsInterface(interfaceId));
+        assertTrue(testAccount.supportsInterface(interfaceId));
     }
 
     function test_SupportsInterface_ERC165() public {
-        assertTrue(accountBlox.supportsInterface(0x01ffc9a7));
+        assertTrue(testAccount.supportsInterface(0x01ffc9a7));
     }
 }

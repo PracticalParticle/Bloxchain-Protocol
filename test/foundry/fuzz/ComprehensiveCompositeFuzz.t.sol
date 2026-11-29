@@ -117,7 +117,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx1);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx1);
         
         // Create role2
         IRuntimeRBAC.RoleConfigAction[] memory createActions2 = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -135,7 +135,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx2);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx2);
         
         // Add wallet to role1
         IRuntimeRBAC.RoleConfigAction[] memory addActions1 = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -152,7 +152,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(addMetaTx1);
+        testAccount.roleConfigBatchRequestAndApprove(addMetaTx1);
         
         // Add wallet to role2
         IRuntimeRBAC.RoleConfigAction[] memory addActions2 = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -169,11 +169,11 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(addMetaTx2);
+        testAccount.roleConfigBatchRequestAndApprove(addMetaTx2);
         
         // Verify wallet has both roles (permission accumulation)
-        assertTrue(accountBlox.hasRole(roleHash1, wallet), "Wallet should have role1");
-        assertTrue(accountBlox.hasRole(roleHash2, wallet), "Wallet should have role2");
+        assertTrue(testAccount.hasRole(roleHash1, wallet), "Wallet should have role1");
+        assertTrue(testAccount.hasRole(roleHash2, wallet), "Wallet should have role2");
         
         // This tests OR logic for permissions (intentional behavior)
     }
@@ -240,9 +240,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         vm.prank(broadcaster);
         
         // Use low-level call to check result without Foundry detecting revert
-        (bool success, bytes memory returnData) = address(accountBlox).call(
+        (bool success, bytes memory returnData) = address(testAccount).call(
             abi.encodeWithSelector(
-                accountBlox.roleConfigBatchRequestAndApprove.selector,
+                testAccount.roleConfigBatchRequestAndApprove.selector,
                 metaTx
             )
         );
@@ -255,7 +255,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
                 // This tells Foundry the revert is expected, making the test pass
                 vm.prank(broadcaster);
                 vm.expectRevert(abi.encodeWithSelector(SharedValidation.NoPermission.selector, broadcaster));
-                accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+                testAccount.roleConfigBatchRequestAndApprove(metaTx);
                 return; // Test passes - security working correctly
             }
             // Re-throw other errors
@@ -267,7 +267,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         // Call succeeded - decode txId (roleConfigBatchRequestAndApprove returns uint256)
         uint256 txId = abi.decode(returnData, (uint256));
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
         
         // CRITICAL: Batch should be atomic - Action 1 should NOT execute
         // The batch should fail because Action 2 (modifying protected role) is invalid
@@ -277,7 +277,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         // If the batch was atomic, the valid role should not have been created
         // Note: getSupportedRoles() requires permissions, so we use owner
         vm.prank(owner);
-        bytes32[] memory roles = accountBlox.getSupportedRoles();
+        bytes32[] memory roles = testAccount.getSupportedRoles();
         bool roleExists = false;
         for (uint256 i = 0; i < roles.length; i++) {
             if (roles[i] == validRoleHash) {
@@ -307,7 +307,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         bytes32 operationType = keccak256("TEST_OPERATION");
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         vm.prank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             functionSelector,
@@ -316,7 +316,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             operationType
         ) returns (uint256 txId) {
             vm.prank(owner);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             uint256 releaseTime = txRecord.releaseTime;
         
         // Immediately sign meta-transaction to approve. Meta-transactions are allowed
@@ -329,8 +329,8 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         //
         // Create meta-transaction for approval
         // handlerSelector must match the actual wrapper entrypoint (Finding 1 binding), not the time-delay-only path.
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_APPROVE,
             1 hours,
@@ -338,7 +338,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForExisting(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForExisting(
             txId,
             metaTxParams
         );
@@ -351,7 +351,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         // Attempt meta-approval. Success is allowed (privileged bypass); security hinges
         // on RBAC and schema/whitelist checks, not on releaseTime for this path.
         vm.prank(broadcaster);
-        try accountBlox.approveTimeLockExecutionWithMetaTx(metaTx) {
+        try testAccount.approveTimeLockExecutionWithMetaTx(metaTx) {
             // If this succeeds, we rely on EngineBlox/GuardController to have enforced:
             // - Valid function schema
             // - Correct meta-approval permissions for both execution and handler selectors
@@ -399,7 +399,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         vm.assume(newRecipient != address(0));
         vm.assume(originalRecipient != newRecipient);
         // Bound payment amount to available balance (handle zero balance)
-        uint256 contractBalance = address(accountBlox).balance;
+        uint256 contractBalance = address(testAccount).balance;
         if (contractBalance == 0) {
             return; // Skip if no balance
         }
@@ -408,8 +408,8 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         // Create transaction - may fail with NoPermission if setup didn't complete
         bytes32 operationType = keccak256("NATIVE_TRANSFER");
         vm.prank(owner);
-        try accountBlox.executeWithTimeLock(
-            address(accountBlox),
+        try testAccount.executeWithTimeLock(
+            address(testAccount),
             0,
             EngineBlox.NATIVE_TRANSFER_SELECTOR,
             "",
@@ -437,9 +437,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         });
         
         // Advance time and execute
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
         vm.prank(owner);
-        accountBlox.approveTimeLockExecution(txId);
+        testAccount.approveTimeLockExecution(txId);
         
         // Verify payment went to correct recipient
         // This tests payment update behavior
@@ -470,7 +470,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
     function test_NoncePredictionReplayPrevented() public {
         // getSignerNonce requires role permissions
         vm.prank(owner);
-        uint256 currentNonce = accountBlox.getSignerNonce(owner);
+        uint256 currentNonce = testAccount.getSignerNonce(owner);
         
         // Create legitimate meta-transaction (will use currentNonce)
         IRuntimeRBAC.RoleConfigAction[] memory actions = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -489,9 +489,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         
         // Execute legitimate transaction first - this will increment nonce
         vm.prank(broadcaster);
-        uint256 legitTxId = accountBlox.roleConfigBatchRequestAndApprove(legitMetaTx);
+        uint256 legitTxId = testAccount.roleConfigBatchRequestAndApprove(legitMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory legitResult = accountBlox.getTransaction(legitTxId);
+        EngineBlox.TxRecord memory legitResult = testAccount.getTransaction(legitTxId);
         
         // If legitimate transaction failed, skip test
         if (legitResult.status != EngineBlox.TxStatus.COMPLETED) {
@@ -500,15 +500,15 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         
         // Get updated nonce after legitimate transaction
         vm.prank(owner);
-        uint256 updatedNonce = accountBlox.getSignerNonce(owner);
+        uint256 updatedNonce = testAccount.getSignerNonce(owner);
         
         // Verify nonce was incremented
         assertEq(updatedNonce, currentNonce + 1, "Nonce should increment after transaction");
         
         // Now create attacker transaction that tries to use the old nonce (currentNonce)
         // This should fail because the nonce has already been used
-        EngineBlox.MetaTxParams memory attackerParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory attackerParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -530,9 +530,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         // Generate meta-transaction with old nonce
         // Note: generateUnsignedMetaTransactionForNew might override the nonce, so we need to
         // manually construct or use a different approach
-        EngineBlox.MetaTransaction memory attackerMetaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory attackerMetaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -561,8 +561,8 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         bytes memory executionParams,
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -570,9 +570,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             signer
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -603,7 +603,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
     }
 
     /**
-     * @dev Helper to register a function schema on accountBlox via GuardController guardConfigBatch
+     * @dev Helper to register a function schema on testAccount via GuardController guardConfigBatch
      */
     function _registerFunction(
         string memory functionSignature,
@@ -620,8 +620,8 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
 
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -629,9 +629,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -646,11 +646,11 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         metaTx.signature = abi.encodePacked(r, s, v);
 
         vm.prank(broadcaster);
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
-     * @dev Helper to whitelist a target for a function selector on accountBlox
+     * @dev Helper to whitelist a target for a function selector on testAccount
      */
     function _whitelistTarget(address target, bytes4 selector) internal {
         IGuardController.GuardConfigAction[] memory actions = new IGuardController.GuardConfigAction[](1);
@@ -661,8 +661,8 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
 
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -670,9 +670,9 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -687,7 +687,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
         metaTx.signature = abi.encodePacked(r, s, v);
 
         vm.prank(broadcaster);
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -711,7 +711,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             1 hours
         );
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
 
         // 2. Add owner wallet to the role
         IRuntimeRBAC.RoleConfigAction[] memory addWalletActions = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -726,7 +726,7 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             1 hours
         );
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(addWalletMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(addWalletMetaTx);
 
         // 3. Add function permission for the selector
         bytes4[] memory handlerForSelectors = new bytes4[](1);
@@ -748,6 +748,6 @@ contract ComprehensiveCompositeFuzzTest is CommonBase {
             1 hours
         );
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(addPermMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(addPermMetaTx);
     }
 }

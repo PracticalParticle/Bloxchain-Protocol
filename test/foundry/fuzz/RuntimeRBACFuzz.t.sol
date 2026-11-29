@@ -76,16 +76,16 @@ contract RuntimeRBACFuzzTest is CommonBase {
         );
 
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
 
         // Verify transaction completed
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.COMPLETED));
 
         // Verify role was created
         vm.prank(owner);
-        (string memory name, bytes32 hash, , , ) = accountBlox.getRole(roleHash);
+        (string memory name, bytes32 hash, , , ) = testAccount.getRole(roleHash);
         assertEq(hash, roleHash);
         assertEq(keccak256(bytes(name)), keccak256(bytes(roleName)));
     }
@@ -124,7 +124,7 @@ contract RuntimeRBACFuzzTest is CommonBase {
         );
 
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
 
         // Then add wallet to the role
         IRuntimeRBAC.RoleConfigAction[] memory addActions = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -141,16 +141,16 @@ contract RuntimeRBACFuzzTest is CommonBase {
         );
 
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(addMetaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(addMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Verify transaction completed
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.COMPLETED));
         
         // Verify wallet was added
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(roleHash, wallet), "Wallet should be in role");
+        assertTrue(testAccount.hasRole(roleHash, wallet), "Wallet should be in role");
     }
 
     /**
@@ -162,8 +162,8 @@ contract RuntimeRBACFuzzTest is CommonBase {
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
         // Create meta-transaction parameters
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -172,9 +172,9 @@ contract RuntimeRBACFuzzTest is CommonBase {
         );
 
         // Generate unsigned meta-transaction
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0, // value
             0, // gasLimit
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -202,7 +202,7 @@ contract RuntimeRBACFuzzTest is CommonBase {
         vm.assume(selector != bytes4(0));
         vm.prank(owner); // getFunctionSchema requires caller to have any role
 
-        try accountBlox.getFunctionSchema(selector) returns (EngineBlox.FunctionSchema memory schema) {
+        try testAccount.getFunctionSchema(selector) returns (EngineBlox.FunctionSchema memory schema) {
             // Basic sanity checks for existing schemas
             assertEq(schema.functionSelector, selector, "Returned selector must match input selector");
 

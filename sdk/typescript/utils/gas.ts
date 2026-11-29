@@ -4,7 +4,7 @@ import { PublicClient } from 'viem';
  * Transaction gas ceilings and the measured envelope for account provisioning.
  *
  * SPEC-2026-0118 R4. The numbers here are measured, not estimated: `cloneBlox` against
- * the `AccountBlox` template is close enough to the public per-transaction cap that the
+ * the `TestAccount` template is close enough to the public per-transaction cap that the
  * difference between "estimate" and "cap" is the difference between an account and a
  * half-made one.
  *
@@ -33,14 +33,14 @@ export const MAX_TX_GAS = 16_777_216n;
 /**
  * Measured gas envelope for obtaining a governed account.
  *
- * `cloneOfAccountBlox` is the observed `gasUsed` for the experimental `CopyBlox.cloneBlox` against
- * the `AccountBlox` template on Sepolia. Gas used is not the limit a sender needs (see M-1
+ * `cloneOfTestAccount` is the observed `gasUsed` for the example `CopyBlox.cloneBlox` against
+ * the `TestAccount` template on Sepolia. Gas used is not the limit a sender needs (see M-1
  * above), so treat the clone as a fixed-cost operation sent at `cloneSendGasLimit`,
  * never as something to pad by a percentage from an estimate.
  */
 export const GAS_ENVELOPE = {
-  /** Observed `gasUsed` for an experimental CopyBlox clone + initialize (AccountBlox). Gas used, not a send limit. */
-  cloneOfAccountBlox: 16_183_550n,
+  /** Observed `gasUsed` for a CopyBlox example clone + initialize (TestAccount). Gas used, not a send limit. */
+  cloneOfTestAccount: 16_183_550n,
   /** Send a clone (either factory) with this explicit limit: the cap itself, not an estimate. */
   cloneSendGasLimit: MAX_TX_GAS,
   /**
@@ -105,7 +105,7 @@ export function assertUnderMaxTxGas(gas: bigint, label = 'transaction', cap = MA
  * node clamped it. Treat it the same as being over the cap.
  *
  * Prefer {@link assertUnderMaxTxGas} alone for generic `IBaseStateMachine` templates whose
- * clone cost is not the measured AccountBlox envelope. Pass an explicit `floor` (for
+ * clone cost is not the measured TestAccount envelope. Pass an explicit `floor` (for
  * example {@link GAS_ENVELOPE.cloneGasFloor}) only when pricing that measured path.
  *
  * @param estimate Gas the estimator returned
@@ -130,11 +130,11 @@ export function assertGasEnvelope(
 }
 
 /**
- * Cap-only check for a clone gas estimate, with an optional AccountBlox-measured floor.
+ * Cap-only check for a clone gas estimate, with an optional TestAccount-measured floor.
  *
  * When `floor` is omitted, only the EIP-7825 per-transaction cap is enforced — correct for
  * arbitrary `IBaseStateMachine` templates. Pass {@link GAS_ENVELOPE.cloneGasFloor} (or
- * another measured floor) when the template is the official AccountBlox shape.
+ * another measured floor) when the template is the official TestAccount shape.
  */
 export function assertCloneGasEstimate(
   estimate: bigint,

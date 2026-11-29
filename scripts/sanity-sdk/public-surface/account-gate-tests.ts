@@ -21,8 +21,8 @@ import { pathToFileURL } from 'node:url';
 import { type Address, type Chain, type Hex, type PublicClient, zeroHash } from 'viem';
 import {
   INTERFACE_IDS,
-  inspectAccountBlox,
-  isAccountBlox,
+  inspectAccount,
+  isAccount,
   assertOwnedAccount,
   NotAnAccountError,
   BasicFactory,
@@ -182,10 +182,10 @@ export async function runAccountGateTests(): Promise<SurfaceTestResult[]> {
   const client = fakeClient(await sdkZeroDataError());
 
   // --- the pinned factory is refused: it has no owner() ---
-  const factory = await inspectAccountBlox(client, FACTORY);
+  const factory = await inspectAccount(client, FACTORY);
   add('factory is not an account', factory.isAccount === false);
   add('factory rejection is no-owner', factory.rejection === 'no-owner', String(factory.rejection));
-  add('isAccountBlox(factory) is false', (await isAccountBlox(client, FACTORY)) === false);
+  add('isAccount(factory) is false', (await isAccount(client, FACTORY)) === false);
 
   let threw: unknown = null;
   try {
@@ -199,15 +199,15 @@ export async function runAccountGateTests(): Promise<SurfaceTestResult[]> {
   );
 
   // --- a BasicAccount clone still passes ---
-  const clone = await inspectAccountBlox(client, CLONE);
+  const clone = await inspectAccount(client, CLONE);
   add('BasicAccount clone is an account', clone.isAccount === true, String(clone.rejection));
 
   // --- regression: CopyBlox stays out because owner() does not answer ---
-  const copy = await inspectAccountBlox(client, COPYBLOX);
+  const copy = await inspectAccount(client, COPYBLOX);
   add('CopyBlox is still rejected', copy.isAccount === false && copy.rejection === 'no-owner', String(copy.rejection));
 
   // --- an account that answers ISecureOwnable still passes ---
-  const probe = await inspectAccountBlox(client, NO_CODE_ACCOUNT);
+  const probe = await inspectAccount(client, NO_CODE_ACCOUNT);
   add('account that answers ISecureOwnable passes', probe.isAccount === true, String(probe.rejection));
 
   // --- the thin client: four-argument mint, pinned implementation, lineage ---
@@ -215,7 +215,7 @@ export async function runAccountGateTests(): Promise<SurfaceTestResult[]> {
   add('client reads the pinned implementation', (await wrapper.implementation()) === IMPLEMENTATION);
   add('client isClone(clone) is true', (await wrapper.isClone(CLONE)) === true);
   add('client isClone(stranger) is false', (await wrapper.isClone(IMPLEMENTATION)) === false);
-  add('client isAccountBlox(factory) is false', (await wrapper.isAccountBlox(FACTORY)) === false);
+  add('client isAccount(factory) is false', (await wrapper.isAccount(FACTORY)) === false);
   add(
     'cloneBlox selector is cloneBlox(address,address,address,uint256) (no implementation argument)',
     BASIC_FACTORY_SELECTORS.CLONE_BLOX === '0x361d9982'
@@ -317,7 +317,7 @@ export async function runAccountGateTests(): Promise<SurfaceTestResult[]> {
       String(selfMint)
     );
   }
-  add('isAccountBlox(factory) is still false', (await isAccountBlox(client, FACTORY)) === false);
+  add('isAccount(factory) is still false', (await isAccount(client, FACTORY)) === false);
 
   return results;
 }

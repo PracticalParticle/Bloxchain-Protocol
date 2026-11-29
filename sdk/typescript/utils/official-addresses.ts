@@ -6,11 +6,10 @@ import { GAS_ENVELOPE } from './gas.js';
  * ships with `@bloxchain/contracts`.
  *
  * Format `/2` stores the CreateX six-pack once under `catalog.contracts` and lists
- * supported networks that reference that catalog. Sepolia may also declare an
- * experimental pair under `networks.<name>.developerTools` (`AccountBlox` / `CopyBlox`):
- * open factory and a 1-second AccountBlox floor. Resolvers merge
- * catalog + developerTools into `contracts` so {@link getOfficialAddress} can read either;
- * {@link getOfficialBasicMint} only accepts BasicFactory / BasicAccount.
+ * supported networks that reference that catalog. Resolvers merge the catalog (plus any
+ * per-network `contracts` rows) into `contracts`; {@link getOfficialBasicMint} only accepts
+ * BasicFactory / BasicAccount. Example contracts (`CopyBlox`, `TestAccount`) are never
+ * catalogued: compile and deploy them yourself.
  *
  * The SDK does not read the file itself: `@bloxchain/contracts` is an optional peer.
  * Load the JSON however you like and pass it in:
@@ -87,11 +86,6 @@ export interface OfficialNetwork {
    */
   contracts?: Record<string, OfficialContract>;
   /**
-   * Experimental overlay, e.g. Sepolia AccountBlox / CopyBlox.
-   * Not the CreateX mint.
-   */
-  developerTools?: Record<string, OfficialContract>;
-  /**
    * Optional per-contract gas overlays for this network (e.g. Polygon `BasicFactory`
    * send limit above the shared catalog default). Merged onto catalog rows by
    * {@link resolveOfficialNetwork}.
@@ -127,7 +121,7 @@ export interface OfficialAddressesFile {
 export interface ResolvedOfficialNetwork extends OfficialNetwork {
   /** Key this network has in the file, e.g. `sepolia`. */
   network: string;
-  /** Always present after resolve — catalog and developerTools merged. */
+  /** Always present after resolve — catalog and per-network rows merged. */
   contracts: Record<string, OfficialContract>;
 }
 
@@ -141,16 +135,6 @@ export const OFFICIAL_ADDRESSES_FORMAT = 'bloxchain-official-addresses/2';
 export const OFFICIAL_MINT_CONTRACTS = {
   factory: 'BasicFactory',
   implementation: 'BasicAccount',
-} as const;
-
-/**
- * Contract keys for the Sepolia experiment (`CopyBlox` / `AccountBlox`).
- * Address-book only. `@bloxchain/sdk` does not export a CopyBlox client.
- * Wire via `@bloxchain/contracts` artifacts if needed.
- */
-export const DEVELOPER_TOOL_CONTRACTS = {
-  factory: 'CopyBlox',
-  template: 'AccountBlox',
 } as const;
 
 /** Declared addresses of the official mint on one network. */
@@ -221,9 +205,6 @@ function mergeNetworkContracts(
   if (hasMatchingCatalog && file.catalog) {
     Object.assign(merged, file.catalog.contracts);
   }
-  if (data.developerTools) {
-    Object.assign(merged, data.developerTools);
-  }
   if (data.contracts) {
     for (const [name, row] of Object.entries(data.contracts)) {
       if (!(name in merged)) merged[name] = row;
@@ -291,7 +272,7 @@ export function assertNetworkIsOfficial(network: ResolvedOfficialNetwork): void 
  * itself to be `official` — use {@link assertNetworkIsOfficial} for that in provisioning.
  *
  * @param network Network from {@link resolveOfficialNetwork}
- * @param contractName Contract key, e.g. `'BasicFactory'` (official mint) or `'CopyBlox'` (Sepolia experiment)
+ * @param contractName Contract key, e.g. `'BasicFactory'` or `'BasicAccount'`
  * @throws {OfficialContractNotDeclaredError} when the row is missing or pending
  */
 export function getOfficialAddress(
@@ -332,7 +313,7 @@ export function basicFactorySendGasLimit(network: ResolvedOfficialNetwork): bigi
  * The official mint on a network: the declared `BasicFactory` and `BasicAccount` addresses.
  *
  * Fails closed. Both rows must be declared; a missing or pending row throws, and there is no
- * fallback to the experimental `CopyBlox` / `AccountBlox` rows.
+ * fallback to any other factory.
  *
  * @param network Network from {@link resolveOfficialNetwork}
  * @throws {OfficialContractNotDeclaredError} when `BasicFactory` or `BasicAccount` is not declared
@@ -353,17 +334,4 @@ export function pendingOfficialContracts(network: ResolvedOfficialNetwork): stri
   return Object.entries(network.contracts ?? {})
     .filter(([, row]) => !row.address || row.status === 'pending-declaration')
     .map(([name]) => name);
-}
-
-/**
- * Whether an experimental CopyBlox factory deployment carries the on-chain owner index.
- *
- * @param network Network from {@link resolveOfficialNetwork}
- * @param contractName Factory key, defaults to `'CopyBlox'`
- */
-export function factorySupportsClonesOf(
-  network: ResolvedOfficialNetwork,
-  contractName = 'CopyBlox'
-): boolean {
-  return network.contracts?.[contractName]?.supports?.clonesOf === true;
 }

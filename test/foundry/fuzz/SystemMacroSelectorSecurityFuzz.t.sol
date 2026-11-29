@@ -120,7 +120,7 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
         vm.assume(!paymentHelper.containsSystemMacroSelector(nonMacroSelector));
         vm.assume(nonMacroSelector != bytes4(0));
         
-        // Attempt to call address(this) with a non-macro selector via accountBlox
+        // Attempt to call address(this) with a non-macro selector via testAccount
         // This should be blocked by GuardController._validateNotInternalFunction
         bytes32 operationType = keccak256("TEST_OPERATION");
         
@@ -131,8 +131,8 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
                 nonMacroSelector
             )
         );
-        accountBlox.executeWithTimeLock(
-            address(accountBlox), // Target is address(this) for accountBlox
+        testAccount.executeWithTimeLock(
+            address(testAccount), // Target is address(this) for testAccount
             0,
             nonMacroSelector,
             "",
@@ -249,7 +249,7 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
     ) public {
         vm.assume(externalTarget != address(0));
         vm.assume(externalTarget != address(paymentHelper));
-        vm.assume(externalTarget != address(accountBlox));
+        vm.assume(externalTarget != address(testAccount));
         
         // Bound transfer amount so multiple test phases have sufficient balance (Test 1 and Test 3 each use transferAmount)
         transferAmount = bound(transferAmount, 1, address(paymentHelper).balance / 2);

@@ -282,7 +282,7 @@ override to give the sender a notional balance for the estimate only:
 ```ts
 const gas = await publicClient.estimateContractGas({
   address: accountAddress,
-  abi: accountBloxAbi,
+  abi: testAccountAbi,
   functionName: 'executeGuarded',
   args,
   account: caller,

@@ -199,7 +199,7 @@ class SanitySDKTestRunner {
    * Shows core contract addresses and BASIC token state for the current network.
    */
   private async printPostSanitySystemStateSummary(testsToRun: TestConfig): Promise<void> {
-    // Only run when guard-controller suite ran (core flow), so we know AccountBlox / BasicERC20 are deployed.
+    // Only run when guard-controller suite ran (core flow), so we know TestAccount / BasicERC20 are deployed.
     const ranGuardController = Object.keys(testsToRun).includes('guard-controller');
     if (!ranGuardController) return;
 
@@ -230,16 +230,16 @@ class SanitySDKTestRunner {
     }
 
     const engineBlox = netInfo.EngineBlox?.address as Address | undefined;
-    const accountBlox = netInfo.AccountBlox?.address as Address | undefined;
+    const testAccount = netInfo.TestAccount?.address as Address | undefined;
     const basicErc20 = netInfo.BasicERC20?.address as Address | undefined;
 
     console.log('Contracts:');
     console.log(`  EngineBlox:   ${engineBlox ?? 'n/a'}`);
-    console.log(`  AccountBlox:  ${accountBlox ?? 'n/a'}`);
+    console.log(`  TestAccount:  ${testAccount ?? 'n/a'}`);
     console.log(`  BasicERC20:   ${basicErc20 ?? 'n/a'}`);
 
-    if (!basicErc20 || !accountBlox) {
-      console.log('⚠️  BasicERC20 or AccountBlox address missing; skipping token state summary');
+    if (!basicErc20 || !testAccount) {
+      console.log('⚠️  BasicERC20 or TestAccount address missing; skipping token state summary');
       return;
     }
 
@@ -272,16 +272,16 @@ class SanitySDKTestRunner {
         abi: ERC20_READ_ABI as any,
         functionName: 'totalSupply',
       });
-      const accountBloxBalance: bigint = await publicClient.readContract({
+      const testAccountBalance: bigint = await publicClient.readContract({
         address: basicErc20,
         abi: ERC20_READ_ABI as any,
         functionName: 'balanceOf',
-        args: [accountBlox],
+        args: [testAccount],
       });
 
       console.log('\nBASIC Token State (on-chain):');
       console.log(`  totalSupply:         ${totalSupply.toString()}`);
-      console.log(`  AccountBlox balance: ${accountBloxBalance.toString()}`);
+      console.log(`  TestAccount balance: ${testAccountBalance.toString()}`);
     } catch (e: any) {
       console.log(
         `⚠️  Failed to read BASIC token state from chain: ${e?.message ?? String(e)}`

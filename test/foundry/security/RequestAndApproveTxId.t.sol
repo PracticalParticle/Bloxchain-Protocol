@@ -84,14 +84,14 @@ contract RequestAndApproveTxIdTest is CommonBase {
     // ================================================================ protocolVersion (R2)
 
     function test_ProtocolVersionIs110() public view {
-        assertEq(accountBlox.protocolVersion(), "1.1.0");
-        assertEq(accountBlox.protocolVersion(), EngineBlox.VERSION, "wrapper constant == linked engine VERSION");
+        assertEq(testAccount.protocolVersion(), "1.1.0");
+        assertEq(testAccount.protocolVersion(), EngineBlox.VERSION, "wrapper constant == linked engine VERSION");
     }
 
     /// `protocolVersion` must stay OUT of IBaseStateMachine so ERC-165 ids match across generations.
     function test_IBaseStateMachineInterfaceIdUnchanged() public view {
         assertEq(type(IBaseStateMachine).interfaceId, IBASE_STATE_MACHINE_INTERFACE_ID);
-        assertTrue(accountBlox.supportsInterface(IBASE_STATE_MACHINE_INTERFACE_ID));
+        assertTrue(testAccount.supportsInterface(IBASE_STATE_MACHINE_INTERFACE_ID));
     }
 
     // ================================================================ helper digest (R1)
@@ -105,7 +105,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         ra.signature = _sign(owner, ra.message);
         uint256 expected = _nextTxId();
         vm.prank(broadcaster);
-        uint256 id = accountBlox.requestAndApproveExecution(ra);
+        uint256 id = testAccount.requestAndApproveExecution(ra);
         assertEq(id, expected);
         _assertCompleted(id);
     }
@@ -117,7 +117,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         EngineBlox.MetaTransaction memory ra = _signedWhitelistRA(address(0xA11CE));
         uint256 pendingId = _requestProbe(1);
         vm.prank(broadcaster);
-        uint256 raId = accountBlox.guardConfigBatchRequestAndApprove(ra);
+        uint256 raId = testAccount.guardConfigBatchRequestAndApprove(ra);
         assertEq(raId, pendingId + 1, "ledger id assigned at inclusion");
         _assertCompleted(raId);
         assertEq(uint8(_status(pendingId)), uint8(EngineBlox.TxStatus.PENDING), "interleaved request untouched");
@@ -130,7 +130,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         _requestProbe(2);
         uint256 last = _requestProbe(3);
         vm.prank(broadcaster);
-        uint256 raId = accountBlox.requestAndApproveExecution(ra);
+        uint256 raId = testAccount.requestAndApproveExecution(ra);
         assertEq(raId, last + 1);
         _assertCompleted(raId);
         assertEq(mockTarget.data(), abi.encode(uint256(42), address(0xBEEF)));
@@ -146,7 +146,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         uint256 nonceBefore = _nonce(owner);
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.TransactionIdMismatch.selector, 0, predicted));
-        accountBlox.requestAndApproveExecution(ra);
+        testAccount.requestAndApproveExecution(ra);
         assertEq(_nonce(owner), nonceBefore, "nonce untouched");
         assertEq(_nextTxId(), predicted, "no record created");
     }
@@ -157,19 +157,19 @@ contract RequestAndApproveTxIdTest is CommonBase {
         ra.txRecord.txId = smuggled;
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.TransactionIdMismatch.selector, 0, smuggled));
-        accountBlox.requestAndApproveExecution(ra);
+        testAccount.requestAndApproveExecution(ra);
     }
 
     /// Replay: the same request-and-approve signature cannot be included twice (per-signer nonce consumed before create).
     function test_ReplayRejected() public {
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 8);
         vm.prank(broadcaster);
-        uint256 id = accountBlox.requestAndApproveExecution(ra);
+        uint256 id = testAccount.requestAndApproveExecution(ra);
         _assertCompleted(id);
         uint256 next = _nextTxId();
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidNonce.selector, ra.params.nonce, ra.params.nonce + 1));
-        accountBlox.requestAndApproveExecution(ra);
+        testAccount.requestAndApproveExecution(ra);
         assertEq(_nextTxId(), next, "replay created no record");
     }
 
@@ -181,7 +181,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         ra.txRecord.message = bytes32(uint256(0xdead));
         ra.txRecord.resultHash = bytes32(uint256(0xbeef));
         vm.prank(broadcaster);
-        uint256 id = accountBlox.requestAndApproveExecution(ra);
+        uint256 id = testAccount.requestAndApproveExecution(ra);
         _assertCompleted(id);
     }
 
@@ -197,11 +197,11 @@ contract RequestAndApproveTxIdTest is CommonBase {
         swapped.txRecord.txId = b;
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidSignature.selector, mtx.signature));
-        accountBlox.approveTimeLockExecutionWithMetaTx(swapped);
+        testAccount.approveTimeLockExecutionWithMetaTx(swapped);
 
         mtx.txRecord.txId = a;
         vm.prank(broadcaster);
-        accountBlox.approveTimeLockExecutionWithMetaTx(mtx);
+        testAccount.approveTimeLockExecutionWithMetaTx(mtx);
         _assertCompleted(a);
         assertEq(uint8(_status(b)), uint8(EngineBlox.TxStatus.PENDING));
     }
@@ -216,11 +216,11 @@ contract RequestAndApproveTxIdTest is CommonBase {
         swapped.txRecord.txId = b;
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidSignature.selector, mtx.signature));
-        accountBlox.cancelTimeLockExecutionWithMetaTx(swapped);
+        testAccount.cancelTimeLockExecutionWithMetaTx(swapped);
 
         mtx.txRecord.txId = a;
         vm.prank(broadcaster);
-        accountBlox.cancelTimeLockExecutionWithMetaTx(mtx);
+        testAccount.cancelTimeLockExecutionWithMetaTx(mtx);
         assertEq(uint8(_status(a)), uint8(EngineBlox.TxStatus.CANCELLED));
         assertEq(uint8(_status(b)), uint8(EngineBlox.TxStatus.PENDING));
     }
@@ -234,7 +234,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         mtx.txRecord.txId = 0;
         vm.prank(broadcaster);
         vm.expectRevert();
-        accountBlox.approveTimeLockExecutionWithMetaTx(mtx);
+        testAccount.approveTimeLockExecutionWithMetaTx(mtx);
     }
 
     // ================================================================ path confusion
@@ -246,11 +246,11 @@ contract RequestAndApproveTxIdTest is CommonBase {
             GuardControllerDefinitions.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR);
         vm.prank(broadcaster);
         vm.expectRevert();
-        accountBlox.requestAndApproveExecution(mtx);
+        testAccount.requestAndApproveExecution(mtx);
         mtx.txRecord.txId = 0;
         vm.prank(broadcaster);
         vm.expectRevert();
-        accountBlox.requestAndApproveExecution(mtx);
+        testAccount.requestAndApproveExecution(mtx);
         assertEq(uint8(_status(a)), uint8(EngineBlox.TxStatus.PENDING));
     }
 
@@ -260,14 +260,14 @@ contract RequestAndApproveTxIdTest is CommonBase {
         EngineBlox.MetaTransaction memory ra = _signedProbeRA(owner, 10);
         vm.startPrank(broadcaster);
         vm.expectRevert();
-        accountBlox.approveTimeLockExecutionWithMetaTx(ra);
+        testAccount.approveTimeLockExecutionWithMetaTx(ra);
         vm.expectRevert();
-        accountBlox.cancelTimeLockExecutionWithMetaTx(ra);
+        testAccount.cancelTimeLockExecutionWithMetaTx(ra);
         ra.txRecord.txId = a;
         vm.expectRevert();
-        accountBlox.approveTimeLockExecutionWithMetaTx(ra);
+        testAccount.approveTimeLockExecutionWithMetaTx(ra);
         vm.expectRevert();
-        accountBlox.cancelTimeLockExecutionWithMetaTx(ra);
+        testAccount.cancelTimeLockExecutionWithMetaTx(ra);
         vm.stopPrank();
         assertEq(uint8(_status(a)), uint8(EngineBlox.TxStatus.PENDING));
     }
@@ -283,9 +283,9 @@ contract RequestAndApproveTxIdTest is CommonBase {
         uint256 first = _nextTxId();
 
         vm.prank(broadcaster);
-        uint256 idB = accountBlox.requestAndApproveExecution(rb);
+        uint256 idB = testAccount.requestAndApproveExecution(rb);
         vm.prank(broadcaster);
-        uint256 idC = accountBlox.requestAndApproveExecution(rc);
+        uint256 idC = testAccount.requestAndApproveExecution(rc);
 
         assertEq(idB, first);
         assertEq(idC, first + 1);
@@ -299,9 +299,9 @@ contract RequestAndApproveTxIdTest is CommonBase {
         EngineBlox.MetaTransaction memory rb = _signedProbeRA(signerB, 100);
         EngineBlox.MetaTransaction memory rc = _signedProbeRA(signerC, 200);
         vm.prank(broadcaster);
-        uint256 idC = accountBlox.requestAndApproveExecution(rc);
+        uint256 idC = testAccount.requestAndApproveExecution(rc);
         vm.prank(broadcaster);
-        uint256 idB = accountBlox.requestAndApproveExecution(rb);
+        uint256 idB = testAccount.requestAndApproveExecution(rb);
         assertEq(idB, idC + 1);
         _assertCompleted(idB);
         _assertCompleted(idC);
@@ -312,9 +312,9 @@ contract RequestAndApproveTxIdTest is CommonBase {
         EngineBlox.MetaTransaction memory rb = _signedProbeRA(signerB, 300);
         EngineBlox.MetaTransaction memory rc = _signedProbeRA(signerC, 300);
         vm.prank(broadcaster);
-        uint256 idB = accountBlox.requestAndApproveExecution(rb);
+        uint256 idB = testAccount.requestAndApproveExecution(rb);
         vm.prank(broadcaster);
-        uint256 idC = accountBlox.requestAndApproveExecution(rc);
+        uint256 idC = testAccount.requestAndApproveExecution(rc);
         assertTrue(idB != idC);
         _assertCompleted(idB);
         _assertCompleted(idC);
@@ -327,10 +327,10 @@ contract RequestAndApproveTxIdTest is CommonBase {
         EngineBlox.MetaTransaction memory r1 = _signedProbeRAWithNonce(signerB, 2, n + 1);
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidNonce.selector, r1.params.nonce, r0.params.nonce));
-        accountBlox.requestAndApproveExecution(r1);
+        testAccount.requestAndApproveExecution(r1);
         vm.startPrank(broadcaster);
-        accountBlox.requestAndApproveExecution(r0);
-        accountBlox.requestAndApproveExecution(r1);
+        testAccount.requestAndApproveExecution(r0);
+        testAccount.requestAndApproveExecution(r1);
         vm.stopPrank();
     }
 
@@ -338,7 +338,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
 
     function _requestProbe(uint256 p) internal returns (uint256 id) {
         vm.prank(owner);
-        id = accountBlox.executeWithTimeLock(address(mockTarget), 0, PROBE_SELECTOR, abi.encode(p, address(0xBEEF)), 0, PROBE_OP);
+        id = testAccount.executeWithTimeLock(address(mockTarget), 0, PROBE_SELECTOR, abi.encode(p, address(0xBEEF)), 0, PROBE_OP);
     }
 
     function _twinPending() internal returns (uint256 a, uint256 b) {
@@ -349,7 +349,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
 
     function _status(uint256 txId) internal returns (EngineBlox.TxStatus) {
         vm.prank(owner);
-        return accountBlox.getTransaction(txId).status;
+        return testAccount.getTransaction(txId).status;
     }
 
     function _assertCompleted(uint256 txId) internal {
@@ -365,7 +365,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
 
     function _nonce(address signer) internal returns (uint256) {
         vm.prank(owner);
-        return accountBlox.getSignerNonce(signer);
+        return testAccount.getSignerNonce(signer);
     }
 
     function _keyOf(address a) internal view returns (uint256) {
@@ -383,11 +383,11 @@ contract RequestAndApproveTxIdTest is CommonBase {
     }
 
     function _unsignedProbeRA(address signer, uint256 p) internal view returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory mp = accountBlox.createMetaTxParams(
-            address(accountBlox), GuardControllerDefinitions.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+        EngineBlox.MetaTxParams memory mp = testAccount.createMetaTxParams(
+            address(testAccount), GuardControllerDefinitions.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE, 1 hours, 0, signer
         );
-        return accountBlox.generateUnsignedMetaTransactionForNew(
+        return testAccount.generateUnsignedMetaTransactionForNew(
             signer, address(mockTarget), 0, 0, PROBE_OP, PROBE_SELECTOR, abi.encode(p, address(0xBEEF)), mp
         );
     }
@@ -409,7 +409,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
         for (uint256 i = current; i < nonce; i++) {
             EngineBlox.MetaTransaction memory filler = _signedProbeRA(signer, 999);
             vm.prank(broadcaster);
-            accountBlox.requestAndApproveExecution(filler);
+            testAccount.requestAndApproveExecution(filler);
         }
         m = _signedProbeRA(signer, p);
         vm.revertToState(snap);
@@ -420,8 +420,8 @@ contract RequestAndApproveTxIdTest is CommonBase {
         view
         returns (EngineBlox.MetaTransaction memory m)
     {
-        EngineBlox.MetaTxParams memory mp = accountBlox.createMetaTxParams(address(accountBlox), handler, action, 1 hours, 0, owner);
-        m = accountBlox.generateUnsignedMetaTransactionForExisting(txId, mp);
+        EngineBlox.MetaTxParams memory mp = testAccount.createMetaTxParams(address(testAccount), handler, action, 1 hours, 0, owner);
+        m = testAccount.generateUnsignedMetaTransactionForExisting(txId, mp);
         m.signature = _sign(owner, m.message);
     }
 
@@ -430,12 +430,12 @@ contract RequestAndApproveTxIdTest is CommonBase {
         view
         returns (EngineBlox.MetaTransaction memory m)
     {
-        EngineBlox.MetaTxParams memory mp = accountBlox.createMetaTxParams(
-            address(accountBlox), GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
+        EngineBlox.MetaTxParams memory mp = testAccount.createMetaTxParams(
+            address(testAccount), GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE, 1 hours, 0, owner
         );
-        m = accountBlox.generateUnsignedMetaTransactionForNew(
-            owner, address(accountBlox), 0, 0, GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
+        m = testAccount.generateUnsignedMetaTransactionForNew(
+            owner, address(testAccount), 0, 0, GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
             GuardControllerDefinitions.guardConfigBatchExecutionParams(actions), mp
         );
@@ -453,7 +453,7 @@ contract RequestAndApproveTxIdTest is CommonBase {
 
     function _submitGuardConfig(EngineBlox.MetaTransaction memory m) internal {
         vm.prank(broadcaster);
-        uint256 id = accountBlox.guardConfigBatchRequestAndApprove(m);
+        uint256 id = testAccount.guardConfigBatchRequestAndApprove(m);
         _assertCompleted(id);
     }
 
@@ -496,18 +496,18 @@ contract RequestAndApproveTxIdTest is CommonBase {
                 data: abi.encode(roleHash, perms[i])
             });
         }
-        EngineBlox.MetaTxParams memory mp = accountBlox.createMetaTxParams(
-            address(accountBlox), RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_META_SELECTOR,
+        EngineBlox.MetaTxParams memory mp = testAccount.createMetaTxParams(
+            address(testAccount), RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE, 1 hours, 0, owner
         );
-        EngineBlox.MetaTransaction memory m = accountBlox.generateUnsignedMetaTransactionForNew(
-            owner, address(accountBlox), 0, 0, RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
+        EngineBlox.MetaTransaction memory m = testAccount.generateUnsignedMetaTransactionForNew(
+            owner, address(testAccount), 0, 0, RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
             RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
             RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(a)), mp
         );
         m.signature = _sign(owner, m.message);
         vm.prank(broadcaster);
-        uint256 id = accountBlox.roleConfigBatchRequestAndApprove(m);
+        uint256 id = testAccount.roleConfigBatchRequestAndApprove(m);
         _assertCompleted(id);
     }
 }

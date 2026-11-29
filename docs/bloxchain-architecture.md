@@ -121,7 +121,7 @@ Core exposes `_postActionHook` / `_setHook` for optional extensions. Hook-capabl
 ### Layer 4: Template Contracts
 **Purpose**: Provide ready-to-use template implementations
 
-- **`AccountBlox.sol`**: Complete implementation with GuardController, RuntimeRBAC, and SecureOwnable
+- **`TestAccount.sol`**: Complete implementation with GuardController, RuntimeRBAC, and SecureOwnable
 
 ### Layer 5: Application Contracts
 **Purpose**: DApp-specific implementations using Bloxchain security

@@ -1,6 +1,6 @@
 /**
  * Base Test Class for CopyBlox Tests
- * Provides common functionality: CopyBlox + AccountBlox addresses, wallets, cloneBlox flow
+ * Provides common functionality: CopyBlox + TestAccount addresses, wallets, cloneBlox flow
  */
 
 const Web3 = require('web3');
@@ -35,8 +35,8 @@ class BaseCopyBloxTest {
         this.contractABI = this.loadCopyBloxABI();
         this.contract = null;
 
-        // AccountBlox address (the blox we clone)
-        this.accountBloxAddress = null;
+        // TestAccount address (the blox we clone)
+        this.testAccountAddress = null;
 
         // Wallets used as initialOwner, broadcaster, recovery for cloned blox
         this.wallets = {};
@@ -78,20 +78,20 @@ class BaseCopyBloxTest {
     }
 
     async initializeAutoMode() {
-        console.log('🤖 AUTO MODE: Fetching CopyBlox, AccountBlox addresses and Ganache accounts...');
+        console.log('🤖 AUTO MODE: Fetching CopyBlox, TestAccount addresses and Ganache accounts...');
 
         try {
             this.contractAddress = await this.getContractAddressFromArtifacts('CopyBlox');
             if (!this.contractAddress) {
                 throw new Error('Could not find CopyBlox address in Truffle artifacts');
             }
-            this.accountBloxAddress = await this.getContractAddressFromArtifacts('AccountBlox');
-            if (!this.accountBloxAddress) {
-                throw new Error('Could not find AccountBlox address in Truffle artifacts');
+            this.testAccountAddress = await this.getContractAddressFromArtifacts('TestAccount');
+            if (!this.testAccountAddress) {
+                throw new Error('Could not find TestAccount address in Truffle artifacts');
             }
 
             console.log(`📋 CopyBlox Address: ${this.contractAddress}`);
-            console.log(`📋 AccountBlox Address (to clone): ${this.accountBloxAddress}`);
+            console.log(`📋 TestAccount Address (to clone): ${this.testAccountAddress}`);
 
             await this.initializeGanacheWallets();
             console.log('✅ Auto mode initialization completed');
@@ -106,17 +106,17 @@ class BaseCopyBloxTest {
 
         try {
             this.contractAddress = process.env.COPYBLOX_ADDRESS;
-            this.accountBloxAddress = process.env.ACCOUNTBLOX_ADDRESS;
+            this.testAccountAddress = process.env.TESTACCOUNT_ADDRESS;
 
             if (!this.contractAddress) {
                 throw new Error('COPYBLOX_ADDRESS not set in environment variables');
             }
-            if (!this.accountBloxAddress) {
-                throw new Error('ACCOUNTBLOX_ADDRESS not set in environment variables');
+            if (!this.testAccountAddress) {
+                throw new Error('TESTACCOUNT_ADDRESS not set in environment variables');
             }
 
             console.log(`📋 CopyBlox Address: ${this.contractAddress}`);
-            console.log(`📋 AccountBlox Address (to clone): ${this.accountBloxAddress}`);
+            console.log(`📋 TestAccount Address (to clone): ${this.testAccountAddress}`);
 
             const ownerKey = process.env.OWNER_PRIVATE_KEY || process.env.TEST_WALLET_1_PRIVATE_KEY;
             const broadcasterKey = process.env.BROADCASTER_PRIVATE_KEY || process.env.TEST_WALLET_2_PRIVATE_KEY;

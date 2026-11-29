@@ -186,18 +186,18 @@ import { basicFactoryAbi } from '@bloxchain/sdk/abi/BasicFactory';
 import { ABIS, ALL_ERROR_ABI } from '@bloxchain/sdk/abi';
 ```
 
-`<Name>` is any of: `AccountBlox`, `BareBlox`, `BaseStateMachine`, `BasicAccount`, `BasicFactory`,
+`<Name>` is any of: `TestAccount`, `BareBlox`, `BaseStateMachine`, `BasicAccount`, `BasicFactory`,
 `EngineBlox`, `ERC20`, `GuardController`, `GuardControllerDefinitions`,
 `IDefinition`, `RoleBlox`, `RuntimeRBAC`, `RuntimeRBACDefinitions`, `SecureBlox`,
 `SecureOwnable`, `SecureOwnableDefinitions`. Each module also exports
 `<name>ErrorAbi` and `<name>EventAbi` filters. `BasicFactory` and `BasicAccount` are the
-official mint pair. Sepolia `CopyBlox` / `AccountBlox` are an experimental path —
-addresses and `@bloxchain/contracts` artifacts only; no CopyBlox client in this package.
+official mint pair. `TestAccount` is the ABI of the example template under
+`contracts/examples/` (no official deployment); there is no CopyBlox client in this package.
 
 ## 🏭 **Factories: BasicFactory**
 
-The official mint is **`BasicFactory` → `BasicAccount`**. Sepolia `CopyBlox` /
-`AccountBlox` are an experimental path and are **not** exported from `@bloxchain/sdk`.
+The official mint is **`BasicFactory` → `BasicAccount`**. The `CopyBlox` example factory has
+no client in `@bloxchain/sdk` and no official deployment.
 
 ### **BasicFactory**
 
@@ -232,12 +232,10 @@ pointed at the clone address; its ABI is `basicAccountAbi`.
 | `getOfficialBasicMint(network)` | `{ factory, implementation }` from the shared CreateX catalog. Throws `OfficialContractNotDeclaredError` when either is missing or pending; never falls back to CopyBlox |
 | `basicFactorySendGasLimit(network)` | `BasicFactory.gas.sendWithGasLimit` for that network, or `16777216` when the row has none. Pass it as the factory's `sendGasLimit` |
 | `OFFICIAL_MINT_CONTRACTS` | `{ factory: 'BasicFactory', implementation: 'BasicAccount' }` |
-| `DEVELOPER_TOOL_CONTRACTS` | `{ factory: 'CopyBlox', template: 'AccountBlox' }` (address-book keys only) |
-| `getOfficialAddress(network, name)` | Any one declared row (catalog or `developerTools`); throws rather than returning null |
+| `getOfficialAddress(network, name)` | Any one declared row; throws rather than returning null |
 
-`getOfficialBasicMint` reads the shared CreateX catalog on every declared network. For the Sepolia
-experimental rows use `getOfficialAddress(network, 'CopyBlox')` / `'AccountBlox'` and
-`@bloxchain/contracts` artifacts — there is no CopyBlox client in this package.
+`getOfficialBasicMint` reads the shared CreateX catalog on every declared network. Example
+contracts (`CopyBlox`, `TestAccount`) are never catalogued.
 
 ## 🔑 **Reading permissioned views (`readAs`)**
 
@@ -331,7 +329,7 @@ the estimate only:
 
 ```typescript
 const gas = await publicClient.estimateContractGas({
-  address: accountAddress, abi: accountBloxAbi, functionName: 'executeGuarded',
+  address: accountAddress, abi: testAccountAbi, functionName: 'executeGuarded',
   args, account: caller,
   stateOverride: [{ address: caller, balance: parseEther('10') }],
 });
