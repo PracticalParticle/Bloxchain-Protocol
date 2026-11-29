@@ -64,8 +64,8 @@ package/abi/
 package/core/
 package/account/
 package/factory/
-package/standards/
 package/components/
+package/standards/
 package/official-deployed-addresses.json
 
 # Build output for @bloxchain/sdk

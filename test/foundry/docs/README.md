@@ -114,7 +114,7 @@ A practical guide for executing tests with:
 - [ComprehensiveInputValidationFuzz](./TEST_DOCUMENTATION.md#comprehensiveinputvalidationfuzztsol) - 13 tests
 - [ComprehensiveCompositeFuzz](./TEST_DOCUMENTATION.md#comprehensivecompositefuzztsol) - 5 tests
 - [ComprehensiveInitializationFuzz](./TEST_DOCUMENTATION.md) - 9 tests
-- [ComprehensiveHookSystemFuzz](./TEST_DOCUMENTATION.md) - 2 tests
+- ~~ComprehensiveHookSystemFuzz~~ — removed (hooks → Inventory)
 - [ComprehensiveEventForwardingFuzz](./TEST_DOCUMENTATION.md) - 2 tests
 - [ComprehensiveGasExhaustionFuzz](./TEST_DOCUMENTATION.md) - 17 tests
 - [ComprehensiveSecurityEdgeCasesFuzz](./TEST_DOCUMENTATION.md) - 10 tests

@@ -115,7 +115,8 @@ struct SecureOperationState {
 - **`SecureOwnable.sol`**: Multi-role security with Owner, Broadcaster, and Recovery roles
 - **`RuntimeRBAC.sol`**: Runtime role-based access control with batch configuration
 - **`GuardController.sol`**: Execution workflows and time-locked transaction management
-- **`HookManager.sol`**: External hook contract attachment for state machine actions
+
+Core exposes `_postActionHook` / `_setHook` for optional extensions. Hook-capable Account variants live outside this public tree (Inventory lab).
 
 ### Layer 4: Template Contracts
 **Purpose**: Provide ready-to-use template implementations
