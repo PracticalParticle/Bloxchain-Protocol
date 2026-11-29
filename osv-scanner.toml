@@ -1,0 +1,5 @@
+# OSV-Scanner configuration (also read by the OpenSSF Scorecard Vulnerabilities check).
+
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+reason = "CVE-2023-54404 was rejected by its CNA on 2026-10-28. zod 3.x is a dev-only transitive dependency pinned by Hardhat 3 (zod ^3.23.8; Hardhat config validation fails under zod 4). It is tooling-only: zod never parses untrusted input on the protocol or SDK publish path."
