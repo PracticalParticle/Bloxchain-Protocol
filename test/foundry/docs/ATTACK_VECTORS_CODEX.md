@@ -10,7 +10,7 @@
 
 This codex serves as a comprehensive knowledge base of attack vectors identified in the Bloxchain Protocol. Each entry includes attack descriptions, current protections, severity classifications, and verification requirements. This document consolidates information from security analysis documents and serves as the authoritative reference for security threats.
 
-**Line numbers and file paths:** Many entries cite `Contract.sol:start-end` line ranges from earlier snapshots. Solidity files evolve; **treat line numbers as approximate**. Prefer locating logic by **function name** (e.g. `EngineBlox.verifySignature`, `BaseStateMachine._validateMetaTxHandlerBinding`) or your editor’s symbol search. **Authoritative behavior** is always `contracts/core/` plus NatSpec. Historical HookManager paths below refer to an archived Inventory copy (`Bloxchain-DApp-Inventory/contracts/experimental/_archived/ProtocolHookManager/`); core Account stacks do not include that mixin.
+**Line numbers and file paths:** Many entries cite `Contract.sol:start-end` line ranges from earlier snapshots. Solidity files evolve; **treat line numbers as approximate**. Prefer locating logic by **function name** (e.g. `EngineBlox.verifySignature`, `BaseStateMachine._validateMetaTxHandlerBinding`) or your editor’s symbol search. **Authoritative behavior** is always `contracts/core/` plus NatSpec. Historical HookManager paths below refer to an archived Inventory copy (Bloxchain-DApp-Inventory `experimental/_archived/ProtocolHookManager/`); core Account stacks do not include that mixin.
 
 **Total Attack Vectors**: 190+  
 **Critical Severity**: 14  
@@ -2266,13 +2266,13 @@ Storage layout collision in upgrades causing state corruption.
 
 ## 13. Hook System
 
-> **Cleanup note (2026-11-29):** Protocol no longer ships `contracts/experimental/HookManager` or `contracts/standards/IOnActionHook`. Core still has `_postActionHook` / `_setHook`. Live hook Accounts and the archived Protocol mixin live in Inventory. Prefer Inventory Foundry suites for mixin verification.
+> **Cleanup note (2026-11-29):** Protocol no longer ships the experimental `HookManager` mixin or the `IOnActionHook` standard. Core still has `_postActionHook` / `_setHook`. Live hook Accounts and the archived Protocol mixin live in Inventory. Prefer Inventory Foundry suites for mixin verification.
 
 ### 13.1 Hook Execution Attacks
 
 #### HIGH: Malicious Hook Contract
 - **ID**: `HOOK-001`
-- **Location**: Inventory `_archived/ProtocolHookManager/HookManager.sol` (was Protocol `contracts/experimental/hook/HookManager.sol`) — `_executeActionHooks`, `_postActionHook`
+- **Location**: Inventory `_archived/ProtocolHookManager/HookManager.sol` (formerly a Protocol experimental mixin) — `_executeActionHooks`, `_postActionHook`
 - **Severity**: HIGH
 - **Status**: ⚠️ **TRUST MODEL** (not “best-effort” for HookManager stacks)
 
@@ -2301,7 +2301,7 @@ setHook(selector, maliciousHookContract);
 
 #### MEDIUM: Hook Reentrancy
 - **ID**: `HOOK-002`
-- **Location**: `contracts/experimental/hook/HookManager.sol`, `BaseStateMachine.sol` (`nonReentrant` on meta / tx entrypoints)
+- **Location**: Inventory `_archived/ProtocolHookManager/HookManager.sol` (archived), `BaseStateMachine.sol` (`nonReentrant` on meta / tx entrypoints)
 - **Severity**: MEDIUM
 - **Status**: ✅ **PROTECTED** (where HookManager is used)
 
@@ -2328,7 +2328,7 @@ contract MaliciousHook {
 
 #### MEDIUM: Hook Gas Exhaustion
 - **ID**: `HOOK-003`
-- **Location**: `contracts/experimental/hook/HookManager.sol:_executeActionHooks`, `EngineBlox.sol` (`MAX_HOOKS_PER_SELECTOR`)
+- **Location**: Inventory `_archived/ProtocolHookManager/HookManager.sol:_executeActionHooks`, `EngineBlox.sol` (`MAX_HOOKS_PER_SELECTOR`)
 - **Severity**: MEDIUM
 - **Status**: ⚠️ **PARTIAL** — count bound, no per-hook gas stipend
 
@@ -2358,7 +2358,7 @@ contract GasIntensiveHook {
 
 #### MEDIUM: Unauthorized Hook Setting
 - **ID**: `HOOK-004`
-- **Location**: `contracts/experimental/hook/HookManager.sol:setHook`, `clearHook`
+- **Location**: Inventory `_archived/ProtocolHookManager/HookManager.sol:setHook`, `clearHook`
 - **Severity**: MEDIUM
 - **Status**: ✅ **PROTECTED**
 
