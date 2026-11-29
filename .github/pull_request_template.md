@@ -12,7 +12,7 @@ Policy: CONTRIBUTING.md#contribution-policy
 
 ## Origin
 
-- [ ] Team PR: same-repo branch, or I am a PracticalParticle org member
+- [ ] Team PR: same-repo branch, or I am a PracticalParticle org member whose membership is visible to the fork gate (`author_association`, public org membership, or `ORG_MEMBERS_READ_TOKEN`)
 - [ ] Invited PR: a maintainer invited this patch here: <!-- link to the issue or discussion -->
 
 ## Scope

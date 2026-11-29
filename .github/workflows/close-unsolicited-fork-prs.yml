@@ -90,12 +90,31 @@ jobs:
           if [ -z "${ORG_MEMBERS_READ_TOKEN:-}" ]; then
             echo "::notice::ORG_MEMBERS_READ_TOKEN not set; org membership API sees public memberships only."
           fi
-          member_status() {
+          member_status_once() {
             curl -sS -o /dev/null -w '%{http_code}' \
               -H "Authorization: Bearer ${token}" \
               -H "Accept: application/vnd.github+json" \
               -H "X-GitHub-Api-Version: 2022-11-28" \
               "${GITHUB_API}/orgs/${ORG}/${1}/${AUTHOR}" 2>/dev/null || true
+          }
+          member_status() {
+            path="${1}"
+            attempt=1
+            while [ "${attempt}" -le 3 ]; do
+              code=$(member_status_once "${path}")
+              case "${code}" in
+                204|302|404)
+                  echo "${code}"
+                  return 0
+                  ;;
+              esac
+              echo "::warning::Org membership check for '${AUTHOR}' via ${path} returned HTTP ${code} (attempt ${attempt}/3)." >&2
+              if [ "${attempt}" -lt 3 ]; then
+                sleep 2
+              fi
+              attempt=$((attempt + 1))
+            done
+            echo "${code}"
           }
           code=$(member_status members)
           if [ "${code}" = "302" ]; then
@@ -108,7 +127,7 @@ jobs:
               exit 0
               ;;
             404) echo "'${AUTHOR}' is not a visible member of ${ORG}." ;;
-            *) echo "::warning::Org membership check for '${AUTHOR}' returned HTTP ${code}; treating as non-member. Reopen + '${INVITE_LABEL}' if this is wrong." ;;
+            *) echo "::warning::Org membership check for '${AUTHOR}' remained unknown after retries (HTTP ${code}); leaving PR open and taking no action." ; exit 0 ;;
           esac
 
           # Not exempt: comment once, then close.
