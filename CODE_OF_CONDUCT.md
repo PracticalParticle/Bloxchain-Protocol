@@ -134,7 +134,7 @@ When reporting a violation, please include:
 
 ### Contributing
 
-- **Read our contributing guidelines** before submitting PRs
+- **Read our contributing guidelines** before opening issues or discussions (pull requests are team or invite-only)
 - **Follow our development workflow** and standards
 - **Participate in code reviews** constructively
 - **Help with documentation** and testing
