@@ -23,7 +23,7 @@ A comprehensive fuzz test suite covers **all 207+ attack vectors** identified in
 | ComprehensiveDefinitionSecurityFuzz.t.sol | 20 | Schema validation, protected definitions, system definitions |
 | ComprehensiveEventForwardingFuzz.t.sol | 2 | Malicious/gas-intensive forwarder isolation |
 | ComprehensiveGasExhaustionFuzz.t.sol | 17 | Role/batch/hook/function limits, gas at bounds |
-| ComprehensiveHookSystemFuzz.t.sol | 2 | Unauthorized/zero-address hook prevention |
+| ~~ComprehensiveHookSystemFuzz.t.sol~~ | — | Removed (hook mixin left Protocol; Inventory covers hooks) |
 | ComprehensiveInitializationFuzz.t.sol | 9 | Multiple init prevention, zero addresses, time-lock bounds |
 | ComprehensiveInputValidationFuzz.t.sol | 13 | Zero address, arrays, function selector, operation type |
 | ComprehensiveMetaTransactionFuzz.t.sol | 14 | Replay, nonce, chainId, struct hash, deadline, gas price |
@@ -185,7 +185,7 @@ A comprehensive fuzz test suite covers **all 207+ attack vectors** identified in
 | ComprehensiveDefinitionSecurityFuzz | 20 | ✅ Passing | Schema and system definitions |
 | ComprehensiveEventForwardingFuzz | 2 | ✅ Passing | Forwarder isolation |
 | ComprehensiveGasExhaustionFuzz | 17 | ✅ Passing | Limits and gas at bounds |
-| ComprehensiveHookSystemFuzz | 2 | ✅ Passing | Hook security |
+| ~~ComprehensiveHookSystemFuzz~~ | — | Removed | Hook coverage → Inventory |
 | ComprehensiveInitializationFuzz | 9 | ✅ Passing | Init security |
 | ComprehensiveInputValidationFuzz | 13 | ✅ Passing | Validation tests |
 | ComprehensiveMetaTransactionFuzz | 14 | ✅ Passing | Nonce, chainId, struct hash, deadline |
@@ -292,7 +292,7 @@ A comprehensive fuzz test suite covers **all 207+ attack vectors** identified in
 5. `test/foundry/fuzz/ComprehensiveInputValidationFuzz.t.sol`
 6. `test/foundry/fuzz/ComprehensiveCompositeFuzz.t.sol`
 7. `test/foundry/fuzz/ComprehensiveInitializationFuzz.t.sol`
-8. `test/foundry/fuzz/ComprehensiveHookSystemFuzz.t.sol`
+8. ~~`test/foundry/fuzz/ComprehensiveHookSystemFuzz.t.sol`~~ (removed)
 9. `test/foundry/fuzz/ComprehensiveEventForwardingFuzz.t.sol`
 10. `test/foundry/fuzz/ComprehensiveWhitelistSchemaFuzz.t.sol`
 11. `test/foundry/fuzz/ComprehensiveSecurityEdgeCasesFuzz.t.sol`

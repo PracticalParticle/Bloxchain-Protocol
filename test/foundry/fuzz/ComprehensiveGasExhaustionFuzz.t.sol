@@ -9,7 +9,6 @@ import "../../../contracts/core/execution/interface/IGuardController.sol";
 import "../../../contracts/core/execution/lib/definitions/GuardControllerDefinitions.sol";
 import "../../../contracts/core/lib/utils/SharedValidation.sol";
 import "../../../contracts/core/lib/EngineBlox.sol";
-import "../../../contracts/standards/hooks/IOnActionHook.sol";
 import "../helpers/MockContracts.sol";
 import "../helpers/TestHelpers.sol";
 
@@ -22,7 +21,7 @@ import "../helpers/TestHelpers.sol";
  * - Function removal gas exhaustion
  * - Batch operation gas exhaustion
  * - Transaction history query gas exhaustion
- * - Hook execution gas exhaustion
+ * - Hook count limit constants (`MAX_HOOKS_PER_SELECTOR`)
  * - Handler validation gas exhaustion
  * - View function gas exhaustion
  * 
@@ -750,37 +749,24 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
      * @dev Test: Hook execution gas consumption with many hooks
      * Attack Vector: GAS-007 - Hook Execution Gas Exhaustion (HIGH)
      * 
-     * Tests hook execution with many hooks per selector, verifying MAX_HOOKS_PER_SELECTOR limit.
-     * Note: HookManager is experimental, so we test the pattern.
-     * In a real implementation, we would set hooks and measure execution.
+     * Documents MAX_HOOKS_PER_SELECTOR (mixin execution coverage is Inventory-side).
      */
     function testFuzz_HookExecutionGasConsumptionWithManyHooks(
         uint8 numberOfHooks
     ) public pure {
-        // Bound to test up to MAX_HOOKS_PER_SELECTOR (50)
         numberOfHooks = uint8(bound(numberOfHooks, 1, EngineBlox.MAX_HOOKS_PER_SELECTOR));
-        
-        // This test documents the expected behavior
-        // Actual hook execution would be tested in HookManager tests
         assertTrue(numberOfHooks >= 1, "Should test with at least one hook");
         assertTrue(numberOfHooks <= EngineBlox.MAX_HOOKS_PER_SELECTOR, "Should respect hook limit");
     }
 
     /**
      * @dev Test: Hook count limit enforcement
-     * 
-     * Verifies that MAX_HOOKS_PER_SELECTOR limit is enforced.
-     * Note: HookManager is experimental, so we document the expected behavior.
+     * Verifies that MAX_HOOKS_PER_SELECTOR exists and values above it are out of range.
      */
     function testFuzz_HookCountLimitEnforced(
         uint8 numberOfHooks
     ) public pure {
-        // Test with hook counts exceeding MAX_HOOKS_PER_SELECTOR (now 100)
-        // Bound to values above the limit (101-255)
         numberOfHooks = uint8(bound(numberOfHooks, EngineBlox.MAX_HOOKS_PER_SELECTOR + 1, 255));
-        
-        // This test verifies the limit constant exists and is reasonable
-        // In production, adding more than MAX_HOOKS_PER_SELECTOR should fail
         assertTrue(EngineBlox.MAX_HOOKS_PER_SELECTOR > 0, "Hook limit should be set");
         assertTrue(numberOfHooks > EngineBlox.MAX_HOOKS_PER_SELECTOR, "Test should exceed limit");
     }
@@ -1409,92 +1395,3 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
     }
 }
 
-// ============ HELPER CONTRACTS ============
-
-/**
- * @title GasIntensiveHook
- * @dev Hook contract that consumes significant gas for testing
- * Note: Currently unused but available for future hook testing
- */
-contract GasIntensiveHook is IOnActionHook {
-    function onAction(EngineBlox.TxRecord memory) external pure override {
-        // Consume gas through computation
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        // Prevent unused variable warning
-        require(sum > 0, "Gas consumed");
-    }
-    
-    // Legacy helpers kept for backward compatibility (no longer used by HookManager)
-    function onRequest(
-        EngineBlox.TxRecord memory,
-        address
-    ) external pure {
-        // Consume gas through computation
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onApprove(
-        EngineBlox.TxRecord memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onCancel(
-        EngineBlox.TxRecord memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onMetaApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onMetaCancel(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onRequestAndApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-}

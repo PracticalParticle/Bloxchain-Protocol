@@ -59,7 +59,7 @@ import "@bloxchain/contracts/core/lib/interfaces/IDefinition.sol";
 
 ### Not in this package
 
-Teaching samples under `contracts/examples/` (AccountBlox, CopyBlox, SimpleVault, …), `contracts/standards/`, and `contracts/experimental/` stay in the [Protocol repository](https://github.com/PracticalParticle/Bloxchain-Protocol) only. They are **not** ready products, are outside the Nethermind core audit, and must not hold value on live networks. See [`contracts/examples/README.md`](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/contracts/examples/README.md).
+Teaching samples under `contracts/examples/` (AccountBlox, CopyBlox, SimpleVault, …) stay in the [Protocol repository](https://github.com/PracticalParticle/Bloxchain-Protocol) only. They are **not** ready products, are outside the Nethermind core audit, and must not hold value on live networks. See [`contracts/examples/README.md`](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/contracts/examples/README.md).
 
 ## Dependencies
 

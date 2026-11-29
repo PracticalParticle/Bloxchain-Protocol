@@ -8,8 +8,6 @@ import "../../../contracts/core/execution/lib/definitions/GuardControllerDefinit
 import "../../../contracts/core/access/RuntimeRBAC.sol";
 import "../../../contracts/core/access/lib/definitions/RuntimeRBACDefinitions.sol";
 import "../../../contracts/core/lib/utils/SharedValidation.sol";
-import "../../../contracts/standards/hooks/IOnActionHook.sol";
-import "../helpers/HookTestBlox.sol";
 import "../helpers/MockContracts.sol";
 import "../helpers/PaymentTestHelper.sol";
 import "../helpers/TestHelpers.sol";
@@ -17,25 +15,16 @@ import "../helpers/TestHelpers.sol";
 /**
  * @title ComprehensiveSecurityEdgeCasesFuzzTest
  * @dev Comprehensive fuzz tests for security edge cases and advanced attack vectors
- * 
- * This test suite covers edge cases and advanced attack vectors identified in security analysis:
- * - Bitmap overflow/underflow attacks and invalid enum value handling
- * - Hook execution order dependencies and interface non-compliance
- * - Payment update race conditions and front-running scenarios
- * - Multiple hooks gas exhaustion and reentrancy protection
- * - Handler bitmap combination validation
- * - Composite payment/hook attack scenarios
- * 
- * These tests complement the main comprehensive test suites by focusing on edge cases
- * and advanced scenarios that require deeper analysis.
- * 
+ *
+ * Covers bitmap / handler / payment edge cases. Hook-mixin coverage lives in Inventory
+ * (GovernedHookAccount / HookAccount tests) after Protocol experimental cleanup.
+ *
  * Based on: Security Analysis Report - 2026 Edge Cases and Advanced Attack Vectors
  */
 contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
     using TestHelpers for *;
     
     PaymentTestHelper public paymentHelper;
-    HookTestBlox public hookTestBlox;
     
     bytes4 public constant ROLE_CONFIG_BATCH_META_SELECTOR = RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_META_SELECTOR;
     bytes4 public constant ROLE_CONFIG_BATCH_EXECUTE_SELECTOR = RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR;
@@ -55,20 +44,6 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
             address(0)
         );
         vm.deal(address(paymentHelper), 1000 ether);
-        
-        // Deploy HookTestBlox for hook testing
-        hookTestBlox = new HookTestBlox();
-        vm.prank(owner);
-        hookTestBlox.initialize(
-            owner,
-            broadcaster,
-            recovery,
-            DEFAULT_TIMELOCK_PERIOD,
-            address(0)
-        );
-        vm.deal(address(hookTestBlox), 1000 ether);
-        
-        // Hook contracts are created as needed in individual tests
     }
 
     // ============ BITMAP ATTACK VECTORS ============
@@ -284,141 +259,6 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
         revert("No matching private key found");
     }
 
-    // ============ HOOK ATTACK VECTORS ============
-
-    /**
-     * @dev Test: Hook execution order consistency
-     * Attack Vector: Hook Execution Order Dependency Attack (MEDIUM)
-     * ID: HOOK-005
-     * 
-     * Verifies that hook execution order is consistent and doesn't
-     * create security vulnerabilities through ordering dependencies.
-     */
-    function testFuzz_HookExecutionOrderConsistent(
-        uint8 numberOfHooks
-    ) public {
-        // Bound number of hooks to reasonable range
-        numberOfHooks = uint8(bound(numberOfHooks, 1, 5)); // Limit to 5 for gas efficiency
-        
-        // Create multiple hook contracts
-        address[] memory hooks = new address[](numberOfHooks);
-        for (uint8 i = 0; i < numberOfHooks; i++) {
-            hooks[i] = address(new OrderTrackingHook(i));
-        }
-        
-        // Use an existing function selector from GuardController definitions
-        // This selector is registered during HookTestBlox (Account) initialization
-        bytes4 functionSelector = GuardControllerDefinitions.EXECUTE_WITH_TIMELOCK_SELECTOR;
-        
-        // Set hooks for the function selector
-        // Hooks can be set for any function selector that exists in the schema
-        for (uint8 i = 0; i < numberOfHooks; i++) {
-            vm.prank(owner);
-            hookTestBlox.setHook(functionSelector, hooks[i]);
-        }
-        
-        // Verify hooks are set in order
-        vm.prank(owner);
-        address[] memory retrievedHooks = hookTestBlox.getHooks(functionSelector);
-        assertEq(retrievedHooks.length, numberOfHooks, "All hooks should be set");
-        
-        // Hook execution order should be deterministic (EnumerableSet iteration order)
-        // This test verifies hooks can be set and retrieved
-        // Actual execution order testing would require transaction execution
-    }
-
-    /**
-     * @dev Test: Hook interface non-compliance handling
-     * Attack Vector: Hook Interface Non-Compliance Attack (MEDIUM)
-     * ID: HOOK-006
-     * 
-     * Verifies that hooks that don't implement IOnActionHook correctly
-     * are handled gracefully and don't affect core state.
-     */
-    function testFuzz_HookInterfaceNonComplianceHandled() public {
-        // Use an existing function selector from GuardController definitions
-        bytes4 functionSelector = GuardControllerDefinitions.EXECUTE_WITH_TIMELOCK_SELECTOR;
-        
-        // Create and set non-compliant hook (contract that doesn't implement IOnActionHook)
-        // This should be allowed (no compile-time check), but hook execution should fail gracefully
-        NonCompliantHookContract nonCompliantHook = new NonCompliantHookContract();
-        vm.prank(owner);
-        hookTestBlox.setHook(functionSelector, address(nonCompliantHook));
-        
-        // Verify hook is set
-        vm.prank(owner);
-        address[] memory hooks = hookTestBlox.getHooks(functionSelector);
-        assertTrue(hooks.length > 0, "Hook should be set");
-        
-        // Key security property: Hook failures should not affect core state
-        // Hooks should be wrapped in try-catch or best-effort execution
-        // Non-compliant hooks should fail gracefully without reverting transaction
-        // Actual execution testing would verify hook failures don't affect transactions
-    }
-
-    /**
-     * @dev Test: Multiple hooks gas exhaustion prevention
-     * Attack Vector: Hook Gas Exhaustion Through Multiple Hooks (MEDIUM)
-     * ID: HOOK-007
-     * 
-     * Verifies that multiple gas-intensive hooks don't cause
-     * transaction failures or gas exhaustion.
-     */
-    function testFuzz_MultipleHooksGasExhaustionPrevented(
-        uint8 numberOfHooks
-    ) public {
-        // Bound number of hooks to reasonable range
-        numberOfHooks = uint8(bound(numberOfHooks, 1, 5)); // Limit to 5 for gas efficiency
-        
-        // Use an existing function selector from GuardController definitions
-        bytes4 functionSelector = GuardControllerDefinitions.EXECUTE_WITH_TIMELOCK_SELECTOR;
-        
-        // Set multiple gas-intensive hooks
-        for (uint8 i = 0; i < numberOfHooks; i++) {
-            GasIntensiveHookContract gasHook = new GasIntensiveHookContract();
-            vm.prank(owner);
-            hookTestBlox.setHook(functionSelector, address(gasHook));
-        }
-        
-        // Verify hooks are set
-        vm.prank(owner);
-        address[] memory hooks = hookTestBlox.getHooks(functionSelector);
-        assertEq(hooks.length, numberOfHooks, "All hooks should be set");
-        
-        // Key security property: Multiple hooks should not cause gas exhaustion
-        // Hook execution should have reasonable gas limits or be best-effort
-        // Transaction should complete even if hooks consume significant gas
-        // Actual execution testing would verify transaction completes with multiple hooks
-    }
-
-    /**
-     * @dev Test: Hook reentrancy through state machine functions
-     * Attack Vector: Hook Reentrancy Through State Machine Functions (MEDIUM)
-     * ID: HOOK-008
-     * 
-     * Verifies that hooks cannot reenter through state machine functions
-     * due to ReentrancyGuard protection.
-     */
-    function testFuzz_HookReentrancyPrevented() public {
-        // Use an existing function selector from GuardController definitions
-        bytes4 functionSelector = GuardControllerDefinitions.EXECUTE_WITH_TIMELOCK_SELECTOR;
-        
-        // Set up reentrancy hook (hook that attempts to reenter)
-        ReentrancyHookContract reentrancyHook = new ReentrancyHookContract(address(hookTestBlox));
-        vm.prank(owner);
-        hookTestBlox.setHook(functionSelector, address(reentrancyHook));
-        
-        // Verify hook is set
-        vm.prank(owner);
-        address[] memory hooks = hookTestBlox.getHooks(functionSelector);
-        assertTrue(hooks.length > 0, "Hook should be set");
-        
-        // Key security property: Hooks should not be able to reenter
-        // ReentrancyGuard should prevent reentrancy through state machine functions
-        // Hook execution should be protected by nonReentrant modifier
-        // Actual execution testing would verify reentrancy attempts fail
-        // Note: Reentrancy protection is tested in ComprehensiveStateMachineFuzz.t.sol
-    }
 
     // ============ PAYMENT ATTACK VECTORS ============
 
@@ -642,196 +482,3 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
     }
 }
 
-// ============ MOCK HOOK CONTRACTS ============
-
-/**
- * @title OrderTrackingHook
- * @dev Hook contract that tracks execution order
- */
-contract OrderTrackingHook is IOnActionHook {
-    uint8 public order;
-    uint256 public callCount;
-    
-    constructor(uint8 _order) {
-        order = _order;
-    }
-    
-    function onAction(EngineBlox.TxRecord memory) external override {
-        callCount++;
-    }
-    
-    function onRequest(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {
-        callCount++;
-    }
-    
-    function onApprove(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {
-        callCount++;
-    }
-    
-    function onCancel(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {
-        callCount++;
-    }
-    
-    function onMetaApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {
-        callCount++;
-    }
-    
-    function onMetaCancel(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {
-        callCount++;
-    }
-    
-    function onRequestAndApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {
-        callCount++;
-    }
-}
-
-/**
- * @title NonCompliantHookContract
- * @dev Hook contract that doesn't properly implement IOnActionHook
- * This contract will cause revert when called, testing error handling
- */
-contract NonCompliantHookContract {
-    // This contract doesn't implement IOnActionHook interface
-    // Calling hook methods will fail, testing error handling
-    
-    function onRequest() external pure {
-        revert("Not implemented");
-    }
-}
-
-/**
- * @title GasIntensiveHookContract
- * @dev Hook contract that consumes significant gas
- */
-contract GasIntensiveHookContract is IOnActionHook {
-    function onAction(EngineBlox.TxRecord memory) external override {
-        // Consume gas through computation
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-    
-    // Legacy multi-hook helpers kept for backward compatibility (no longer used by HookManager)
-    function onRequest(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-    function onApprove(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-    
-    function onCancel(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-    
-    function onMetaApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-    
-    function onMetaCancel(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-    
-    function onRequestAndApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-    }
-}
-
-/**
- * @title ReentrancyHookContract
- * @dev Hook contract that attempts reentrancy
- */
-contract ReentrancyHookContract is IOnActionHook {
-    address public targetContract;
-    
-    constructor(address _targetContract) {
-        targetContract = _targetContract;
-    }
-    
-    function onAction(EngineBlox.TxRecord memory) external override {
-        // Reentrancy pattern is no-op here; actual protection tested elsewhere.
-    }
-    
-    function onCancel(
-        EngineBlox.TxRecord memory,
-        address
-    ) external {}
-    
-    function onMetaApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {}
-    
-    function onMetaCancel(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {}
-    
-    function onRequestAndApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external {}
-}

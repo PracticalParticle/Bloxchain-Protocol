@@ -81,7 +81,7 @@ forge test --match-test "testFuzz_BatchOperationAtomicity" -vv
    - Multiple initialization prevention
    - Uninitialized state exploitation prevention
 
-8. **ComprehensiveHookSystemFuzz.t.sol** - 2 tests ✅
+8. ~~ComprehensiveHookSystemFuzz.t.sol~~ — removed (hooks → Inventory)
    - Unauthorized hook setting prevention
 
 9. **ComprehensiveEventForwardingFuzz.t.sol** - 2 tests ✅
