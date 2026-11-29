@@ -30,9 +30,17 @@ Pick a path:
 | Integrating from a product (TypeScript) | [Integrate with the SDK](#integrate-with-the-sdk) · [Getting started](./docs/getting-started.md) |
 | Building smart contracts (Solidity) | [What you can build](#what-you-can-build) · [`@bloxchain/contracts`](https://www.npmjs.com/package/@bloxchain/contracts) |
 | Reviewing security | [Nethermind report](./audits/nethermind/) · [AUDIT.md](./contracts/core/AUDIT.md) · [Architecture](#architecture) |
-| Evaluating for an organization | [docs.bloxchain.app](https://docs.bloxchain.app) · [Particle CS](https://particlecs.com/) |
+| Evaluating for an organization | [Watch overview](https://www.youtube.com/watch?v=mQFC_rRirQY) · [docs.bloxchain.app](https://docs.bloxchain.app) · [Particle CS](https://particlecs.com/) |
 
-The optional hosted app ([bloxchain.app](https://bloxchain.app)) uses the same on-chain rules. The open protocol does not require it. Product docs: [docs.bloxchain.app](https://docs.bloxchain.app).
+The optional hosted app ([bloxchain.app](https://bloxchain.app)) uses the same on-chain rules. The open protocol does not require it.
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=mQFC_rRirQY"><img src="https://img.youtube.com/vi/mQFC_rRirQY/hqdefault.jpg" alt="Watch: What is Bloxchain (overview)" width="480"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=mQFC_rRirQY"><strong>Watch overview (~2 min)</strong></a> — signing starts a process; the account enforces the rules on-chain.
+</p>
 
 ## Quick start
 ### Deploy a governed account
@@ -265,7 +273,7 @@ A private chain, or a public chain that is not in the tables above, is outside t
 <summary><strong>FAQ — organizations</strong></summary>
 
 **What is Bloxchain in one sentence?**
-Programmable governance for secure blockchain execution — an open-source protocol for governed accounts and on-chain application infrastructure, with the same on-chain rules as the optional hosted app.
+Programmable governance for secure blockchain execution — an open-source protocol for governed accounts and on-chain application infrastructure, with the same on-chain rules as the optional hosted app. Prefer video? [Watch overview (~2 min)](https://www.youtube.com/watch?v=mQFC_rRirQY).
 
 **How do sensitive operations work?**
 Typical sensitive work follows **request → on hold → review → approve or cancel**: during the hold the team can review and cancel; approve after the wait. Who may request, approve, or cancel, and what may run (including where funds can go), are set on the account. Pending or signed work under the account can be reviewed and stopped before it settles — by a wait, by who must sign or submit, or both; **not every action uses the same window**.
