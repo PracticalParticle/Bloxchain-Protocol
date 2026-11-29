@@ -54,15 +54,13 @@ Deploy a **governed account** (ownership, roles, and execution rules) on any [su
 npm run create-account
 ```
 
-Pick a network by number. The chain id comes from that list. Each later question explains itself: who may submit approved operations, who may start an ownership transfer, how many days a direct approval waits, and whether the account address is new or deterministic. A deterministic address uses an index and a 32-byte salt. The same key, index, and salt land on the same address on every supported network. The script prints that address and waits for **yes** before it sends.
+Pick a network by number and follow the prompts. The script can mint a new address or a deterministic one, prints the predicted address before sending, and waits for **yes** before it broadcasts.
 
-Put the signing key in a gitignored `.env.deployment` as `DEPLOY_PRIVATE_KEY` only. That is the recommended local method. A key typed at the prompt is visible and can be stored in shell history. The key pays the fee and becomes the owner. Use a key that holds only the fee for this deployment. `DEPLOY_RPC_URL` is optional. It is used only when it is a node for the network you picked. Otherwise the script uses a built-in public connection, or asks for a node URL.
+Put the signing key in a gitignored `.env.deployment` as `DEPLOY_PRIVATE_KEY`. `DEPLOY_RPC_URL` is optional. A key typed at the prompt is visible and can be stored in shell history, so the env file is the recommended local path.
 
-3. **Developer, non-interactive.** `CREATE_ACCOUNT_USE_DEFAULTS=1 npm run create-account` reads `DEPLOY_PRIVATE_KEY`, `DEPLOY_RPC_URL`, and `DEPLOY_NETWORK_NAME` from `.env.deployment`. Time-lock stays in seconds (`BLOX_TIMELOCK_SECONDS`). Deterministic: add `CREATE_ACCOUNT_DETERMINISTIC=1` (`CREATE_ACCOUNT_INDEX` and `CREATE_ACCOUNT_SALT` optional).
+3. **Developer, non-interactive.** `CREATE_ACCOUNT_USE_DEFAULTS=1 npm run create-account` reads deployment settings from `.env.deployment`.
 
-See [Account pattern](./docs/account-pattern.md) · [shared addresses](#official-createx-catalog).
-
-The 1-second **AccountBlox** template and **CopyBlox** stay out of the guided menu. Developers on Sepolia can set `CREATE_ACCOUNT_EXPERIMENTAL=1` (with `DEPLOY_NETWORK_NAME=sepolia` when running non-interactive). That path is outside the audited core and **must not** be used in production (open factory: any owner, caller-chosen recovery; see [Getting Started §10](./docs/getting-started.md#10-experimental-copyblox--accountblox-on-sepolia)).
+Full flags, deterministic mint details, and deployment notes: [Getting started](./docs/getting-started.md) · [Account pattern](./docs/account-pattern.md) · [shared addresses](#official-createx-catalog).
 
 ### Build smart contracts
 
@@ -244,28 +242,13 @@ Polygon PoS mints need a higher gas limit than the other networks. `create-accou
 
 Polygon PoS, BNB Smart Chain, Avalanche C-Chain, and Monad are mainnet-only in this catalog.
 
-### Experimental developer path (Sepolia)
-
-**AccountBlox** and **CopyBlox** are example contracts for **developer / test** work on Sepolia.
-**Do not use them in production.** Production mint is BasicFactory → BasicAccount.
-
-- **AccountBlox.** Account-pattern template with a **1-second** time-lock floor.
-- **CopyBlox.** Open factory that can clone any standard `IBaseStateMachine` blox (including AccountBlox) for **any** named owner, with caller-chosen recovery and timelock. That openness is intentional for lab mint-for-another-entity flows; BasicFactory is deliberately more restrictive (self-owner only). For the documented Sepolia deployment (`supports.clonesOf: false`), enumerate clones from **`BloxCloned` logs**. Use on-chain `clonesOf` only when `supports.clonesOf` is true. Either way the index is not proof of custody — verify `owner()` and recovery before funding.
-
-**BasicAccount** uses a **1-day** floor. **BasicFactory** clones BasicAccount only. These example addresses are under `networks.sepolia.developerTools` in the JSON file. Their bytecode is **not** in `@bloxchain/contracts` artifacts. ABIs ship with `@bloxchain/sdk` (`accountBloxAbi`; raw `CopyBlox.abi.json` under `@bloxchain/sdk/abi/`). There is no CopyBlox client in the SDK. These examples are outside the Nethermind core audit. The guided `create-account` menu does not offer this path. From a Protocol checkout, set `CREATE_ACCOUNT_EXPERIMENTAL=1` and select Sepolia. Details: [Getting Started §10](./docs/getting-started.md#10-experimental-copyblox--accountblox-on-sepolia).
-
-| Contract | Address |
-|----------|---------|
-| AccountBlox (experimental) | [`0x783eb64d7d5de55f6913f9cb42ef5a4c402884c0`](https://sepolia.etherscan.io/address/0x783eb64d7d5de55f6913f9cb42ef5a4c402884c0) |
-| CopyBlox (experimental) | [`0x928a2bd6c13e4f48a0850d2171a8d79b29959fc7`](https://sepolia.etherscan.io/address/0x928a2bd6c13e4f48a0850d2171a8d79b29959fc7) |
-
 ### Other networks
 
 A private chain, or a public chain that is not in the tables above, is outside the supported catalog. You can deploy the contracts from this repository onto that chain yourself and point your integration at the addresses you deployed. A local deploy does not add that chain to the published catalog. Record the addresses in your own project.
 
 ## Security
 
-- **Audit scope:** [`contracts/core/`](./contracts/core/) — [Nethermind NM_0828](./audits/nethermind/Nethermind-Bloxchain-Core-NM_0828.pdf) · [AUDIT.md](./contracts/core/AUDIT.md). Examples are out of scope, including the Sepolia AccountBlox / CopyBlox developer path (open factory trust model is intentional; not for production).
+- **Audit scope:** [`contracts/core/`](./contracts/core/) — [Nethermind NM_0828](./audits/nethermind/Nethermind-Bloxchain-Core-NM_0828.pdf) · [AUDIT.md](./contracts/core/AUDIT.md). Example contracts under `contracts/examples/` are out of scope and not for production.
 - **Reporting:** [SECURITY.md](./SECURITY.md) only.
 - **Model notes:** Direct approval can enforce a delay. Meta-transaction approval separates signing from submission and does **not** inherit that delay. See [WHITEPAPER.md](./WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies).
 
