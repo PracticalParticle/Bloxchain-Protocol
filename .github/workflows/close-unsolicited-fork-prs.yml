@@ -12,8 +12,10 @@
 #       the org members API (see "Org membership check" in CONTRIBUTING.md).
 #
 # pull_request_target is required so the token can comment on and close fork
-# PRs (a pull_request token from a fork is read-only). The workflow file is
-# taken from the default branch, so it is only active once it is on main.
+# PRs (a pull_request token from a fork is read-only). This workflow runs in
+# the context of the default branch, so the live copy must exist on `main`.
+# Once it is on `main`, it enforces the signal-only policy for fork PRs
+# targeting protected integration branches such as `dev` and `main`.
 #
 # SECURITY: this workflow must never check out, build, or execute pull request
 # code. It only reads event metadata and calls the GitHub REST API. Untrusted

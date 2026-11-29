@@ -166,7 +166,7 @@ OpenSSF Scorecard **Branch-Protection** and **Code-Review** expect enforced huma
 - [Particle CI](.github/workflows/particle-ci.yml) runs on pull requests (and pushes) to **`main` and `dev`**.
 - [DCO / Signed-off-by](.github/workflows/dco-signoff.yml) runs on PRs (with Dependabot / same-repo Release Please exemptions).
 - [Require dev as PR source to main](.github/workflows/require-dev-to-main.yml) runs on PRs targeting **`main`** only.
-- [Close unsolicited fork PRs](.github/workflows/close-unsolicited-fork-prs.yml) comments on and closes fork PRs unless the author is a PracticalParticle org member or the PR has the `maintainer-invited` label. Same-repo heads (team, Dependabot, Release Please) never run its job. It is **not** a required status check, and it does not change DCO, Particle CI, Release Please, or the dev-to-main rule. It runs on `pull_request_target` from the **default branch**, so it is only active once it is on `main`. It never checks out pull request code.
+- [Close unsolicited fork PRs](.github/workflows/close-unsolicited-fork-prs.yml) comments on and closes fork PRs unless the author is a PracticalParticle org member or the PR has the `maintainer-invited` label. Same-repo heads (team, Dependabot, Release Please) never run its job. It is **not** a required status check, and it does not change DCO, Particle CI, Release Please, or the dev-to-main rule. It runs on `pull_request_target` in the context of the **default branch**, so the live workflow file must exist on `main`. Once there, it enforces this policy for fork PRs targeting protected integration branches such as `dev` and `main`. It never checks out pull request code.
 
 #### Org membership check
 
