@@ -14,13 +14,15 @@
 
 # Bloxchain Protocol
 
-**Open-source composable security framework for governed Ethereum applications.**
+**Programmable governance for secure blockchain execution.**
 
-Build on-chain security and authorization rules into vaults, tokens, payments, and governed accounts.
+Open-source composable framework for building governed accounts and infrastructure for on-chain applications.
+
+Enforce who may act, where funds can go, and which actions must wait for review instead of finishing right away — without building that governance layer from scratch.
 
 ## Why Bloxchain
 
-Reusable on-chain authorization and operation lifecycles. Pick a path:
+Pick a path:
 
 | I am… | Start here |
 |-------|------------|
@@ -30,52 +32,7 @@ Reusable on-chain authorization and operation lifecycles. Pick a path:
 | Reviewing security | [Nethermind report](./audits/nethermind/) · [AUDIT.md](./contracts/core/AUDIT.md) · [Architecture](#architecture) |
 | Evaluating for an organization | [docs.bloxchain.app](https://docs.bloxchain.app) · [Particle CS](https://particlecs.com/) |
 
-The optional hosted app ([bloxchain.app](https://bloxchain.app)) uses the same on-chain rules. The open protocol does not require it.
-
-## Architecture
-
-EngineBlox is the shared library. BaseStateMachine owns storage. SecureOwnable, RuntimeRBAC, and GuardController are **optional siblings**. Most apps use a subset. The **Account** pattern composes all three. **BasicAccount** is the governed account integrators mint. Educational samples under `contracts/examples/` sit below as learning evidence only.
-
-<p align="center">
-  <img src="./docs/assets/protocol-composition-dark.svg" alt="How the protocol fits together: shared rules engine, on-chain state, optional ownership roles and guards, full governed account, and educational sample applications" width="920">
-</p>
-
-**Composition (text):** EngineBlox → BaseStateMachine → optional SecureOwnable / RuntimeRBAC / GuardController → Account. Most apps use a subset. BasicFactory mints BasicAccount. Teaching samples (vaults, payments, tokens, Safe) under `contracts/examples/` sit below Account as learning evidence — not for live value.
-
-Full diagrams: [Architecture](./docs/bloxchain-architecture.md) · [State machine](./docs/state-machine-engine.md) · [Technical overview](./TECHNICAL_OVERVIEW.md) · [Account pattern](./docs/account-pattern.md)
-
-<details>
-<summary><strong>Architecture graph (machine-readable)</strong></summary>
-
-```mermaid
-graph TB
-  EB["EngineBlox"]
-  BSM["BaseStateMachine"]
-  SO["SecureOwnable"]
-  RBAC["RuntimeRBAC"]
-  GC["GuardController"]
-  ACC["Account"]
-  EB --> BSM
-  BSM --> SO
-  BSM --> RBAC
-  BSM --> GC
-  SO --> ACC
-  RBAC --> ACC
-  GC --> ACC
-```
-
-</details>
-
-<details>
-<summary><strong>Architecture guarantees (protocol engineers)</strong></summary>
-
-The audited core (`contracts/core/`) is a **library architecture**, not a single monolithic app:
-
-1. **Single mutation surface.** `SecureOperationState` is mutated only by **EngineBlox** (linked via `DELEGATECALL`).
-2. **Distinct authorization actions.** Direct approval can enforce a delay. Meta-transaction approval separates signing from submission and does not inherit that delay. Effective separation depends on wallet-to-role assignments.
-3. **Defense in depth.** Redundant gates on handler vs execution selectors, permissions, and tx status run before external calls.
-
-</details>
+The optional hosted app ([bloxchain.app](https://bloxchain.app)) uses the same on-chain rules. The open protocol does not require it. Product docs: [docs.bloxchain.app](https://docs.bloxchain.app).
 
 ## Quick start
 ### Deploy a governed account
@@ -119,9 +76,54 @@ npm run test:foundry
 
 For live deployments, pin exact package versions and use the official mint path. [VERSIONING](./docs/VERSIONING.md).
 
+## Architecture
+
+A shared on-chain rules engine holds operation state. Optional ownership, roles, and execution controls compose into a full **governed account**. Most apps use a **subset**. **BasicFactory** mints **BasicAccount**. Teaching samples under `contracts/examples/` are learning evidence only — not for live value.
+
+<p align="center">
+  <img src="./docs/assets/protocol-composition-dark.svg" alt="How the protocol fits together: shared rules engine, on-chain state, optional ownership roles and guards, full governed account, and educational sample applications" width="920">
+</p>
+
+Full diagrams: [Architecture](./docs/bloxchain-architecture.md) · [State machine](./docs/state-machine-engine.md) · [Technical overview](./TECHNICAL_OVERVIEW.md) · [Account pattern](./docs/account-pattern.md)
+
+<details>
+<summary><strong>Named components and composition</strong></summary>
+
+**Composition:** EngineBlox → BaseStateMachine → optional SecureOwnable / RuntimeRBAC / GuardController → Account. Most apps use a subset. BasicFactory mints BasicAccount. Teaching samples (vaults, payments, tokens, Safe) under `contracts/examples/` sit below Account as learning evidence — not for live value.
+
+```mermaid
+graph TB
+  EB["EngineBlox"]
+  BSM["BaseStateMachine"]
+  SO["SecureOwnable"]
+  RBAC["RuntimeRBAC"]
+  GC["GuardController"]
+  ACC["Account"]
+  EB --> BSM
+  BSM --> SO
+  BSM --> RBAC
+  BSM --> GC
+  SO --> ACC
+  RBAC --> ACC
+  GC --> ACC
+```
+
+</details>
+
+<details>
+<summary><strong>Architecture guarantees (protocol engineers)</strong></summary>
+
+The audited core (`contracts/core/`) is a **library architecture**, not a single monolithic app:
+
+1. **Single mutation surface.** `SecureOperationState` is mutated only by **EngineBlox** (linked via `DELEGATECALL`).
+2. **Distinct authorization actions.** Direct approval can enforce a delay. Meta-transaction approval separates signing from submission and does not inherit that delay. Effective separation depends on wallet-to-role assignments.
+3. **Defense in depth.** Redundant gates on handler vs execution selectors, permissions, and tx status run before external calls.
+
+</details>
+
 ## What you can build
 
-Compose only what you need. Account wires all three core components (SecureOwnable, RuntimeRBAC, GuardController). Most apps use a **subset**. See [Account pattern](./docs/account-pattern.md) and [State abstraction vs account abstraction](./docs/state-abstraction-vs-account-abstraction.md).
+Compose only what you need. The Account pattern wires ownership, roles, and execution controls. Most apps use a **subset**. See [Account pattern](./docs/account-pattern.md) and [State abstraction vs account abstraction](./docs/state-abstraction-vs-account-abstraction.md).
 
 | I want to build… | In plain terms | Path |
 |------------------|----------------|------|
@@ -263,13 +265,16 @@ A private chain, or a public chain that is not in the tables above, is outside t
 <summary><strong>FAQ — organizations</strong></summary>
 
 **What is Bloxchain in one sentence?**
-An open-source framework so teams run blockchain operations through auditable on-chain rules: roles, waiting periods, and controlled external calls.
+Programmable governance for secure blockchain execution — an open-source protocol for governed accounts and on-chain application infrastructure, with the same on-chain rules as the optional hosted app.
+
+**How do sensitive operations work?**
+Typical sensitive work follows **request → on hold → review → approve or cancel**: during the hold the team can review and cancel; approve after the wait. Who may request, approve, or cancel, and what may run (including where funds can go), are set on the account. Pending or signed work under the account can be reviewed and stopped before it settles — by a wait, by who must sign or submit, or both; **not every action uses the same window**.
 
 **Can we deploy a governed account on mainnet?**
 Yes. BasicFactory and BasicAccount each keep their own address on all [10 live networks and 6 testnets](#official-createx-catalog), including Ethereum mainnet.
 
 **What is bloxchain.app?**
-An optional hosted app for operating governed accounts in the browser. It follows the same on-chain rules as a self-hosted integration. [docs.bloxchain.app](https://docs.bloxchain.app).
+An optional hosted app for operating governed accounts in the browser. It follows the same on-chain rules as a self-hosted integration. See [docs.bloxchain.app](https://docs.bloxchain.app) and [Particle CS](https://particlecs.com/).
 
 **What was audited?**
 The protocol **core framework**. The example apps are a separate tree. [Nethermind NM_0828](./audits/nethermind/) · [AUDIT.md](./contracts/core/AUDIT.md).
