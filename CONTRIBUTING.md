@@ -1,6 +1,6 @@
 # Contributing to Bloxchain Protocol
 
-Thank you for your interest in contributing to Bloxchain Protocol! This document provides guidelines and information for contributors.
+Thank you for your interest in Bloxchain Protocol. This document explains how community feedback reaches the team (Issues and Discussions), why pull requests are team or invite-only, and the rules that apply to the pull requests that do land.
 
 ## Table of Contents
 
@@ -30,31 +30,42 @@ This project follows our [Code of Conduct](CODE_OF_CONDUCT.md). By participating
 
 ## Contribution Policy
 
-Bloxchain Protocol welcomes **focused, selective** contributions. We do not operate a large open-contribution program; maintainers may close or decline pull requests without detailed review when they are out of scope.
+> **Feedback via Issues and Discussions. Particle builds and merges. Fork freely under MPL. Unsolicited PRs are closed.**
 
-### What we typically accept (pull requests)
+Bloxchain Protocol accepts **inbound signal, not inbound patches**. Bug reports, questions, ideas, and design feedback from the community are valuable and we read them. Code that lands in this repository is written or explicitly commissioned by the Particle Crypto Security team, so every change has a clear provenance and an owner who answers for it in audits and releases.
 
-- **Documentation** under `docs/` (hand-written guides; do not edit NatSpec-generated output in `docs/_auto_generated_docs_/` by hand)
-- **Tooling, CI, and scripts** outside `contracts/core/`
-- **TypeScript SDK** changes (`sdk/typescript/`) that align with existing core behavior — **not** changes that require modifying audited core contracts
-- **Tests** for non-core areas, or test fixes that do not change `contracts/core/` semantics
-- **Examples** under `contracts/examples/` (subject to per-example license terms)
+### How to give feedback
 
-### What we do not accept via public pull request
+| You have… | Use |
+|-----------|-----|
+| A reproducible, non-security bug or a concrete, actionable request (code, SDK, docs, examples) | [GitHub Issues](https://github.com/PracticalParticle/Bloxchain-Protocol/issues) |
+| A question, an idea, a design proposal, or an integration you want to talk through | [GitHub Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions) |
+| A security vulnerability | [SECURITY.md](SECURITY.md) → **security@particlecs.com** only. Never a public issue, discussion, or PR. |
 
-- **Any change to `contracts/core/`** — see [Core Contracts](#core-contracts-contractscore) below
-- **Security fixes** submitted as public PRs or public issues — use [SECURITY.md](SECURITY.md) only
-- Drive-by refactors, dependency bumps, or broad “cleanup” PRs without a prior agreed issue
-- Contributions that include secrets, deployment keys, or production addresses hard-coded in source
+- **Triage is best-effort.** There is no response or resolution SLA.
+- **Particle alone decides** what becomes internal work. Filing an issue or discussion does not create an obligation to implement, review, or reply.
+- When feedback is accepted, the team implements it. A short snippet that reproduces a problem helps; the fix itself is written by the team.
 
-### Before you open a pull request
+### Pull requests are team or invite-only
 
-1. **Search existing issues** and open a **GitHub issue** first for non-trivial work (especially behavior changes), unless the change is a clear typo or doc fix.
-2. For **core protocol behavior** (including perceived bugs in `contracts/core/`), open an issue for discussion — do not open a PR against core.
-3. Ensure every commit includes a **DCO sign-off** — see [Developer Certificate of Origin](#developer-certificate-of-origin-dco).
-4. Use the [pull request template](.github/pull_request_template.md) and complete all checkboxes.
+- **Only the Particle CS team opens pull requests** against this repository.
+- **Unsolicited pull requests from forks are closed automatically** by the [Close unsolicited fork PRs](.github/workflows/close-unsolicited-fork-prs.yml) workflow, with a comment pointing back to Issues and Discussions. This applies to every path (docs, SDK, examples, tooling, tests, typo fixes) and is not a judgment of the change.
+- The workflow does **not** close:
+  1. **Same-repository branches** (team branches, Dependabot, Release Please);
+  2. fork PRs whose **author is a member of the PracticalParticle organization**;
+  3. PRs carrying the **`maintainer-invited`** label.
+- **Invited patches.** If a maintainer explicitly invites a patch in an issue or discussion, open the PR and link that invitation in the description. A maintainer applies `maintainer-invited` and reopens it if the bot closed it first. Do not open a PR in anticipation of an invitation.
+- Invited PRs follow the same rules as team PRs: [IP terms](#intellectual-property-and-licensing), [DCO](#developer-certificate-of-origin-dco), the [pull request template](.github/pull_request_template.md), and the [core restrictions](#core-contracts-contractscore). An invitation does not commit the team to merge.
 
-Maintainers merge contributions at their discretion. Opening a PR does not create an obligation to review or merge.
+### Fork freely
+
+You may fork, modify, and use Bloxchain Protocol for your own work under [MPL-2.0](LICENSE) (examples under their per-file SPDX licenses). Fork-for-own-use is the community path for code; merging upstream is not. MPL obligations still apply to MPL-covered files you distribute.
+
+### Never accepted, invited or not
+
+- **Changes to `contracts/core/`** from anyone outside the Particle CS team. See [Core Contracts](#core-contracts-contractscore) below.
+- **Security fixes** submitted as public PRs, issues, or discussions. Use [SECURITY.md](SECURITY.md) only.
+- Contributions that include secrets, deployment keys, or production addresses hard-coded in source.
 
 ## Core Contracts (`contracts/core/`)
 
@@ -91,7 +102,7 @@ Bloxchain Protocol is licensed under the **[Mozilla Public License 2.0 (MPL-2.0)
 
 ### Your contributions
 
-By submitting a pull request or otherwise contributing material intended for inclusion in this repository, you agree that:
+Pull requests are team or invite-only (see [Contribution Policy](#contribution-policy)). By submitting a pull request or otherwise contributing material intended for inclusion in this repository, you agree that:
 
 1. **License** — Your contribution is licensed under **MPL-2.0**, and you grant the rights necessary for maintainers to merge, distribute, and sublicense your contribution under that license (consistent with MPL-2.0 Section 2).
 2. **Original work** — The contribution is your original work, or you have sufficient rights to submit it under these terms (including employer or client authorization where applicable).
@@ -155,6 +166,17 @@ OpenSSF Scorecard **Branch-Protection** and **Code-Review** expect enforced huma
 - [Particle CI](.github/workflows/particle-ci.yml) runs on pull requests (and pushes) to **`main` and `dev`**.
 - [DCO / Signed-off-by](.github/workflows/dco-signoff.yml) runs on PRs (with Dependabot / same-repo Release Please exemptions).
 - [Require dev as PR source to main](.github/workflows/require-dev-to-main.yml) runs on PRs targeting **`main`** only.
+- [Close unsolicited fork PRs](.github/workflows/close-unsolicited-fork-prs.yml) comments on and closes fork PRs unless the author is a PracticalParticle org member or the PR has the `maintainer-invited` label. Same-repo heads (team, Dependabot, Release Please) never run its job. It is **not** a required status check, and it does not change DCO, Particle CI, Release Please, or the dev-to-main rule. It runs on `pull_request_target` in the context of the **default branch**, so the live workflow file must exist on `main`. Once there, it enforces this policy for fork PRs targeting protected integration branches such as `dev` and `main`. It never checks out pull request code.
+
+#### Org membership check
+
+The workflow exempts org members using the event's `author_association` (`MEMBER` / `OWNER`) first, then the org members API. The default `GITHUB_TOKEN` can only see **public** org memberships through that API. To also recognise members with private membership when `author_association` does not report them, add a repository secret **`ORG_MEMBERS_READ_TOKEN`** (fine-grained token with organization **Members: read**). Without it, a member with private membership on a fork is closed like anyone else; reopen it and add `maintainer-invited`, or push the branch to this repository instead.
+
+#### Inviting a patch (maintainers)
+
+1. Invite explicitly in the issue or discussion.
+2. When the PR arrives (and the bot has closed it), add the **`maintainer-invited`** label, then **Reopen**. The reopen re-runs the workflow, which skips labelled PRs.
+3. Review it like a team PR: DCO, template, core restrictions, human Approve.
 
 ### GitHub rulesets (manual)
 
@@ -245,13 +267,15 @@ Bloxchain-Protocol/
 
 ## Contributing Process
 
-Read [Contribution Policy](#contribution-policy) and [Core Contracts](#core-contracts-contractscore) first. The steps below apply only to **in-scope** contributions (not `contracts/core/`).
+Read [Contribution Policy](#contribution-policy) and [Core Contracts](#core-contracts-contractscore) first. The steps below apply to **team** and **maintainer-invited** pull requests. Everyone else: use [Issues or Discussions](#how-to-give-feedback); unsolicited fork PRs are closed automatically.
 
-### 1. Discuss (recommended)
+### 1. Track the work
 
-Open a **GitHub issue** for non-trivial changes. For core-related **non-security** feedback, use an issue only — no core PR.
+Team work starts from an issue, discussion, or internal SPEC. Invited contributors link the issue or discussion where a maintainer invited the patch.
 
-### 2. Fork and clone
+### 2. Branch
+
+Team members branch in this repository (same-repo heads are never auto-closed). Invited contributors work from a fork:
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/Bloxchain-Protocol.git
@@ -281,7 +305,7 @@ See `package.json` and [AGENTS.md](AGENTS.md) for the canonical command list.
 
 ### 5. Submit a pull request
 
-Use the [pull request template](.github/pull_request_template.md). See [Pull Request Process](#pull-request-process).
+Use the [pull request template](.github/pull_request_template.md) and, for invited PRs, link the invitation. See [Pull Request Process](#pull-request-process).
 
 ## Code Standards
 
@@ -470,7 +494,7 @@ Report security issues to: security@particlecs.com
 
 ### Before submitting
 
-1. Confirm your change is **in scope** per [Contribution Policy](#contribution-policy) (no `contracts/core/` changes from external contributors).
+1. Confirm you are opening a **team** or **maintainer-invited** PR per [Contribution Policy](#contribution-policy) (no `contracts/core/` changes from anyone outside the team). Unsolicited fork PRs are closed automatically.
 2. **DCO**: Every commit has `Signed-off-by` (`git commit -s`); the **DCO / Signed-off-by** CI check must pass.
 3. **Tests** pass for the areas you changed.
 4. **Documentation** updated where applicable (not hand-editing generated NatSpec output).
@@ -482,7 +506,8 @@ Report security issues to: security@particlecs.com
 1. Automated checks must pass (where enabled for the branch).
 2. On protected branches (`dev`, `main`): **Human** maintainer review with a GitHub **Approve** from someone other than the merger is **required**. Bot and AI reviews (Dependabot, Bugbot, etc.) **do not** count.
 3. Smart contract changes **outside** `contracts/core/` may still require additional scrutiny.
-4. PRs touching `contracts/core/` from non-maintainers will be **closed** unless explicitly authorized in writing by Particle CS.
+4. PRs touching `contracts/core/` from non-maintainers will be **closed**, including invited PRs, unless explicitly authorized in writing by Particle CS.
+5. An invitation or a `maintainer-invited` label does not commit the team to merge.
 
 Use GitHub’s PR template at [`.github/pull_request_template.md`](.github/pull_request_template.md) — do not paste a duplicate template in the PR body.
 
@@ -512,7 +537,7 @@ Use the feature request template and include:
 
 Do **not** use public issues for **undisclosed security vulnerabilities** — email **security@particlecs.com** per [SECURITY.md](SECURITY.md).
 
-For **core protocol** non-security topics, prefer a detailed issue over a pull request to `contracts/core/`.
+For **core protocol** non-security topics, open a detailed issue (or a discussion for open-ended design questions). Pull requests are not the feedback channel for core or anything else; see [Contribution Policy](#contribution-policy).
 
 ## Examples and applications
 
@@ -537,7 +562,7 @@ Guides: [docs/examples-basic.md](docs/examples-basic.md), [docs/getting-started.
 | Goal | Recommended approach |
 |------|----------------------|
 | **Client / proprietary product** | **Separate repository** — depend on Bloxchain (submodule, Foundry `lib/`, or published package). License client-specific contracts under your commercial terms; comply with MPL for `contracts/core/` you distribute. |
-| **Open example for upstream** | Fork this repo or work on a branch; add under `contracts/examples/applications/<YourApp>/` and open a PR when mature. |
+| **Open example you think belongs upstream** | Build it in your own fork, then start a [Discussion](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions) linking it. Particle decides whether to adopt it; the team may build its own version or invite a PR. Do not open an unsolicited PR. |
 | **Experiment locally** | Copy patterns from `contracts/examples/templates/AccountBlox.sol` and existing applications. |
 
 ### Fork-first development (recommended)
@@ -546,24 +571,26 @@ For products you maintain long-term (especially outside this repo):
 
 1. **Phase 1 — Build in your fork or private repo** on top of a **pinned** Bloxchain release; do not modify `contracts/core/` unless you accept MPL obligations for those files.
 2. **Phase 2 — Validate** — production or testnet usage, tests, documentation, and security review appropriate to your risk.
-3. **Phase 3 — Upstream example (optional)** — when production-ready, propose addition under `contracts/examples/` via PR (maintainer discretion).
+3. **Phase 3 — Share it (optional)** — start a **GitHub Discussion** linking your fork. Adoption under `contracts/examples/` is at Particle's discretion and happens through a team or invited PR, not an unsolicited one.
 
 ### Adding an example to this repository
 
-1. Open a **GitHub issue** describing the example and maintenance plan.
+These steps are for the team and for **maintainer-invited** contributors only.
+
+1. Track the example in a **GitHub issue** or discussion, with a maintenance plan (for invited work, the thread where the invitation was made).
 2. Add a directory under `contracts/examples/applications/<Name>/` (or `integrations/` / `templates/` if that fits better).
 3. Include:
    - **`SPDX-License-Identifier`** on every Solidity file (match shipped examples: MIT unless maintainers agree otherwise).
    - **NatSpec** and a short **README** in the app folder (or section in `docs/examples-basic.md`).
    - **Tests** — Foundry tests under `test/foundry/` and/or a sanity runner under `scripts/sanity/` (see existing `simple-vault`, `copy-blox`, `simple-rwa20`).
 4. **DCO sign-off** on all commits (`git commit -s`).
-5. Submit a PR — examples are in scope for community contribution; **core is not**.
+5. Open the PR (team branch, or invited fork PR labelled `maintainer-invited`). **Core** changes are never part of an example PR.
 
 Security-sensitive findings in examples still follow [SECURITY.md](SECURITY.md) for core vulnerabilities; example-only bugs can use public issues.
 
 ### Development setup
 
-**In-repo example** (after forking and cloning):
+**In-repo example** (team branch, or an invited contributor's fork):
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/Bloxchain-Protocol.git
@@ -606,10 +633,12 @@ Use **`contracts/examples/templates/AccountBlox.sol`** when you need the full **
 ## Community
 
 ### Getting Help
-- **GitHub Discussions**: For questions and ideas
-- **GitHub Issues**: For bug reports and feature requests
+- **GitHub Discussions**: For questions, ideas, and design proposals
+- **GitHub Issues**: For non-security bug reports and concrete, actionable requests
 - **Documentation**: Comprehensive guides in the repository
 - **Contact**: https://particlecs.com/contact
+
+Triage is best-effort with no SLA. Pull requests are not a support or feedback channel; see [Contribution Policy](#contribution-policy).
 
 ### Contributing Guidelines
 - **Be respectful** and constructive
@@ -618,8 +647,8 @@ Use **`contracts/examples/templates/AccountBlox.sol`** when you need the full **
 - **Ask questions** when unsure
 
 ### Recognition
-- **Contributors** will be recognized in release notes
-- **Significant contributions** may be highlighted
+- **Reporters** whose issues or discussions lead to a change may be credited in release notes
+- **Invited contributors** are credited through their commits
 - **Security researchers** will be acknowledged in advisories
 
 ## Commit Message Guidelines
@@ -799,6 +828,6 @@ Inbound contribution terms are defined in [Intellectual Property and Licensing](
 
 ---
 
-*Thank you for contributing to Bloxchain Protocol! Your contributions help make blockchain security more accessible and robust.*
+*Thank you for your feedback on Bloxchain Protocol. Issues and discussions from the community shape what the team builds.*
 
-**Last Updated**: June 2026
+**Last Updated**: November 2026
