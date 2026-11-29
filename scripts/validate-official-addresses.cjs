@@ -110,6 +110,15 @@ function validateContract(where, contractName, row) {
     error(where, `kind must be one of ${[...KINDS].join(', ')} (got ${JSON.stringify(row.kind)})`);
   }
 
+  // Reject examples before the pending early-return so a null-address example row
+  // cannot hide behind pending-declaration (SPEC-2026-0196).
+  if (EXAMPLE_CONTRACTS.has(contractName)) {
+    error(
+      where,
+      `${contractName} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
+    );
+  }
+
   const pending = row.status === 'pending-declaration' || row.address === null;
 
   if (pending) {
@@ -135,13 +144,6 @@ function validateContract(where, contractName, row) {
 
   if (row.artifact !== undefined && typeof row.artifact !== 'string') {
     error(where, 'artifact must be a path string when present');
-  }
-
-  if (EXAMPLE_CONTRACTS.has(contractName)) {
-    error(
-      where,
-      `${contractName} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
-    );
   }
 
   if (contractName === 'BasicAccount') {
@@ -241,13 +243,22 @@ function validateNetworkV2(networkName, network, catalogId, catalogContracts, se
     error(where, `catalog must be "${catalogId}" (got ${JSON.stringify(network.catalog)})`);
   }
 
-  // Networks must not repeat the shared six-pack under contracts.
+  // Networks must not repeat the shared six-pack under contracts, and must not
+  // catalogue example contracts (same policy as developerTools removal).
   if (network.contracts && typeof network.contracts === 'object') {
     for (const name of CATALOG_REQUIRED) {
       if (name in network.contracts) {
         error(
           `${where}.contracts.${name}`,
           'do not repeat shared catalog addresses under the network; put them in catalog.contracts only'
+        );
+      }
+    }
+    for (const name of Object.keys(network.contracts)) {
+      if (EXAMPLE_CONTRACTS.has(name)) {
+        error(
+          `${where}.contracts.${name}`,
+          `${name} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
         );
       }
     }
