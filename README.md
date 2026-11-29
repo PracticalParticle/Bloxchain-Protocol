@@ -291,8 +291,8 @@ The core meta-transaction approval path does not apply the direct-approval delay
 **How is this different from OpenZeppelin AccessControl + Timelock?**
 Unified transaction lifecycle (request, approve, sign, execute), guarded external execution, function schemas, and a single audited **EngineBlox** state machine.
 
-**Can I contribute to `contracts/core/`?**
-Particle CS maintains the audited core. Contributions to docs, the SDK, tooling, and examples are welcome. See [CONTRIBUTING.md](./CONTRIBUTING.md).
+**Can I contribute to `contracts/core/` or open a pull request?**
+Feedback via [Issues](https://github.com/PracticalParticle/Bloxchain-Protocol/issues) and [Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions). Particle builds and merges, including the audited core. Fork freely under MPL. Unsolicited PRs are closed automatically; a maintainer can invite a patch (`maintainer-invited`). See [CONTRIBUTING.md](./CONTRIBUTING.md#contribution-policy).
 
 </details>
 
@@ -325,7 +325,13 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full command matrix.
 
 ## Contributing
 
-Particle CS maintains the audited core (`contracts/core/`). Contributions to docs, the SDK, tooling, and examples are welcome. Security: [SECURITY.md](./SECURITY.md) only. DCO sign-off required (`git commit -s`). [Code of Conduct](./CODE_OF_CONDUCT.md).
+**Feedback via Issues and Discussions. Particle builds and merges. Fork freely under MPL. Unsolicited PRs are closed.**
+
+- **Feedback:** bugs and actionable requests → [Issues](https://github.com/PracticalParticle/Bloxchain-Protocol/issues); questions and ideas → [Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions). Best-effort triage, no SLA.
+- **Pull requests:** opened by the Particle CS team, or by invitation (`maintainer-invited` label). Unsolicited fork PRs are closed automatically. The audited core (`contracts/core/`) is maintained by Particle CS only.
+- **Security:** [SECURITY.md](./SECURITY.md) only.
+
+Policy, invite path, and DCO sign-off for commits that land: [CONTRIBUTING.md](./CONTRIBUTING.md#contribution-policy). [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## License
 

@@ -26,8 +26,8 @@ Record the **audited git commit** from the report on the [Nethermind engagement 
 Aligned with [CONTRIBUTING.md](../../CONTRIBUTING.md#core-contracts-contractscore):
 
 - **Only Particle Crypto Security** merges changes to `contracts/core/` (and closely coupled core semantics in `test/foundry/`).
-- **External contributors must not** open pull requests that modify this tree.
-- Propose non-security behavior via GitHub issues; security issues via [SECURITY.md](../../SECURITY.md) only — **not** public issues or PRs.
+- **External contributors must not** open pull requests that modify this tree. Pull requests to this repository are team or invite-only; unsolicited fork PRs are closed automatically ([signal-only policy](../../CONTRIBUTING.md#contribution-policy)).
+- Propose non-security behavior via GitHub issues or discussions; security issues via [SECURITY.md](../../SECURITY.md) only — **not** public issues or PRs.
 
 ## Security reporting
 
