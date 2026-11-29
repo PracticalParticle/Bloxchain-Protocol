@@ -14,8 +14,11 @@ jobs:
   analysis:
     name: Scorecard analysis
     runs-on: ubuntu-latest
+    # SARIF is not uploaded to Code Scanning: documented Scorecard exceptions
+    # (Fuzzing, CII-Best-Practices) would reopen as Security-tab alerts.
+    # Results stay public via publish_results (badge + scorecard.dev viewer)
+    # and as a short-lived workflow artifact.
     permissions:
-      security-events: write
       id-token: write
       contents: read
 
@@ -38,8 +41,3 @@ jobs:
           name: SARIF file
           path: results.sarif
           retention-days: 5
-
-      - name: Upload to code-scanning
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: results.sarif
