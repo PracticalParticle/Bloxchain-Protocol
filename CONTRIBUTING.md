@@ -506,7 +506,7 @@ Report security issues to: security@particlecs.com
 1. Automated checks must pass (where enabled for the branch).
 2. On protected branches (`dev`, `main`): **Human** maintainer review with a GitHub **Approve** from someone other than the merger is **required**. Bot and AI reviews (Dependabot, Bugbot, etc.) **do not** count.
 3. Smart contract changes **outside** `contracts/core/` may still require additional scrutiny.
-4. PRs touching `contracts/core/` from non-maintainers will be **closed**, including invited PRs, unless explicitly authorized in writing by Particle CS.
+4. PRs touching `contracts/core/` from non-maintainers will be **closed**, including invited PRs.
 5. An invitation or a `maintainer-invited` label does not commit the team to merge.
 
 Use GitHub’s PR template at [`.github/pull_request_template.md`](.github/pull_request_template.md) — do not paste a duplicate template in the PR body.
