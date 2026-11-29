@@ -9,10 +9,11 @@
  * | Per-contract subpath | `import { basicFactoryAbi } from '@bloxchain/sdk/abi/BasicFactory'` |
  * | Raw JSON subpath | `import abi from '@bloxchain/sdk/abi/BasicFactory.abi.json' with { type: 'json' }` |
  *
- * Official mint ABIs: `basicFactoryAbi` and `basicAccountAbi`. `accountBloxAbi`
- * remains for the account shape gate. CopyBlox has no typed client or barrel export;
- * the raw file `@bloxchain/sdk/abi/CopyBlox.abi.json` ships for lab wiring. Lab bytecode
- * is not in `@bloxchain/contracts` artifacts — compile from the Protocol repo if needed.
+ * Official mint ABIs: `basicFactoryAbi` and `basicAccountAbi`. `testAccountAbi` is the
+ * example template under `contracts/examples/` (no official deployment). CopyBlox has no
+ * typed client or barrel export; the raw file `@bloxchain/sdk/abi/CopyBlox.abi.json` ships
+ * for local wiring of a self-deployed copy. Example bytecode is not in
+ * `@bloxchain/contracts` artifacts — compile from the Protocol repo if needed.
  *
  * Prefer the barrel or the per-contract subpath: both are plain ES modules, so
  * they work under every bundler and Node resolver without JSON import
@@ -27,10 +28,10 @@
 import type { Abi } from 'viem';
 
 export {
-  accountBloxAbi,
-  accountBloxErrorAbi,
-  accountBloxEventAbi,
-} from './abis/AccountBlox.js';
+  testAccountAbi,
+  testAccountErrorAbi,
+  testAccountEventAbi,
+} from './abis/TestAccount.js';
 export { bareBloxAbi, bareBloxErrorAbi, bareBloxEventAbi } from './abis/BareBlox.js';
 export { basicAccountAbi, basicAccountErrorAbi, basicAccountEventAbi } from './abis/BasicAccount.js';
 export { basicFactoryAbi, basicFactoryErrorAbi, basicFactoryEventAbi } from './abis/BasicFactory.js';
@@ -71,7 +72,7 @@ export {
 } from './abis/SecureOwnableDefinitions.js';
 export { erc20Abi, erc20MinimalAbi, erc20EventAbi } from './abis/ERC20.js';
 
-import { accountBloxAbi } from './abis/AccountBlox.js';
+import { testAccountAbi } from './abis/TestAccount.js';
 import { bareBloxAbi } from './abis/BareBlox.js';
 import { basicAccountAbi } from './abis/BasicAccount.js';
 import { basicFactoryAbi } from './abis/BasicFactory.js';
@@ -100,7 +101,7 @@ import { erc20Abi } from './abis/ERC20.js';
  * ```
  */
 export const ABIS = {
-  AccountBlox: accountBloxAbi,
+  TestAccount: testAccountAbi,
   BareBlox: bareBloxAbi,
   BasicAccount: basicAccountAbi,
   BasicFactory: basicFactoryAbi,

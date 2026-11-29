@@ -10,9 +10,9 @@ import "../core/lib/utils/SharedValidation.sol";
  *      (GuardController + RuntimeRBAC + SecureOwnable).
  *
  * This is the source intended for a future mainnet declaration. It is the same engine as the
- * `AccountBlox` teaching template under `contracts/examples/templates/`, with production
+ * `TestAccount` teaching template under `contracts/examples/templates/`, with production
  * timelock bounds:
- * - `MIN_TIME_LOCK_PERIOD` = 1 day (AccountBlox allows 1 second)
+ * - `MIN_TIME_LOCK_PERIOD` = 1 day (TestAccount allows 1 second)
  * - `MAX_TIME_LOCK_PERIOD` = 90 days
  *
  * Both bounds are enforced on `initialize` and on every timelock update.

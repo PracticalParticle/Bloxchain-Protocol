@@ -150,7 +150,7 @@ check('manifest records BasicFactory sha256', /^[0-9a-f]{64}$/.test(manifest.con
 check('manifest records the compiler', typeof manifest.compiler.solc === 'string', \`\${manifest.compiler.solc}, viaIR=\${manifest.compiler.viaIR}, optimizer=\${manifest.compiler.runs}\`);
 check('EngineBlox artifact resolves', Array.isArray(engine.abi) && engine.bytecode.startsWith('0x'));
 check('manifest does not publish CopyBlox', manifest.contracts.CopyBlox === undefined);
-check('manifest does not publish AccountBlox', manifest.contracts.AccountBlox === undefined);
+check('manifest does not publish TestAccount', manifest.contracts.TestAccount === undefined);
 
 // R2: format /2 shared catalog + network list.
 check('official addresses format /2', official._format === 'bloxchain-official-addresses/2');
@@ -172,9 +172,8 @@ check('at least one official network', declared.length > 0, declared.map(([k, n]
 for (const [name, network] of declared) {
   check(\`\${name}: references createx catalog\`, network.catalog === official.catalog?.id, network.catalog);
 }
-const sepoliaTools = official.networks?.sepolia?.developerTools ?? official.networks?.sepolia?.legacy;
-check('Sepolia developerTools CopyBlox', isAddress(sepoliaTools?.CopyBlox?.address), sepoliaTools?.CopyBlox?.address);
-check('Sepolia developerTools AccountBlox', isAddress(sepoliaTools?.AccountBlox?.address), sepoliaTools?.AccountBlox?.address);
+const withTools = Object.entries(official.networks).filter(([, n]) => n.developerTools !== undefined || n.legacy !== undefined);
+check('no developerTools overlay (examples are never catalogued)', withTools.length === 0, withTools.map(([k]) => k).join(', ') || 'none');
 
 // No lab or local chain may reach npm through this file.
 const localChains = Object.entries(official.networks).filter(([, n]) => [1337, 31337].includes(n.chainId));

@@ -5,7 +5,7 @@ import "forge-std/Test.sol";
 import "@openzeppelin/contracts/proxy/Clones.sol";
 import "../../../contracts/account/BasicAccount.sol";
 import "../../../contracts/factory/BasicFactory.sol";
-import "../../../contracts/examples/templates/AccountBlox.sol";
+import "../../../contracts/examples/templates/TestAccount.sol";
 import "../../../contracts/examples/applications/CopyBlox/CopyBlox.sol";
 import "../../../contracts/core/base/interface/IBaseStateMachine.sol";
 import "../../../contracts/core/access/interface/IRuntimeRBAC.sol";
@@ -106,7 +106,7 @@ contract BasicFactoryTest is Test {
     }
 
     function test_Constructor_AcceptsAnyBlox() public {
-        assertTrue(address(new BasicFactory(address(new AccountBlox()))) != address(0), "AccountBlox");
+        assertTrue(address(new BasicFactory(address(new TestAccount()))) != address(0), "TestAccount");
         assertTrue(address(new BasicFactory(address(new CopyBlox()))) != address(0), "CopyBlox");
     }
 
@@ -167,7 +167,7 @@ contract BasicFactoryTest is Test {
 
     /// @dev There is no implementation argument: the CopyBlox five-argument mint does not exist here.
     function test_CloneBlox_HasNoImplementationArgument() public {
-        AccountBlox other = new AccountBlox();
+        TestAccount other = new TestAccount();
         (bool ok, ) = address(factory).call(
             abi.encodeWithSignature(
                 "cloneBlox(address,address,address,address,uint256)",

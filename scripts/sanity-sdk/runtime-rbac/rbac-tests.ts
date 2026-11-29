@@ -134,7 +134,7 @@ export class RuntimeRBACTests extends BaseRuntimeRBACTest {
       this.chain,
       this.roles.owner
     );
-    // The suite points the wrapper at the deployed AccountBlox ABI, same as initializeSDK.
+    // The suite points the wrapper at the deployed TestAccount ABI, same as initializeSDK.
     (reader as any).abi = (this.runtimeRBAC as any).abi;
 
     const asOwner = await reader.getWalletRoles(this.roles.owner);

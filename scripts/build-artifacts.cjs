@@ -33,7 +33,7 @@ const EIP_170_LIMIT = 24576;
 /**
  * Contracts published as artifacts. Official CreateX mint (BasicAccount / BasicFactory),
  * EngineBlox, and definition libraries. Teaching samples under contracts/examples/
- * (including AccountBlox / CopyBlox) are not published — use the Protocol repo for lab work.
+ * (including TestAccount / CopyBlox) are not published — use the Protocol repo for lab work.
  */
 const PUBLISHED_CONTRACTS = [
   { name: 'BasicAccount', kind: 'template', sizeLimit: EIP_170_LIMIT },

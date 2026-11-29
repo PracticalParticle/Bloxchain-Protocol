@@ -5,7 +5,7 @@
  *   1. MINT_REQUESTOR (wallet3) calls executeWithTimeLock to request mint
  *   2. MINT_APPROVER (wallet4) signs meta approve for the pending tx
  *   3. BROADCASTER (wallet2) calls approveTimeLockExecutionWithMetaTx to execute mint
- * Verifies AccountBlox BASIC balance increased by 100e18.
+ * Verifies TestAccount BASIC balance increased by 100e18.
  */
 
 import fs from 'fs';
@@ -78,7 +78,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
     await this.step0RegisterMintSchemaIfNeeded();
     await this.step1WhitelistBasicErc20IfNeeded();
     await this.step1bEnsureMintRolesAndPermissions();
-    await this.step2Mint100ToAccountBloxViaMetaTx();
+    await this.step2Mint100ToTestAccountViaMetaTx();
     await this.step3VerifyBalanceIncrease();
     await this.step4SnapshotMintReadinessState();
   }
@@ -109,18 +109,18 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
     return this.basicErc20Address;
   }
 
-  private async readAccountBloxBasicBalance(): Promise<bigint> {
+  private async readTestAccountBasicBalance(): Promise<bigint> {
     if (!this.publicClient || !this.contractAddress) {
       throw new Error('Public client or contract address not initialized');
     }
     const token = this.getBasicErc20Address();
-    const accountBlox = this.contractAddress;
+    const testAccount = this.contractAddress;
 
     const balance = await this.publicClient.readContract({
       address: token,
       abi: Erc20MintControllerSdkTests.ERC20_READ_ABI,
       functionName: 'balanceOf',
-      args: [accountBlox],
+      args: [testAccount],
     });
 
     return balance as bigint;
@@ -145,7 +145,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
    * Step 0: Register mint(address,uint256) schema via GuardController if not already present.
    * This step is the single source of mint schema registration for this suite (self-contained).
    * Must match CJS testStep2RegisterMintFunction: same operationName ('ERC20_MINT'), same full workflow bitmap (TxAction 0..8).
-   * RuntimeRBAC tests (and any reader of getFunctionSchema(mint)) see this schema on the same contract (AccountBlox).
+   * RuntimeRBAC tests (and any reader of getFunctionSchema(mint)) see this schema on the same contract (TestAccount).
    */
   private async step0RegisterMintSchemaIfNeeded(): Promise<void> {
     console.log('\n🧪 SDK Step 0: Ensure ERC20 mint schema exists');
@@ -592,7 +592,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       }
 
       const token = this.getBasicErc20Address();
-      const accountBlox = this.contractAddress;
+      const testAccount = this.contractAddress;
 
       const mintRequestor = this.wallets.wallet3;
       const mintApprover = this.wallets.wallet4;
@@ -603,7 +603,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       const amount = 100n * 10n ** 18n;
       const executionParams = encodeAbiParameters(
         parseAbiParameters('address, uint256'),
-        [accountBlox, amount]
+        [testAccount, amount]
       ) as Hex;
 
       const operationType = keccak256(stringToHex('ERC20_MINT')) as Hex;
@@ -669,11 +669,11 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
   }
 
   /**
-   * Mint 100 BASIC to AccountBlox via the 3-step flow:
+   * Mint 100 BASIC to TestAccount via the 3-step flow:
    * (1) MINT_REQUESTOR calls executeWithTimeLock, (2) MINT_APPROVER signs meta approve,
    * (3) BROADCASTER calls approveTimeLockExecutionWithMetaTx.
    */
-  private async step2Mint100ToAccountBloxViaMetaTx(): Promise<void> {
+  private async step2Mint100ToTestAccountViaMetaTx(): Promise<void> {
     console.log('\n🧪 SDK Step 2: Mint 100 BASIC via 3-step flow (executeWithTimeLock → sign approve → execute approve)');
     try {
       if (!this.guardController || !this.metaTxSigner) {
@@ -684,7 +684,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       }
 
       const token = this.getBasicErc20Address();
-      const accountBlox = this.contractAddress;
+      const testAccount = this.contractAddress;
 
       const mintRequestor = this.wallets.wallet3;
       const mintApprover = this.wallets.wallet4;
@@ -692,9 +692,9 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
         throw new Error('wallet3 and wallet4 must be configured for mint test');
       }
 
-      this.balanceBefore = await this.readAccountBloxBasicBalance();
+      this.balanceBefore = await this.readTestAccountBasicBalance();
       this.totalSupplyBefore = await this.readTotalSupply();
-      console.log(`  ℹ️  BASIC balance before mint (destination AccountBlox): ${this.balanceBefore.toString()}`);
+      console.log(`  ℹ️  BASIC balance before mint (destination TestAccount): ${this.balanceBefore.toString()}`);
       console.log(`  ℹ️  BASIC totalSupply before mint: ${this.totalSupplyBefore.toString()}`);
 
       await new Promise((r) => setTimeout(r, 1000));
@@ -702,7 +702,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       const amount = 100n * 10n ** 18n;
       const executionParams = encodeAbiParameters(
         parseAbiParameters('address, uint256'),
-        [accountBlox, amount]
+        [testAccount, amount]
       ) as Hex;
       const operationType = keccak256(stringToHex('ERC20_MINT')) as Hex;
 
@@ -932,7 +932,7 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       const abiDir = path.join(__dirname, '../../../sdk/typescript/abi');
       const abis: { name: string; path: string }[] = [
         { name: 'GuardController', path: path.join(abiDir, 'GuardController.abi.json') },
-        { name: 'AccountBlox', path: path.join(abiDir, 'AccountBlox.abi.json') },
+        { name: 'TestAccount', path: path.join(abiDir, 'TestAccount.abi.json') },
       ];
       // Prefer ABI decode so we get exact error name and args (revert data is usually from contract)
       for (const { name, path: abiPath } of abis) {
@@ -1038,13 +1038,13 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       const destination = this.contractAddress!;
       const expectedAmount = 100n * 10n ** 18n;
 
-      const balanceAfter = await this.readAccountBloxBasicBalance();
+      const balanceAfter = await this.readTestAccountBasicBalance();
       const totalSupplyAfter = await this.readTotalSupply();
 
       const balanceDelta = balanceAfter - this.balanceBefore;
       const supplyDelta = totalSupplyAfter - this.totalSupplyBefore;
 
-      console.log(`  📋 Destination (AccountBlox): ${destination}`);
+      console.log(`  📋 Destination (TestAccount): ${destination}`);
       console.log(`  📋 Token (BasicERC20): ${token}`);
       console.log(`  📋 Amount minted: ${expectedAmount.toString()} (100e18)`);
       console.log(`  📋 Balance after: ${balanceAfter.toString()}`);
@@ -1059,20 +1059,20 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
         console.log(`  ✅ Verified: tokens were minted (totalSupply increased by ${expectedAmount.toString()})`);
       }
 
-      // 2. Verify tokens were passed to the destination (AccountBlox balance increased by expected amount)
+      // 2. Verify tokens were passed to the destination (TestAccount balance increased by expected amount)
       this.assertTest(
         balanceDelta === expectedAmount,
-        `Tokens passed to destination: AccountBlox balance must increase by 100e18 (delta=${balanceDelta.toString()}, expected=${expectedAmount.toString()})`
+        `Tokens passed to destination: TestAccount balance must increase by 100e18 (delta=${balanceDelta.toString()}, expected=${expectedAmount.toString()})`
       );
       if (balanceDelta === expectedAmount) {
         console.log(
-          `  ✅ Verified: tokens passed to destination (AccountBlox balance increased by ${expectedAmount.toString()})`
+          `  ✅ Verified: tokens passed to destination (TestAccount balance increased by ${expectedAmount.toString()})`
         );
       }
 
       this.assertTest(
         balanceAfter >= expectedAmount,
-        `AccountBlox BASIC balance >= 100e18 (after=${balanceAfter.toString()})`
+        `TestAccount BASIC balance >= 100e18 (after=${balanceAfter.toString()})`
       );
     } catch (error: any) {
       this.handleTestError('Verify tokens minted and passed to destination', error);
@@ -1092,10 +1092,10 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
       }
 
       const token = this.getBasicErc20Address();
-      const accountBlox = this.contractAddress;
+      const testAccount = this.contractAddress;
 
       console.log('  📋 Addresses');
-      console.log(`     AccountBlox (controller): ${accountBlox}`);
+      console.log(`     TestAccount (controller): ${testAccount}`);
       console.log(`     BasicERC20 (token):       ${token}`);
 
       // Role permissions snapshot (using same hashes as step1b)
@@ -1128,11 +1128,11 @@ export class Erc20MintControllerSdkTests extends BaseGuardControllerTest {
 
       // BASIC token balances
       const totalSupply = await this.readTotalSupply();
-      const accountBloxBalance = await this.readAccountBloxBasicBalance();
+      const testAccountBalance = await this.readTestAccountBasicBalance();
 
       console.log('  📋 BASIC token state');
       console.log(`     totalSupply:        ${totalSupply.toString()}`);
-      console.log(`     AccountBlox balance: ${accountBloxBalance.toString()}`);
+      console.log(`     TestAccount balance: ${testAccountBalance.toString()}`);
 
       // Engine transaction history snapshot
       try {

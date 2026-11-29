@@ -55,11 +55,11 @@ import "@bloxchain/contracts/core/lib/interfaces/IDefinition.sol";
 | `account/` / `factory/` | BasicAccount and BasicFactory (official mint) |
 | `abi/` | ABI JSON for packaged Solidity under `core/`, `account/`, and `factory/` |
 | `artifacts/` | Bytecode for **BasicAccount**, **BasicFactory**, **EngineBlox**, **SecureOwnableDefinitions**, **RuntimeRBACDefinitions**, and **GuardControllerDefinitions** only |
-| `official-deployed-addresses.json` | Official catalog (Basic* on all networks; Sepolia `developerTools` lists lab addresses only) |
+| `official-deployed-addresses.json` | Official catalog (BasicFactory → BasicAccount and its libraries on every declared network) |
 
 ### Not in this package
 
-Teaching samples under `contracts/examples/` (AccountBlox, CopyBlox, SimpleVault, …) stay in the [Protocol repository](https://github.com/PracticalParticle/Bloxchain-Protocol) only. They are **not** ready products, are outside the Nethermind core audit, and must not hold value on live networks. See [`contracts/examples/README.md`](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/contracts/examples/README.md).
+Teaching samples under `contracts/examples/` (TestAccount, CopyBlox, SimpleVault, …) stay in the [Protocol repository](https://github.com/PracticalParticle/Bloxchain-Protocol) only. They are **not** ready products, are outside the Nethermind core audit, and must not hold value on live networks. See [`contracts/examples/README.md`](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/contracts/examples/README.md).
 
 ## Dependencies
 

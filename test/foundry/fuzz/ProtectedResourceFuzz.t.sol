@@ -59,9 +59,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
             );
 
             vm.prank(broadcaster);
-            uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+            uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
             
             // Transaction should be marked as FAILED with CannotModifyProtected error
             assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED), "Transaction should fail");
@@ -94,9 +94,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         );
 
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Transaction should be marked as FAILED with CannotModifyProtected error
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED), "Transaction should fail");
@@ -130,9 +130,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
             );
 
             vm.prank(broadcaster);
-            uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+            uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
             
             // Transaction should be marked as FAILED with CannotModifyProtected error
             assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED), "Transaction should fail");
@@ -165,10 +165,10 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory createParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(createActions));
         EngineBlox.MetaTransaction memory createMetaTx = _createMetaTxForRoleConfig(owner, createParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 createTxId = accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        uint256 createTxId = testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
         vm.prank(broadcaster);
         assertEq(
-            uint8(accountBlox.getTransaction(createTxId).status),
+            uint8(testAccount.getTransaction(createTxId).status),
             uint8(EngineBlox.TxStatus.COMPLETED),
             "create role"
         );
@@ -181,9 +181,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory addWalletParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(addWalletActions));
         EngineBlox.MetaTransaction memory addWalletMetaTx = _createMetaTxForRoleConfig(owner, addWalletParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 addWalletTxId = accountBlox.roleConfigBatchRequestAndApprove(addWalletMetaTx);
+        uint256 addWalletTxId = testAccount.roleConfigBatchRequestAndApprove(addWalletMetaTx);
         vm.prank(broadcaster);
-        assertEq(uint8(accountBlox.getTransaction(addWalletTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add wallet");
+        assertEq(uint8(testAccount.getTransaction(addWalletTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add wallet");
 
         EngineBlox.TxAction[] memory grantActs = new EngineBlox.TxAction[](1);
         grantActs[0] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST;
@@ -203,9 +203,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory addFnParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(addFnActions));
         EngineBlox.MetaTransaction memory addFnMetaTx = _createMetaTxForRoleConfig(owner, addFnParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 addFnTxId = accountBlox.roleConfigBatchRequestAndApprove(addFnMetaTx);
+        uint256 addFnTxId = testAccount.roleConfigBatchRequestAndApprove(addFnMetaTx);
         vm.prank(broadcaster);
-        assertEq(uint8(accountBlox.getTransaction(addFnTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add native transfer fn");
+        assertEq(uint8(testAccount.getTransaction(addFnTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add native transfer fn");
 
         IRuntimeRBAC.RoleConfigAction[] memory removeActions = new IRuntimeRBAC.RoleConfigAction[](1);
         removeActions[0] = IRuntimeRBAC.RoleConfigAction({
@@ -215,9 +215,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory removeParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(removeActions));
         EngineBlox.MetaTransaction memory removeMetaTx = _createMetaTxForRoleConfig(owner, removeParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 removeTxId = accountBlox.roleConfigBatchRequestAndApprove(removeMetaTx);
+        uint256 removeTxId = testAccount.roleConfigBatchRequestAndApprove(removeMetaTx);
         vm.prank(broadcaster);
-        assertEq(uint8(accountBlox.getTransaction(removeTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "remove native transfer fn");
+        assertEq(uint8(testAccount.getTransaction(removeTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "remove native transfer fn");
     }
 
     /**
@@ -236,9 +236,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory createParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(createActions));
         EngineBlox.MetaTransaction memory createMetaTx = _createMetaTxForRoleConfig(owner, createParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 createTxId = accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        uint256 createTxId = testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
         vm.prank(broadcaster);
-        assertEq(uint8(accountBlox.getTransaction(createTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "create role");
+        assertEq(uint8(testAccount.getTransaction(createTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "create role");
 
         IRuntimeRBAC.RoleConfigAction[] memory addWalletActions = new IRuntimeRBAC.RoleConfigAction[](1);
         addWalletActions[0] = IRuntimeRBAC.RoleConfigAction({
@@ -248,9 +248,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory addWalletParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(addWalletActions));
         EngineBlox.MetaTransaction memory addWalletMetaTx2 = _createMetaTxForRoleConfig(owner, addWalletParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 addWalletTxId = accountBlox.roleConfigBatchRequestAndApprove(addWalletMetaTx2);
+        uint256 addWalletTxId = testAccount.roleConfigBatchRequestAndApprove(addWalletMetaTx2);
         vm.prank(broadcaster);
-        assertEq(uint8(accountBlox.getTransaction(addWalletTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add wallet");
+        assertEq(uint8(testAccount.getTransaction(addWalletTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add wallet");
 
         EngineBlox.TxAction[] memory tlActs = new EngineBlox.TxAction[](1);
         tlActs[0] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST;
@@ -269,9 +269,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory addFnParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(addFnActions));
         EngineBlox.MetaTransaction memory addFnMetaTx2 = _createMetaTxForRoleConfig(owner, addFnParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 addFnTxId = accountBlox.roleConfigBatchRequestAndApprove(addFnMetaTx2);
+        uint256 addFnTxId = testAccount.roleConfigBatchRequestAndApprove(addFnMetaTx2);
         vm.prank(broadcaster);
-        assertEq(uint8(accountBlox.getTransaction(addFnTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add timelock fn");
+        assertEq(uint8(testAccount.getTransaction(addFnTxId).status), uint8(EngineBlox.TxStatus.COMPLETED), "add timelock fn");
 
         IRuntimeRBAC.RoleConfigAction[] memory removeActions = new IRuntimeRBAC.RoleConfigAction[](1);
         removeActions[0] = IRuntimeRBAC.RoleConfigAction({
@@ -281,9 +281,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory removeParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(removeActions));
         EngineBlox.MetaTransaction memory removeMetaTx2 = _createMetaTxForRoleConfig(owner, removeParams, 1 hours);
         vm.prank(broadcaster);
-        uint256 removeTxId = accountBlox.roleConfigBatchRequestAndApprove(removeMetaTx2);
+        uint256 removeTxId = testAccount.roleConfigBatchRequestAndApprove(removeMetaTx2);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(removeTxId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(removeTxId);
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
         bytes memory expectedError = abi.encodeWithSelector(
             SharedValidation.GrantNotRevocable.selector,
@@ -304,9 +304,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         bytes memory params = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
         EngineBlox.MetaTransaction memory metaTx = _createMetaTxForRoleConfig(owner, params, 1 hours);
         vm.prank(broadcaster);
-        uint256 txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
         bytes memory expectedError = abi.encodeWithSelector(
             SharedValidation.GrantNotRevocable.selector,
@@ -330,9 +330,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         vm.assume(wallet != recovery);
 
         // Store initial protected role states
-        address initialOwner = accountBlox.owner();
-        address initialRecovery = accountBlox.getRecovery();
-        address[] memory initialBroadcasters = accountBlox.getBroadcasters();
+        address initialOwner = testAccount.owner();
+        address initialRecovery = testAccount.getRecovery();
+        address[] memory initialBroadcasters = testAccount.getBroadcasters();
 
         // Create a non-protected role and add wallet to it
         bytes32 newRoleHash = keccak256(bytes(roleName));
@@ -353,7 +353,7 @@ contract ProtectedResourceFuzzTest is CommonBase {
         );
 
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
 
         // Then add wallet to the new role
         IRuntimeRBAC.RoleConfigAction[] memory addActions = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -370,12 +370,12 @@ contract ProtectedResourceFuzzTest is CommonBase {
         );
 
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(addMetaTx);
+        testAccount.roleConfigBatchRequestAndApprove(addMetaTx);
 
         // Verify protected roles are unchanged
-        assertEq(accountBlox.owner(), initialOwner);
-        assertEq(accountBlox.getRecovery(), initialRecovery);
-        address[] memory finalBroadcasters = accountBlox.getBroadcasters();
+        assertEq(testAccount.owner(), initialOwner);
+        assertEq(testAccount.getRecovery(), initialRecovery);
+        address[] memory finalBroadcasters = testAccount.getBroadcasters();
         assertEq(finalBroadcasters.length, initialBroadcasters.length);
         assertEq(finalBroadcasters[0], initialBroadcasters[0]);
     }
@@ -389,8 +389,8 @@ contract ProtectedResourceFuzzTest is CommonBase {
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
         // Create meta-transaction parameters
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -399,9 +399,9 @@ contract ProtectedResourceFuzzTest is CommonBase {
         );
 
         // Generate unsigned meta-transaction
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0, // value
             0, // gasLimit
             ROLE_CONFIG_BATCH_OPERATION_TYPE,

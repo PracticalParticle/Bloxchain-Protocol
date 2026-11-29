@@ -20,7 +20,7 @@ contract AccessControlTest is CommonBase {
     function test_Revert_UnauthorizedOwnershipTransfer() public {
         vm.prank(attacker);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.RestrictedRecovery.selector, attacker, recovery));
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
     }
 
     function test_Revert_UnauthorizedRoleCreation() public {
@@ -35,8 +35,8 @@ contract AccessControlTest is CommonBase {
 
         // Attempt direct execution (should fail - internal only)
         vm.prank(attacker);
-        vm.expectRevert(abi.encodeWithSelector(SharedValidation.OnlyCallableByContract.selector, attacker, address(accountBlox)));
-        accountBlox.executeRoleConfigBatch(actions);
+        vm.expectRevert(abi.encodeWithSelector(SharedValidation.OnlyCallableByContract.selector, attacker, address(testAccount)));
+        testAccount.executeRoleConfigBatch(actions);
     }
 
     // NOTE: Function registration has been moved to GuardController
@@ -67,7 +67,7 @@ contract AccessControlTest is CommonBase {
         // This is enforced in EngineBlox library
         // We verify the roles remain protected
         vm.prank(owner);
-        (, , , , bool ownerProtected) = accountBlox.getRole(OWNER_ROLE);
+        (, , , , bool ownerProtected) = testAccount.getRole(OWNER_ROLE);
         assertTrue(ownerProtected);
     }
 
@@ -75,6 +75,6 @@ contract AccessControlTest is CommonBase {
         // Owner-only functions should reject non-owners
         vm.prank(attacker);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.RestrictedOwner.selector, attacker, owner));
-        accountBlox.updateBroadcasterRequest(user1, broadcaster);
+        testAccount.updateBroadcasterRequest(user1, broadcaster);
     }
 }

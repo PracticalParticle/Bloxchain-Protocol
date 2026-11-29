@@ -73,7 +73,7 @@ import {
 } from '../../sdk/typescript/utils/metaTx/metaTransaction.tsx';
 import { EngineBlox } from '../../sdk/typescript/lib/EngineBlox.tsx';
 import {
-  inspectAccountBlox,
+  inspectAccount,
   assertOwnedAccount,
   AccountNotOwnedError,
   NotAnAccountError,
@@ -331,7 +331,7 @@ async function resolveAccount(
   }
 
   // The factory must never read as an account; if it did, the gate below is worthless.
-  const factoryInspection = await inspectAccountBlox(client, factoryAddress);
+  const factoryInspection = await inspectAccount(client, factoryAddress);
   record(
     1,
     'factory is not an account',
@@ -427,7 +427,7 @@ async function resolveAccount(
       1,
       'clone',
       'skipped',
-      `${ownerAddress} has no owned account. Re-run with --clone --index <n> to mint one (~${GAS_ENVELOPE.cloneOfAccountBlox} gas).`
+      `${ownerAddress} has no owned account. Re-run with --clone --index <n> to mint one (~${GAS_ENVELOPE.cloneOfTestAccount} gas).`
     );
     return null;
   }
@@ -896,13 +896,13 @@ async function main(): Promise<void> {
   }
 
   section('Gas envelope');
-  console.log(`clone, observed:        ${GAS_ENVELOPE.cloneOfAccountBlox}`);
+  console.log(`clone, observed:        ${GAS_ENVELOPE.cloneOfTestAccount}`);
   const sendGas = basicFactorySendGasLimit(network);
   console.log(`clone, sent with limit: ${sendGas}`);
   console.log(`floor (fail below):     ${GAS_ENVELOPE.cloneGasFloor}`);
   console.log(`EIP-7825 per-tx cap:    ${MAX_TX_GAS}`);
   console.log(
-    `head-room:              ${sendGas - GAS_ENVELOPE.cloneOfAccountBlox} gas. Send the limit, not an estimate.`
+    `head-room:              ${sendGas - GAS_ENVELOPE.cloneOfTestAccount} gas. Send the limit, not an estimate.`
   );
 
   if (options.offline) {
@@ -986,7 +986,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const gate = await inspectAccountBlox(client, resolved);
+  const gate = await inspectAccount(client, resolved);
   if (!gate.isAccount) {
     record(1, 'account gate', 'blocked', `${resolved} is not an account: ${gate.reason}`);
     printPlan();

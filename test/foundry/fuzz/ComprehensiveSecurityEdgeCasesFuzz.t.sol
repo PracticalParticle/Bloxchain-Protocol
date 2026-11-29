@@ -165,7 +165,7 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        try accountBlox.roleConfigBatchRequestAndApprove(metaTx) {
+        try testAccount.roleConfigBatchRequestAndApprove(metaTx) {
             // Role created successfully
         } catch {
             // Role might already exist or other error, continue
@@ -202,9 +202,9 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
         
         // This should fail - empty bitmap should be rejected
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(addMetaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(addMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory result = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory result = testAccount.getTransaction(_txId);
         
         // Should fail with empty bitmap error
         assertEq(uint8(result.status), uint8(EngineBlox.TxStatus.FAILED), "Should fail with empty bitmap");
@@ -218,8 +218,8 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
         bytes memory executionParams,
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -227,9 +227,9 @@ contract ComprehensiveSecurityEdgeCasesFuzzTest is CommonBase {
             signer
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,

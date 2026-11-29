@@ -47,26 +47,26 @@ export abstract class BaseSecureOwnableTest extends BaseSDKTest {
   }
 
   /**
-   * Get contract address from artifacts (AccountBlox is the single account contract)
+   * Get contract address from artifacts (TestAccount is the single account contract)
    */
   protected async getContractAddress(): Promise<Address | null> {
-    return getContractAddressFromArtifacts('AccountBlox');
+    return getContractAddressFromArtifacts('TestAccount');
   }
 
   /**
    * Get contract address from environment
    */
   protected getContractAddressFromEnv(): Address | null {
-    const address = getTestConfig().contractAddresses.accountBlox;
+    const address = getTestConfig().contractAddresses.testAccount;
     if (address) {
       return address as Address;
     }
-    const fromDeployed = getDeployedAddress('AccountBlox');
+    const fromDeployed = getDeployedAddress('TestAccount');
     if (fromDeployed) {
-      console.log(`📋 Using AccountBlox from deployed-addresses.json: ${fromDeployed}`);
+      console.log(`📋 Using TestAccount from deployed-addresses.json: ${fromDeployed}`);
       return fromDeployed;
     }
-    throw new Error('ACCOUNTBLOX_ADDRESS not set and deployed-addresses.json has no AccountBlox for current network');
+    throw new Error('TESTACCOUNT_ADDRESS not set and deployed-addresses.json has no TestAccount for current network');
   }
 
   /**
@@ -131,7 +131,7 @@ export abstract class BaseSecureOwnableTest extends BaseSDKTest {
       }
     } catch (error: any) {
       const addr = this.contractAddress ?? 'unknown';
-      let hint = `Contract at ${addr} reverted when calling owner() or getBroadcasters/getRecovery. Ensure AccountBlox is deployed and initialized for this network (see deployed-addresses.json).`;
+      let hint = `Contract at ${addr} reverted when calling owner() or getBroadcasters/getRecovery. Ensure TestAccount is deployed and initialized for this network (see deployed-addresses.json).`;
       const revertData = getRevertDataFromError(error);
       if (revertData) {
         const { userMessage, error: decoded } = extractErrorInfo(revertData);

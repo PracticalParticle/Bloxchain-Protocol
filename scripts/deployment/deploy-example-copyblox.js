@@ -1,13 +1,16 @@
 /**
  * Hardhat deployment script: Example contracts (CopyBlox only).
  * Deploys CopyBlox (linked to EngineBlox) and initializes it.
- * Requires foundation libraries (at least EngineBlox) and optionally AccountBlox to be
+ * Requires foundation libraries (at least EngineBlox) and optionally TestAccount to be
  * already deployed on the same network; reads addresses from deployed-addresses.json.
  *
  * Aligns with migrations/3_deploy_example_contracts.cjs (CopyBlox step).
  * Uses viem (Hardhat 3 default) for deployment.
  *
  * Output: Merges CopyBlox address into deployed-addresses.json under the network key.
+ *
+ * Self-deploy only: this deploys your own CopyBlox copy for lab work. CopyBlox is an example and
+ * is never written to official-deployed-addresses.json (SPEC-2026-0196).
  *
  * Usage:
  *   Ensure foundation is deployed first: npx hardhat run scripts/deployment/deploy-foundation-libraries.js --network sepolia

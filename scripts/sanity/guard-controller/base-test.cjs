@@ -81,7 +81,7 @@ class BaseGuardControllerTest {
         
         // Initialize contract address and ABI
         this.contractAddress = null; // Will be set during initialization
-        this.contractABI = this.loadABI('AccountBlox'); // AccountBlox is the concrete implementation
+        this.contractABI = this.loadABI('TestAccount'); // TestAccount is the concrete implementation
         
         // Initialize test wallets - will be populated during initialization
         this.wallets = {};
@@ -100,7 +100,7 @@ class BaseGuardControllerTest {
         
         this.roleWallets = {};
         
-        // Constants for RuntimeRBAC (AccountBlox includes RuntimeRBAC)
+        // Constants for RuntimeRBAC (TestAccount includes RuntimeRBAC)
         this.ROLE_CONFIG_BATCH_META_SELECTOR = this.web3.utils.keccak256(
             'roleConfigBatchRequestAndApprove(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))'
         ).slice(0, 10); // First 4 bytes
@@ -229,14 +229,14 @@ class BaseGuardControllerTest {
         console.log('🤖 AUTO MODE: Fetching contract addresses and Ganache accounts...');
         
         try {
-            // Prefer deployed-addresses.json so AccountBlox and BasicERC20 stay in sync (same minter); use development for remote dev
+            // Prefer deployed-addresses.json so TestAccount and BasicERC20 stay in sync (same minter); use development for remote dev
             const networkName = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
-            this.contractAddress = this.getAccountBloxFromDeployedAddresses(networkName);
+            this.contractAddress = this.getTestAccountFromDeployedAddresses(networkName);
             if (!this.contractAddress) {
-                this.contractAddress = await this.getContractAddressFromArtifacts('AccountBlox');
+                this.contractAddress = await this.getContractAddressFromArtifacts('TestAccount');
             }
             if (!this.contractAddress) {
-                throw new Error(`Could not find AccountBlox (deployed-addresses.json["${networkName}"] or Truffle artifacts)`);
+                throw new Error(`Could not find TestAccount (deployed-addresses.json["${networkName}"] or Truffle artifacts)`);
             }
             
             console.log(`📋 Contract Address: ${this.contractAddress}`);
@@ -257,10 +257,10 @@ class BaseGuardControllerTest {
         
         try {
             const networkName = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
-            this.contractAddress = process.env.ACCOUNTBLOX_ADDRESS || this.getAccountBloxFromDeployedAddresses(networkName);
+            this.contractAddress = process.env.TESTACCOUNT_ADDRESS || this.getTestAccountFromDeployedAddresses(networkName);
             
             if (!this.contractAddress) {
-                throw new Error('ACCOUNTBLOX_ADDRESS not set and AccountBlox not found in deployed-addresses.json');
+                throw new Error('TESTACCOUNT_ADDRESS not set and TestAccount not found in deployed-addresses.json');
             }
             
             console.log(`📋 Contract Address: ${this.contractAddress}`);
@@ -288,21 +288,21 @@ class BaseGuardControllerTest {
     }
 
     /**
-     * Get AccountBlox address from deployed-addresses.json for the given network key.
-     * Use this so AccountBlox and BasicERC20 (which also uses deployed-addresses.json[network])
-     * stay in sync (BasicERC20.minter === AccountBlox when deployed in same run).
+     * Get TestAccount address from deployed-addresses.json for the given network key.
+     * Use this so TestAccount and BasicERC20 (which also uses deployed-addresses.json[network])
+     * stay in sync (BasicERC20.minter === TestAccount when deployed in same run).
      * @param {string} networkName - e.g. 'development'
-     * @returns {string|null} AccountBlox address or null if not found
+     * @returns {string|null} TestAccount address or null if not found
      */
-    getAccountBloxFromDeployedAddresses(networkName) {
+    getTestAccountFromDeployedAddresses(networkName) {
         try {
             const addressesPath = path.join(__dirname, '../../../deployed-addresses.json');
             if (!fs.existsSync(addressesPath)) return null;
             const addresses = JSON.parse(fs.readFileSync(addressesPath, 'utf8'));
-            const entry = addresses[networkName]?.AccountBlox;
+            const entry = addresses[networkName]?.TestAccount;
             const addr = entry?.address || entry;
             if (addr) {
-                console.log(`📋 Found AccountBlox at ${addr} from deployed-addresses.json (network: ${networkName})`);
+                console.log(`📋 Found TestAccount at ${addr} from deployed-addresses.json (network: ${networkName})`);
                 return addr;
             }
             return null;
@@ -1365,7 +1365,7 @@ class BaseGuardControllerTest {
      */
     async createEthTransferMetaTx(target, value, signerAddress) {
         try {
-            // handlerContract MUST be address(this) on the verifying contract (AccountBlox).
+            // handlerContract MUST be address(this) on the verifying contract (TestAccount).
             // Recipient of the native transfer is txRecord.params.target, not MetaTxParams.handlerContract.
             const metaParams = await this._callCreateMetaTxParamsRaw(
                 this.contractAddress,
@@ -1417,7 +1417,7 @@ class BaseGuardControllerTest {
     async executeEthTransfer(recipient, value, signerPrivateKey, broadcasterWallet) {
         try {
             const signerAddress = this.web3.eth.accounts.privateKeyToAccount(signerPrivateKey).address;
-            // Native transfer callee is `target` (recipient); MetaTxParams.handlerContract is always AccountBlox.
+            // Native transfer callee is `target` (recipient); MetaTxParams.handlerContract is always TestAccount.
             const target = recipient;
 
             // Create unsigned meta-transaction
@@ -1838,7 +1838,7 @@ class BaseGuardControllerTest {
     }
 
     /**
-     * Ensure NATIVE_TRANSFER selector is fully configured on the current AccountBlox instance:
+     * Ensure NATIVE_TRANSFER selector is fully configured on the current TestAccount instance:
      * - Function schema registered for "__bloxchain_native_transfer__()" / "NATIVE_TRANSFER"
      * - OWNER_ROLE has SIGN_META_REQUEST_AND_APPROVE permission (sign only)
      * - BROADCASTER_ROLE has EXECUTE_META_REQUEST_AND_APPROVE permission (execute only)

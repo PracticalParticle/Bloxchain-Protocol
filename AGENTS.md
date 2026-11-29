@@ -32,7 +32,7 @@ Key paths you should care about:
   - `security/SecureOwnable.sol` – owner / broadcaster / recovery roles, timelock configuration.
   - `access/RuntimeRBAC.sol` – dynamic, non‑protected roles and function permissions, batch config.
   - `execution/GuardController.sol` – guarded execution, time‑lock workflows, target whitelists.
-  - `pattern/Account.sol` – abstract pattern that **combines all three components**; basis for account‑style contracts (e.g. `AccountBlox`).
+  - `pattern/Account.sol` – abstract pattern that **combines all three components**; basis for account‑style contracts (e.g. `TestAccount`).
   - `lib/utils/SharedValidation.sol` – common validation helpers and custom errors.
   - `*/lib/definitions/*.sol` – definition libraries with function schemas, operation types, and default permissions.
 

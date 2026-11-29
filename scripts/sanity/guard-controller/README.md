@@ -1,6 +1,6 @@
 # GuardController Test Suite
 
-This folder contains a comprehensive test suite for the GuardController contract, testing ETH transfer functionality through the AccountBlox contract. The tests verify the complete workflow of registering bytes4(0) function, setting permissions, and executing ETH deposits/withdrawals.
+This folder contains a comprehensive test suite for the GuardController contract, testing ETH transfer functionality through the TestAccount contract. The tests verify the complete workflow of registering bytes4(0) function, setting permissions, and executing ETH deposits/withdrawals.
 
 ## Structure
 
@@ -26,7 +26,7 @@ Comprehensive tests for the complete ETH transfer workflow:
 
 ### ERC20 Mint via Controller Tests (`erc20-mint-controller-tests.cjs`)
 
-Demonstrates operating an **external** ERC20 `mint` through the GuardController (AccountBlox): request → meta approve → execute. Uses BasicERC20 (minter = AccountBlox) and proves the controller can mint tokens to itself via RBAC and whitelist.
+Demonstrates operating an **external** ERC20 `mint` through the GuardController (TestAccount): request → meta approve → execute. Uses BasicERC20 (minter = TestAccount) and proves the controller can mint tokens to itself via RBAC and whitelist.
 
 **Steps:**
 
@@ -34,14 +34,14 @@ Demonstrates operating an **external** ERC20 `mint` through the GuardController 
 2. **Register ERC20 mint function schema** – `mint(address,uint256)` with all workflow permissions (request, cancel, approve, meta approve, meta cancel, request-and-approve meta).
 3. **Whitelist BasicERC20** – Add BasicERC20 address to the mint selector’s target whitelist.
 4. **Assign permissions** – `MINT_REQUESTOR`: request; `MINT_APPROVER`: meta approve + meta cancel; `BROADCASTER_ROLE`: execute (system role).
-5. **Run mint flow** – MINT_REQUESTOR is the requester; MINT_APPROVER signs meta approve; BROADCASTER calls `requestAndApproveExecution`. Mint 100 tokens (100e18) to the AccountBlox contract address.
-6. **Verify** – TxStatus COMPLETED and AccountBlox’s BasicERC20 balance increased by 100 tokens.
+5. **Run mint flow** – MINT_REQUESTOR is the requester; MINT_APPROVER signs meta approve; BROADCASTER calls `requestAndApproveExecution`. Mint 100 tokens (100e18) to the TestAccount contract address.
+6. **Verify** – TxStatus COMPLETED and TestAccount’s BasicERC20 balance increased by 100 tokens.
 
-**Requirements:** AccountBlox deployed, BasicERC20 deployed with minter = AccountBlox, `deployed-addresses.json` (or env) for BasicERC20 and AccountBlox addresses.
+**Requirements:** TestAccount deployed, BasicERC20 deployed with minter = TestAccount, `deployed-addresses.json` (or env) for BasicERC20 and TestAccount addresses.
 
 ### Network and address sync (development remote)
 
-For the development remote network, tests use **only** `deployed-addresses.json` under the key **`development`** (or `NETWORK_NAME` / `GUARDIAN_NETWORK` if set). AccountBlox is read from `deployed-addresses.json["development"].AccountBlox` first so it stays in sync with BasicERC20, which is read from the same key. BasicERC20’s `minter` must equal the AccountBlox address (migrations set this when both are deployed in the same run). If they differ, the suite fails with a clear “out of sync” error. Do not rely on Truffle artifact “highest network id” for AccountBlox when running against the development remote.
+For the development remote network, tests use **only** `deployed-addresses.json` under the key **`development`** (or `NETWORK_NAME` / `GUARDIAN_NETWORK` if set). TestAccount is read from `deployed-addresses.json["development"].TestAccount` first so it stays in sync with BasicERC20, which is read from the same key. BasicERC20’s `minter` must equal the TestAccount address (migrations set this when both are deployed in the same run). If they differ, the suite fails with a clear “out of sync” error. Do not rely on Truffle artifact “highest network id” for TestAccount when running against the development remote.
 
 ## Usage
 
@@ -100,9 +100,9 @@ node run-tests.js --help
 ## Environment Requirements
 
 - Node.js with Web3.js
-- Access to deployed AccountBlox contract
+- Access to deployed TestAccount contract
 - Environment variables configured in `.env` file:
-  - `ACCOUNTBLOX_ADDRESS` or `GUARD_CONTROLLER_ADDRESS` (manual mode)
+  - `TESTACCOUNT_ADDRESS` or `GUARD_CONTROLLER_ADDRESS` (manual mode)
   - `TEST_WALLET_1_PRIVATE_KEY` through `TEST_WALLET_5_PRIVATE_KEY`
   - `REMOTE_HOST` and `REMOTE_PORT` (if using remote blockchain)
   - `RPC_URL` (optional, defaults to localhost:8545)
@@ -118,7 +118,7 @@ The test suite supports two modes:
 - Set `TEST_MODE=auto` in `.env` file
 
 ### Manual Mode (Default)
-- Uses contract address from `ACCOUNTBLOX_ADDRESS` or `GUARD_CONTROLLER_ADDRESS` environment variable
+- Uses contract address from `TESTACCOUNT_ADDRESS` or `GUARD_CONTROLLER_ADDRESS` environment variable
 - Uses private keys from `TEST_WALLET_*_PRIVATE_KEY` environment variables
 - Set `TEST_MODE=manual` in `.env` file (or omit for default)
 
@@ -213,7 +213,7 @@ This test suite follows these principles:
 
 6. **Contract Address Not Found**: 
    - In auto mode: Ensure Truffle artifacts exist in `build/contracts/`
-   - In manual mode: Ensure `ACCOUNTBLOX_ADDRESS` or `GUARD_CONTROLLER_ADDRESS` is set in `.env`
+   - In manual mode: Ensure `TESTACCOUNT_ADDRESS` or `GUARD_CONTROLLER_ADDRESS` is set in `.env`
 
 ### Debug Mode
 

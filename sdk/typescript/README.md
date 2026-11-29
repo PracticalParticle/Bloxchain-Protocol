@@ -90,7 +90,6 @@ From the protocol repo, run `npm run release:prepare` before publish (includes S
 |--------|---------|
 | `BasicFactory`, `BASIC_FACTORY_SELECTORS` | **Official mint** (BasicFactory → BasicAccount): `cloneBlox`, `cloneBloxDeterministic`, `predictClone`, `computeCloneAddress`, `isClone`, `implementation` |
 | `getOfficialBasicMint`, `OFFICIAL_MINT_CONTRACTS` | Shared CreateX catalog `BasicFactory` / `BasicAccount` from `official-deployed-addresses.json`; throws if missing or pending (no CopyBlox fallback) |
-| `DEVELOPER_TOOL_CONTRACTS` | Legacy address-book keys retained for local or lab compatibility. Not part of the official published mint path |
 | `SECURITY_FUNCTION_SELECTORS` | SecureOwnable function selectors (`FUNCTION_SELECTORS` in Solidity definitions) |
 | `RUNTIME_RBAC_FUNCTION_SELECTORS` / `GUARD_CONTROLLER_FUNCTION_SELECTORS` | Batch, timelock, payment, and execute selectors (see `types/meta-tx-signatures.ts`) |
 | `ENGINE_BLOX_META_TRANSACTION_PARAM` / `ENGINE_BLOX_META_TX_PARAMS` / `metaTxHandlerSignature` | Canonical MetaTransaction tuple strings and selector builders (aligned with `EngineBlox.sol`) |
@@ -152,8 +151,9 @@ const definitions = new Definitions(
 
 ## Minting an account (official path)
 
-The official mint is **`BasicFactory` → `BasicAccount`**. Teaching samples under
-`contracts/examples/` are outside this SDK's public mint path.
+The official mint is **`BasicFactory` → `BasicAccount`**. The **CopyBlox** / **TestAccount**
+examples (open factory, 1-second floor) are **not** part of this SDK and have no official
+deployment; compile them from the Protocol repository if you need them for lab work.
 
 ```typescript
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
@@ -168,7 +168,6 @@ import {
 } from '@bloxchain/sdk';
 
 // Shared CreateX catalog — same BasicFactory address on every declared network.
-// Use the official pair for published integrations.
 const network = resolveOfficialNetwork(official, chain.id);
 const { factory: factoryAddress } = getOfficialBasicMint(network);
 const factory = new BasicFactory(

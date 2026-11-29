@@ -66,7 +66,7 @@ Connection uses **only `.env`** (same as `scripts/sanity`): no RPC override from
 
 ## Contract Configuration
 
-All sanity tests use a **single account contract** (AccountBlox). Set `ACCOUNTBLOX_ADDRESS` in `.env` for manual mode; in auto mode the address is read from Truffle artifacts.
+All sanity tests use a **single account contract** (TestAccount). Set `TESTACCOUNT_ADDRESS` in `.env` for manual mode; in auto mode the address is read from Truffle artifacts.
 
 ## Individual Test Suites
 

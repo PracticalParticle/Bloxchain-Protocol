@@ -59,7 +59,7 @@ contract GuardControllerFuzzTest is CommonBase {
         // It will fail without whitelist, but we verify the function structure
         vm.prank(owner);
         bool succeeded = false;
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             value,
             selector,
@@ -68,7 +68,7 @@ contract GuardControllerFuzzTest is CommonBase {
             operationType
         ) returns (uint256 txId) {
             succeeded = true;
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             // If it didn't revert, verify the transaction record is valid
             assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.PENDING));
             assertGt(txRecord.txId, 0);
@@ -88,13 +88,13 @@ contract GuardControllerFuzzTest is CommonBase {
 
         // Test with mock ERC20 - use the actual mock contract address
         // Mint tokens to contract
-        mockERC20.mint(address(accountBlox), amount);
+        mockERC20.mint(address(testAccount), amount);
         
         // Verify balance
-        assertGe(mockERC20.balanceOf(address(accountBlox)), amount);
+        assertGe(mockERC20.balanceOf(address(testAccount)), amount);
         
         // Verify the contract can receive tokens
-        assertEq(mockERC20.balanceOf(address(accountBlox)), amount);
+        assertEq(mockERC20.balanceOf(address(testAccount)), amount);
     }
 
     function testFuzz_RegisterFunction(

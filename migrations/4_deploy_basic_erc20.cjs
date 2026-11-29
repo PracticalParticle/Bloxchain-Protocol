@@ -11,17 +11,17 @@ module.exports = async function(deployer, network, accounts) {
     // Get web3 instance from artifacts
     const web3 = artifacts.web3;
     
-    // Load deployed addresses to use latest AccountBlox as minter (BasicERC20 deploys after AccountBlox)
+    // Load deployed addresses to use latest TestAccount as minter (BasicERC20 deploys after TestAccount)
     const addressesFile = path.join(__dirname, '..', 'deployed-addresses.json');
     let addresses = {};
     if (fs.existsSync(addressesFile)) {
         addresses = JSON.parse(fs.readFileSync(addressesFile, 'utf8'));
     }
-    const accountBloxAddress = addresses[network]?.AccountBlox?.address;
+    const testAccountAddress = addresses[network]?.TestAccount?.address;
     
-    // Minter: AccountBlox if available, else env ERC20_MINTER, else deployer
-    const minterAddress = accountBloxAddress || process.env.ERC20_MINTER || accounts[0];
-    const minterSource = accountBloxAddress ? 'AccountBlox' : (process.env.ERC20_MINTER ? 'ERC20_MINTER' : 'deployer');
+    // Minter: TestAccount if available, else env ERC20_MINTER, else deployer
+    const minterAddress = testAccountAddress || process.env.ERC20_MINTER || accounts[0];
+    const minterSource = testAccountAddress ? 'TestAccount' : (process.env.ERC20_MINTER ? 'ERC20_MINTER' : 'deployer');
     
     // Configuration - can be customized via environment variables
     const tokenName = process.env.ERC20_NAME || "Basic Token";

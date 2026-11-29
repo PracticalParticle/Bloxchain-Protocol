@@ -5,7 +5,7 @@ import "../../../contracts/core/pattern/Account.sol";
 
 /**
  * @title AccountPatternTest
- * @dev Same Account stack and `initialize` entrypoint as `AccountBlox`, for Foundry tests only
+ * @dev Same Account stack and `initialize` entrypoint as `TestAccount`, for Foundry tests only
  *      (avoids pulling the example contract into every test build graph when not needed).
  */
 contract AccountPatternTest is Account {

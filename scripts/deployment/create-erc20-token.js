@@ -3,7 +3,7 @@
  * Uses the deployer key from .env.deployment. Prompts for:
  *   - Network (default from DEPLOY_NETWORK_NAME or sepolia)
  *   - Token config: name, symbol, totalSupply
- *   - Minter address (defaults to AccountBlox from deployed-addresses.json when available)
+ *   - Minter address (defaults to TestAccount from deployed-addresses.json when available)
  *   - Owner address (DEFAULT_ADMIN_ROLE recipient; deployer can renounce admin after handover)
  *
  * Usage (from repo root):
@@ -106,23 +106,23 @@ async function main() {
   }
 
   const defaultNetwork = process.env.DEPLOY_NETWORK || process.env.DEPLOY_NETWORK_NAME || "sepolia";
-  let accountBloxFromFile = "";
+  let testAccountFromFile = "";
   if (fs.existsSync(ADDRESSES_FILE)) {
     try {
       const addresses = JSON.parse(fs.readFileSync(ADDRESSES_FILE, "utf8"));
-      accountBloxFromFile = addresses?.[defaultNetwork]?.AccountBlox?.address || "";
+      testAccountFromFile = addresses?.[defaultNetwork]?.TestAccount?.address || "";
     } catch {
-      accountBloxFromFile = "";
+      testAccountFromFile = "";
     }
   }
 
   const network = await ask("Network name (used only for defaults display)", defaultNetwork);
-  if (!accountBloxFromFile && fs.existsSync(ADDRESSES_FILE)) {
+  if (!testAccountFromFile && fs.existsSync(ADDRESSES_FILE)) {
     try {
       const addresses = JSON.parse(fs.readFileSync(ADDRESSES_FILE, "utf8"));
-      accountBloxFromFile = addresses?.[network]?.AccountBlox?.address || "";
+      testAccountFromFile = addresses?.[network]?.TestAccount?.address || "";
     } catch {
-      accountBloxFromFile = "";
+      testAccountFromFile = "";
     }
   }
 
@@ -153,8 +153,8 @@ async function main() {
   const tokenSymbol = await ask("Token symbol", "BASIC");
   const totalSupplyHuman = await ask("Total supply (human units, 18 decimals)", "1000000");
   const ownerAddress = await ask("Owner/admin address", deployerAddr);
-  const defaultMinter = isAddress(accountBloxFromFile) ? accountBloxFromFile : deployerAddr;
-  const minterAddress = await ask("Minter address (AccountBlox recommended)", defaultMinter);
+  const defaultMinter = isAddress(testAccountFromFile) ? testAccountFromFile : deployerAddr;
+  const minterAddress = await ask("Minter address (TestAccount recommended)", defaultMinter);
   const transferSupplyAnswer = await ask("Transfer initial supply to owner? (y/n)", "y");
   const renounceAdminAnswer = await ask("Renounce deployer admin after owner setup? (y/n)", "y");
 

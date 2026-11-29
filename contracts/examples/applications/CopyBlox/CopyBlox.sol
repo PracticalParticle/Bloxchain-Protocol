@@ -28,12 +28,12 @@ import "../../../core/lib/utils/SharedValidation.sol";
  * CopyBlox is an **example application** under `contracts/examples/applications/`. It is
  * **not** core protocol, **not** covered by the Nethermind core audit, and **must not** be
  * used as a production mint. Production integrators use **BasicFactory → BasicAccount**
- * (`contracts/factory/`, CreateX catalog). The published Sepolia address lives under
- * `networks.sepolia.developerTools` only; it is not exported from the Bloxchain TypeScript SDK.
+ * (`contracts/factory/`, CreateX catalog). CopyBlox has no official deployment and no
+ * TypeScript SDK client; developers who need it compile and deploy their own copy.
  *
  * The open mint is deliberate for developer work: a caller may name **any** `initialOwner`
  * (mint for another entity), choose **recovery** and **broadcaster**, and pair with
- * templates such as `AccountBlox` that allow a **1-second** time-lock floor. BasicFactory
+ * templates such as `TestAccount` that allow a **1-second** time-lock floor. BasicFactory
  * is intentionally more restrictive (self-owner mint, pinned BasicAccount, 1-day floor).
  * Do not "fix" CopyBlox into that model; document and accept the trust trade-offs below.
  *
@@ -48,7 +48,7 @@ import "../../../core/lib/utils/SharedValidation.sol";
  *   for* that owner argument. They do not prove the named party requested or funded the
  *   clone. Never treat the index alone as "my accounts"; verify `owner()`, roles, and
  *   recovery on-chain before sending value.
- * - **Short timelock.** Pairing with AccountBlox (1-second floor) is for lab loops, not
+ * - **Short timelock.** Pairing with TestAccount (1-second floor) is for lab loops, not
  *   production security assumptions.
  *
  * The clone + owner-index + event-forwarding API stays additive for already-deployed
@@ -60,11 +60,11 @@ import "../../../core/lib/utils/SharedValidation.sol";
  * `initialized()` is false. Integrators must therefore gate "is this an account I can
  * load?" on `getCode` + `owner()` + `initialized()` + ERC-165 `ISecureOwnable`, never
  * on `IBaseStateMachine` alone, or they will adopt the factory as an account.
- * See the SDK helper `isAccountBlox` and `docs/account-pattern.md`.
+ * See the SDK helper `isAccount` and `docs/account-pattern.md`.
  *
  * ## Gas
  *
- * `cloneBlox` against the `AccountBlox` template costs ~16.2 M gas, against a public
+ * `cloneBlox` against the `TestAccount` template costs ~16.2 M gas, against a public
  * per-transaction cap of 2^24 = 16,777,216 (EIP-7825). Send it with an explicit gas
  * limit at the cap, never with a bare estimate. See `docs/getting-started.md`.
  */

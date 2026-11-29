@@ -20,21 +20,21 @@ contract ReentrancyTest is CommonBase {
     function test_ReentrancyProtection_OwnershipTransfer() public {
         // Create ownership transfer request
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(txId);
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         // First approval should succeed
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
         vm.prank(recovery);
-        EngineBlox.TxRecord memory approvalTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory approvalTx = testAccount.getTransaction(txId);
 
         // Verify single execution completed
         assertEq(uint8(approvalTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
-        assertEq(accountBlox.owner(), recovery);
+        assertEq(testAccount.owner(), recovery);
 
         // Attempt to call again - state machine should prevent reentrancy
         // The transaction status is now COMPLETED, not PENDING, so it should revert with TransactionStatusMismatch
@@ -44,7 +44,7 @@ contract ReentrancyTest is CommonBase {
             uint8(EngineBlox.TxStatus.PENDING),
             uint8(EngineBlox.TxStatus.COMPLETED)
         ));
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
     }
 
     function test_ReentrancyProtection_StateMachinePrevents() public {
@@ -53,15 +53,15 @@ contract ReentrancyTest is CommonBase {
         // Reentry attempts would find status as EXECUTING, not PENDING, and fail
 
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
         vm.prank(recovery);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(txId);
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         // First approval should succeed
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
 
         // Attempt to approve again (would be reentrancy if not protected)
         vm.prank(recovery);
@@ -70,6 +70,6 @@ contract ReentrancyTest is CommonBase {
             uint8(EngineBlox.TxStatus.PENDING),
             uint8(EngineBlox.TxStatus.COMPLETED)
         ));
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
     }
 }

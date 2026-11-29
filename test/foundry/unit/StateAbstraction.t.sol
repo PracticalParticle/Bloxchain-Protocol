@@ -44,34 +44,34 @@ contract EngineBloxTest is CommonBase {
     function test_TransactionStatus_Transitions() public {
         // Create a transaction
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
 
         // Verify PENDING status
         vm.prank(owner);
-        EngineBlox.TxRecord memory pendingTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory pendingTx = testAccount.getTransaction(txId);
         assertEq(uint8(pendingTx.status), uint8(EngineBlox.TxStatus.PENDING));
 
         // Advance time and approve
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
         vm.prank(recovery);
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
 
         // Verify COMPLETED status
         // Note: After ownership transfer, the owner changes from owner to recovery
         // So we need to use recovery (the new owner) to view the transaction
         vm.prank(recovery);
-        EngineBlox.TxRecord memory completedTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory completedTx = testAccount.getTransaction(txId);
         assertEq(uint8(completedTx.status), uint8(EngineBlox.TxStatus.COMPLETED));
     }
 
     function test_TransactionStatus_InvalidTransition() public {
         // Create and immediately try to approve (should fail)
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
 
         // Try to approve before timelock (should revert)
         vm.prank(recovery);
         vm.expectRevert();
-        accountBlox.transferOwnershipDelayedApproval(txId);
+        testAccount.transferOwnershipDelayedApproval(txId);
     }
 }

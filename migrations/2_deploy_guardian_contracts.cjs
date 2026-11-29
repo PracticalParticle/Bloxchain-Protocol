@@ -1,6 +1,6 @@
-// Migration 2: Deploy Guardian Contracts (AccountBlox only)
+// Migration 2: Deploy Guardian Contracts (TestAccount only)
 require('dotenv').config({ quiet: true });
-const AccountBlox = artifacts.require("AccountBlox");
+const TestAccount = artifacts.require("TestAccount");
 const { saveArtifactNetwork } = require('./helpers/save-artifact-network.cjs');
 
 // Helper function to wait for nonce to sync
@@ -19,10 +19,10 @@ module.exports = async function(deployer, network, accounts) {
     console.log(`🚀 Migration 2: Deploying Guardian Contracts on ${network}`);
     console.log(`📋 Using account: ${accounts[0]}`);
     
-    const deployAccountBlox = process.env.DEPLOY_ACCOUNTBLOX !== 'false'; // Default: true
+    const deployTestAccount = process.env.DEPLOY_TESTACCOUNT !== 'false'; // Default: true
     
     console.log("\n🎯 Deployment Configuration:");
-    console.log(`   AccountBlox: ${deployAccountBlox ? '✅ YES' : '❌ NO'}`);
+    console.log(`   TestAccount: ${deployTestAccount ? '✅ YES' : '❌ NO'}`);
     
     // Get deployed foundation libraries from Migration 1
     console.log("\n📦 Step 1: Linking Foundation Libraries...");
@@ -70,24 +70,24 @@ module.exports = async function(deployer, network, accounts) {
     console.log("✅ Using RuntimeRBACDefinitions at:", drd.address);
     console.log("✅ Using GuardControllerDefinitions at:", gcd.address);
     
-    // Step 2: Deploy AccountBlox (if enabled)
-    let accountBlox = null;
-    if (deployAccountBlox) {
-        console.log("\n📦 Step 2: Deploying AccountBlox...");
+    // Step 2: Deploy TestAccount (if enabled)
+    let testAccount = null;
+    if (deployTestAccount) {
+        console.log("\n📦 Step 2: Deploying TestAccount...");
         
-        // Link all required libraries to AccountBlox (includes GuardControllerDefinitions)
-        await deployer.link(EngineBlox, AccountBlox);
-        await deployer.link(SecureOwnableDefinitions, AccountBlox);
-        await deployer.link(RuntimeRBACDefinitions, AccountBlox);
-        await deployer.link(GuardControllerDefinitions, AccountBlox);
+        // Link all required libraries to TestAccount (includes GuardControllerDefinitions)
+        await deployer.link(EngineBlox, TestAccount);
+        await deployer.link(SecureOwnableDefinitions, TestAccount);
+        await deployer.link(RuntimeRBACDefinitions, TestAccount);
+        await deployer.link(GuardControllerDefinitions, TestAccount);
         
-        // Deploy AccountBlox
-        await deployer.deploy(AccountBlox);
-        accountBlox = await AccountBlox.deployed();
-        console.log("✅ AccountBlox deployed at:", accountBlox.address);
+        // Deploy TestAccount
+        await deployer.deploy(TestAccount);
+        testAccount = await TestAccount.deployed();
+        console.log("✅ TestAccount deployed at:", testAccount.address);
 
         // Get web3 from deployed contract instance (available for error handling)
-        const web3 = accountBlox.constructor.web3 || global.web3;
+        const web3 = testAccount.constructor.web3 || global.web3;
         
         // Wait for nonce to sync after deployment
         const currentNonce = await web3.eth.getTransactionCount(accounts[0], 'pending');
@@ -97,23 +97,23 @@ module.exports = async function(deployer, network, accounts) {
             console.log(`   ⚠️  Warning: Nonce sync failed after max retries, proceeding anyway`);
         }
         
-        // Initialize AccountBlox
-        console.log("🔧 Initializing AccountBlox...");
+        // Initialize TestAccount
+        console.log("🔧 Initializing TestAccount...");
         try {
-            const tx = await accountBlox.initialize(
+            const tx = await testAccount.initialize(
                 accounts[0],  // initialOwner
                 accounts[1],  // broadcaster 
                 accounts[2],  // recovery 
                 1,          // timeLockPeriodSec
                 "0x0000000000000000000000000000000000000000"  // eventForwarder (none)
             );
-            console.log("✅ AccountBlox initialized successfully");
+            console.log("✅ TestAccount initialized successfully");
             console.log("   Transaction hash:", tx.tx);
 
             // Save network info to artifact only after successful initialization
-            await saveArtifactNetwork(AccountBlox, accountBlox.address, web3, network);
+            await saveArtifactNetwork(TestAccount, testAccount.address, web3, network);
         } catch (error) {
-            console.log("❌ AccountBlox initialization failed:");
+            console.log("❌ TestAccount initialization failed:");
             console.log("   Error message:", error.message);
             console.log("   Error reason:", error.reason);
             console.log("   Error data:", error.data);
@@ -124,13 +124,13 @@ module.exports = async function(deployer, network, accounts) {
             // Check the owner() state to detect this and avoid double-initializing.
             let initializedOnChain = false;
             try {
-                const currentOwner = await accountBlox.owner();
+                const currentOwner = await testAccount.owner();
                 if (currentOwner && currentOwner !== "0x0000000000000000000000000000000000000000") {
                     initializedOnChain = true;
                     console.log("⚠️  initialize() reported an error, but owner() is set on-chain:", currentOwner);
-                    console.log("   Treating AccountBlox as initialized based on contract state.");
+                    console.log("   Treating TestAccount as initialized based on contract state.");
                 } else {
-                    console.log("   owner() check indicates AccountBlox is not initialized (owner is zero address).");
+                    console.log("   owner() check indicates TestAccount is not initialized (owner is zero address).");
                 }
             } catch (ownerCheckError) {
                 console.log("   Additional owner() check failed:", ownerCheckError.message);
@@ -140,17 +140,17 @@ module.exports = async function(deployer, network, accounts) {
                 // In this case, persist network info so sanity tests and tooling
                 // can still discover the deployed/initialized contract.
                 try {
-                    await saveArtifactNetwork(AccountBlox, accountBlox.address, web3, network);
-                    console.log("✅ Saved AccountBlox network info after owner() state check.");
+                    await saveArtifactNetwork(TestAccount, testAccount.address, web3, network);
+                    console.log("✅ Saved TestAccount network info after owner() state check.");
                 } catch (saveError) {
-                    console.log("⚠️  Failed to save AccountBlox network info after owner() check:", saveError.message);
+                    console.log("⚠️  Failed to save TestAccount network info after owner() check:", saveError.message);
                 }
             } else {
                 // Try to decode the error if it's a revert
                 if (error.data) {
                     try {
                         const decodedError = await web3.eth.call({
-                            to: accountBlox.address,
+                            to: testAccount.address,
                             data: error.data
                         });
                         console.log("   Decoded error data:", decodedError);
@@ -161,16 +161,16 @@ module.exports = async function(deployer, network, accounts) {
                 
                 console.log("⚠️  Contract deployed but not initialized. This must be resolved before using this deployment.");
                 // Fail the migration so callers know initialization did not succeed
-                throw new Error("AccountBlox initialization failed – migration aborted.");
+                throw new Error("TestAccount initialization failed – migration aborted.");
             }
         }
     } else {
-        console.log("\n📦 Step 2: Skipping AccountBlox deployment (disabled)");
+        console.log("\n📦 Step 2: Skipping TestAccount deployment (disabled)");
     }
     
     console.log("\n🎉 Migration 2 completed successfully!");
     console.log("📋 Guardian Contracts Deployed & Initialized:");
-    if (accountBlox) console.log(`   AccountBlox: ${accountBlox.address}`);
+    if (testAccount) console.log(`   TestAccount: ${testAccount.address}`);
     
     // Save deployed addresses to file for auto mode fallback
     const fs = require('fs');
@@ -186,9 +186,9 @@ module.exports = async function(deployer, network, accounts) {
         addresses[network] = {};
     }
     
-    if (accountBlox) {
-        addresses[network].AccountBlox = {
-            address: accountBlox.address,
+    if (testAccount) {
+        addresses[network].TestAccount = {
+            address: testAccount.address,
             deployedAt: new Date().toISOString()
         };
     }
@@ -202,7 +202,7 @@ module.exports = async function(deployer, network, accounts) {
     console.log(`   SecureOwnableDefinitions: ${sod.address}`);
     console.log(`   RuntimeRBACDefinitions: ${drd.address}`);
     console.log("🛡️ Guardian Contracts (Deployed & Initialized):");
-    if (accountBlox) console.log(`   AccountBlox: ${accountBlox.address}`);
+    if (testAccount) console.log(`   TestAccount: ${testAccount.address}`);
     
     console.log("\n✅ All contracts deployed and initialized successfully!");
     console.log("🔧 Initialization Parameters:");
@@ -213,6 +213,6 @@ module.exports = async function(deployer, network, accounts) {
     console.log(`   Event Forwarder: None`);
     
     console.log("\n💡 Usage:");
-    console.log("   Deploy AccountBlox (default): truffle migrate");
-    console.log("   Skip AccountBlox: DEPLOY_ACCOUNTBLOX=false truffle migrate");
+    console.log("   Deploy TestAccount (default): truffle migrate");
+    console.log("   Skip TestAccount: DEPLOY_TESTACCOUNT=false truffle migrate");
 };

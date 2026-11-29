@@ -62,6 +62,8 @@ Put the signing key in a gitignored `.env.deployment` as `DEPLOY_PRIVATE_KEY`. `
 
 Full flags, deterministic mint details, and deployment notes: [Getting started](./docs/getting-started.md) · [Account pattern](./docs/account-pattern.md) · [shared addresses](#official-createx-catalog).
 
+`create-account` mints BasicAccount only. The example **TestAccount** template and **CopyBlox** factory have no published address; compile and deploy your own copy for lab work ([Getting Started §10](./docs/getting-started.md#10-example-contracts-self-deploy)).
+
 ### Build smart contracts
 
 **Package consumption** (Node.js **>=18.20.5**):
@@ -242,13 +244,17 @@ Polygon PoS mints need a higher gas limit than the other networks. `create-accou
 
 Polygon PoS, BNB Smart Chain, Avalanche C-Chain, and Monad are mainnet-only in this catalog.
 
+### Example contracts
+
+Contracts under [`contracts/examples/`](./contracts/examples/) (for example the `TestAccount` template and the `CopyBlox` factory) are teaching samples. They are not in the catalog above and not in `@bloxchain/contracts`. Compile and deploy your own copy if you need one for lab work.
+
 ### Other networks
 
 A private chain, or a public chain that is not in the tables above, is outside the supported catalog. You can deploy the contracts from this repository onto that chain yourself and point your integration at the addresses you deployed. A local deploy does not add that chain to the published catalog. Record the addresses in your own project.
 
 ## Security
 
-- **Audit scope:** [`contracts/core/`](./contracts/core/) — [Nethermind NM_0828](./audits/nethermind/Nethermind-Bloxchain-Core-NM_0828.pdf) · [AUDIT.md](./contracts/core/AUDIT.md). Example contracts under `contracts/examples/` are out of scope and not for production.
+- **Audit scope:** [`contracts/core/`](./contracts/core/) — [Nethermind NM_0828](./audits/nethermind/Nethermind-Bloxchain-Core-NM_0828.pdf) · [AUDIT.md](./contracts/core/AUDIT.md). Examples under `contracts/examples/` (including TestAccount and CopyBlox) are out of scope and not for production.
 - **Reporting:** [SECURITY.md](./SECURITY.md) only.
 - **Model notes:** Direct approval can enforce a delay. Meta-transaction approval separates signing from submission and does **not** inherit that delay. See [WHITEPAPER.md](./WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies).
 

@@ -8,8 +8,8 @@
  * CREATE_ACCOUNT_DETERMINISTIC=1 selects the deterministic mint when defaults are on.
  * CREATE_ACCOUNT_INDEX and CREATE_ACCOUNT_SALT set that mint (default index 0, salt zero).
  *
- * Experimental path (Sepolia only): CopyBlox clones the 1-second AccountBlox template.
- * Set CREATE_ACCOUNT_EXPERIMENTAL=1. The guided menu does not offer it.
+ * Example contracts (CopyBlox, TestAccount) are not offered here and have no published
+ * address: compile and deploy your own copy from contracts/examples/ for lab work.
  *
  * Guided (`npm run create-account`):
  *   Pick a network by number. Chain id comes from official-deployed-addresses.json.
@@ -23,8 +23,7 @@
  *   CREATE_ACCOUNT_USE_DEFAULTS=1 npm run create-account
  *   Requires DEPLOY_PRIVATE_KEY, DEPLOY_RPC_URL, and DEPLOY_NETWORK_NAME.
  *   Optional: BLOX_BROADCASTER_ADDRESS, BLOX_RECOVERY_ADDRESS, BLOX_TIMELOCK_SECONDS,
- *   CREATE_ACCOUNT_DETERMINISTIC, CREATE_ACCOUNT_INDEX, CREATE_ACCOUNT_SALT,
- *   CREATE_ACCOUNT_EXPERIMENTAL (Sepolia only; hidden from the guided menu).
+ *   CREATE_ACCOUNT_DETERMINISTIC, CREATE_ACCOUNT_INDEX, CREATE_ACCOUNT_SALT.
  *   Older CREATE_WALLET_* names are still accepted.
  */
 
@@ -44,7 +43,6 @@ const OFFICIAL_FILE = path.join(ROOT_DIR, "official-deployed-addresses.json");
 const BASIC_FACTORY_ABI = JSON.parse(
   fs.readFileSync(path.join(ROOT_DIR, "abi", "BasicFactory.abi.json"), "utf8")
 );
-const COPYBLOX_ABI = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "abi", "CopyBlox.abi.json"), "utf8"));
 
 const DAY = 86400n;
 const MAX_TIMELOCK = 90n * DAY;
@@ -206,7 +204,6 @@ async function readChainId(url, chainId, name) {
 
 async function main() {
   const useDefaults = envFlag("USE_DEFAULTS");
-  const experimental = envFlag("EXPERIMENTAL");
   const rl = useDefaults ? null : createInterface({ input: process.stdin, output: process.stdout });
   const ask = async (prompt, defaultValue) => (rl ? question(rl, prompt, defaultValue) : Promise.resolve(defaultValue));
   const fail = (message) => {
@@ -219,6 +216,12 @@ async function main() {
   console.log("Safest: https://bloxchain.app — your wallet confirms, and this script never sees a key.");
   console.log("This command mints a BasicAccount through BasicFactory.\n");
 
+  if (envFlag("EXPERIMENTAL")) {
+    fail(
+      "CREATE_ACCOUNT_EXPERIMENTAL was removed: CopyBlox / TestAccount have no published address. " +
+        "Compile and deploy your own copy from contracts/examples/ for lab work."
+    );
+  }
   if (useDefaults && (!process.env.DEPLOY_PRIVATE_KEY || !process.env.DEPLOY_RPC_URL || !process.env.DEPLOY_NETWORK_NAME)) {
     fail("Non-interactive mode needs DEPLOY_PRIVATE_KEY, DEPLOY_RPC_URL, and DEPLOY_NETWORK_NAME in .env.deployment.");
   }
@@ -246,9 +249,6 @@ async function main() {
 
   const network = official.networks[networkKey];
   const networkLabel = labelFor(networkKey);
-  if (experimental && networkKey !== SEPOLIA_KEY) {
-    fail("The experimental AccountBlox / CopyBlox path is available on Sepolia only. Set DEPLOY_NETWORK_NAME=sepolia.");
-  }
 
   let rpc = "";
   const envRpc = process.env.DEPLOY_RPC_URL;
@@ -348,126 +348,92 @@ async function main() {
     }
     if (rl && !rl.closed) rl.close();
   };
-  if (experimental) {
-    const tools = network.developerTools;
-    const copyBlox = tools?.CopyBlox?.address;
-    const accountBlox = tools?.AccountBlox?.address;
-    if (!isAddress(copyBlox) || !isAddress(accountBlox)) {
-      fail("Sepolia experimental addresses are missing from official-deployed-addresses.json.");
+  console.log("\nBroadcaster: the address allowed to submit operations after they are approved. Press Enter to use the owner.");
+  const broadcaster = await ask("Broadcaster address", broadcasterDefault);
+  console.log("Recovery: the address that can start an ownership transfer. Press Enter to use the owner.");
+  const recovery = await ask("Recovery address", recoveryDefault);
+  let timeLockPeriodSec;
+  if (useDefaults) {
+    timeLockPeriodSec = BigInt(process.env.BLOX_TIMELOCK_SECONDS || DAY.toString());
+    if (timeLockPeriodSec < DAY || timeLockPeriodSec > MAX_TIMELOCK) {
+      fail("BLOX_TIMELOCK_SECONDS must be between 86400 (1 day) and 7776000 (90 days).");
     }
-    const timeDefault = process.env.BLOX_TIMELOCK_SECONDS || "1";
-    console.log("\nExperimental Sepolia path. This AccountBlox template allows a 1-second wait. It is outside the audited core.");
-    console.log("Broadcaster: the address allowed to submit operations after they are approved. Press Enter to use the owner.");
-    const broadcaster = await ask("Broadcaster address", broadcasterDefault);
-    console.log("Recovery: the address that can start an ownership transfer. Press Enter to use the owner.");
-    const recovery = await ask("Recovery address", recoveryDefault);
-    console.log("Time-lock: how many seconds a direct approval waits. The experimental minimum is 1.");
-    const timeLockSecStr = await ask("Time lock (seconds)", timeDefault);
-    const timeLockPeriodSec = BigInt(timeLockSecStr || "1");
-    if (!isAddress(broadcaster) || !isAddress(recovery)) fail("Broadcaster and recovery must be valid addresses.");
-    if (timeLockPeriodSec < 1n) fail("Experimental time-lock must be at least 1 second.");
-    addressSummary = `experimental AccountBlox, time-lock ${timeLockPeriodSec} seconds`;
-    await confirmSend(broadcaster, recovery);
-    target = copyBlox;
-    abi = COPYBLOX_ABI;
-    const gas = BigInt(tools.CopyBlox.gas?.sendWithGasLimit ?? 16777216);
-    console.log("\nCalling CopyBlox.cloneBlox()...");
-    hash = await walletClient.writeContract({
-      address: copyBlox,
+  } else {
+    console.log("Time-lock: how many days a direct approval waits before it can complete. Allowed range is 1 to 90. Press Enter for 1 day.");
+    const daysRaw = await ask("Time lock (days)", "1");
+    const days = Number(String(daysRaw).trim());
+    if (!Number.isInteger(days) || days < 1 || days > 90) {
+      fail("Enter a whole number of days from 1 to 90.");
+    }
+    timeLockPeriodSec = BigInt(days) * DAY;
+  }
+  if (!isAddress(broadcaster) || !isAddress(recovery)) fail("Broadcaster and recovery must be valid addresses.");
+  let deterministic = envFlag("DETERMINISTIC");
+  if (!useDefaults) {
+    console.log("\nAccount address:");
+    console.log("  1) New address each time you run this command.");
+    console.log("  2) Deterministic address. The same key, index, and salt produce the same address on every supported network.");
+    const mode = await ask("Type 1 or 2", deterministic ? "2" : "1");
+    deterministic = mode === "2";
+  }
+  let index = 0n;
+  let salt = ZERO_SALT;
+  if (deterministic) {
+    console.log("Index: 0 is the first account for this key. Use 1, 2, … when that address is already taken.");
+    const indexRaw = await ask("Index", envText("INDEX") || "0");
+    console.log("Salt: press Enter for 32 zero bytes. Set a different salt only when you need a second series of addresses.");
+    const saltRaw = await ask("Salt (bytes32)", envText("SALT") || ZERO_SALT);
+    const parsedIndex = parseIndex(indexRaw);
+    const parsedSalt = parseSalt(saltRaw);
+    if (parsedIndex === null) fail("Index must be a non-negative integer.");
+    if (parsedSalt === null) fail("Salt must be a 32-byte hex value (0x and 64 hex characters).");
+    index = parsedIndex;
+    salt = parsedSalt;
+  }
+  const dayCount = timeLockPeriodSec / DAY;
+  addressSummary = deterministic
+    ? `deterministic address, index ${index}, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`
+    : `new address, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`;
+  target = factoryAddress;
+  abi = BASIC_FACTORY_ABI;
+  const gas = gasLimitFor(official, networkKey);
+  console.log(`\n   Factory: ${factoryAddress}`);
+  console.log(`   BasicAccount implementation: ${accountAddress}`);
+  if (deterministic) {
+    const predicted = await publicClient.readContract({
+      address: factoryAddress,
       abi,
-      functionName: "cloneBlox",
-      args: [accountBlox, account.address, broadcaster, recovery, timeLockPeriodSec],
+      functionName: "predictClone",
+      args: [account.address, account.address, index, salt],
+    });
+    const existing = await publicClient.getBytecode({ address: predicted });
+    console.log(`   Predicted address: ${predicted}`);
+    console.log(`   Explorer: ${network.explorer}/address/${predicted}`);
+    if (existing && existing !== "0x") {
+      fail("That address already has code. Choose another index or salt.");
+    }
+    addressSummary = `deterministic address ${predicted}, index ${index}, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`;
+    await confirmSend(broadcaster, recovery);
+    console.log("\nCalling BasicFactory.cloneBloxDeterministic()...");
+    hash = await walletClient.writeContract({
+      address: factoryAddress,
+      abi,
+      functionName: "cloneBloxDeterministic",
+      args: [account.address, broadcaster, recovery, timeLockPeriodSec, index, salt],
       account,
       gas,
     });
   } else {
-    console.log("\nBroadcaster: the address allowed to submit operations after they are approved. Press Enter to use the owner.");
-    const broadcaster = await ask("Broadcaster address", broadcasterDefault);
-    console.log("Recovery: the address that can start an ownership transfer. Press Enter to use the owner.");
-    const recovery = await ask("Recovery address", recoveryDefault);
-    let timeLockPeriodSec;
-    if (useDefaults) {
-      timeLockPeriodSec = BigInt(process.env.BLOX_TIMELOCK_SECONDS || DAY.toString());
-      if (timeLockPeriodSec < DAY || timeLockPeriodSec > MAX_TIMELOCK) {
-        fail("BLOX_TIMELOCK_SECONDS must be between 86400 (1 day) and 7776000 (90 days).");
-      }
-    } else {
-      console.log("Time-lock: how many days a direct approval waits before it can complete. Allowed range is 1 to 90. Press Enter for 1 day.");
-      const daysRaw = await ask("Time lock (days)", "1");
-      const days = Number(String(daysRaw).trim());
-      if (!Number.isInteger(days) || days < 1 || days > 90) {
-        fail("Enter a whole number of days from 1 to 90.");
-      }
-      timeLockPeriodSec = BigInt(days) * DAY;
-    }
-    if (!isAddress(broadcaster) || !isAddress(recovery)) fail("Broadcaster and recovery must be valid addresses.");
-    let deterministic = envFlag("DETERMINISTIC");
-    if (!useDefaults) {
-      console.log("\nAccount address:");
-      console.log("  1) New address each time you run this command.");
-      console.log("  2) Deterministic address. The same key, index, and salt produce the same address on every supported network.");
-      const mode = await ask("Type 1 or 2", deterministic ? "2" : "1");
-      deterministic = mode === "2";
-    }
-    let index = 0n;
-    let salt = ZERO_SALT;
-    if (deterministic) {
-      console.log("Index: 0 is the first account for this key. Use 1, 2, … when that address is already taken.");
-      const indexRaw = await ask("Index", envText("INDEX") || "0");
-      console.log("Salt: press Enter for 32 zero bytes. Set a different salt only when you need a second series of addresses.");
-      const saltRaw = await ask("Salt (bytes32)", envText("SALT") || ZERO_SALT);
-      const parsedIndex = parseIndex(indexRaw);
-      const parsedSalt = parseSalt(saltRaw);
-      if (parsedIndex === null) fail("Index must be a non-negative integer.");
-      if (parsedSalt === null) fail("Salt must be a 32-byte hex value (0x and 64 hex characters).");
-      index = parsedIndex;
-      salt = parsedSalt;
-    }
-    const dayCount = timeLockPeriodSec / DAY;
-    addressSummary = deterministic
-      ? `deterministic address, index ${index}, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`
-      : `new address, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`;
-    target = factoryAddress;
-    abi = BASIC_FACTORY_ABI;
-    const gas = gasLimitFor(official, networkKey);
-    console.log(`\n   Factory: ${factoryAddress}`);
-    console.log(`   BasicAccount implementation: ${accountAddress}`);
-    if (deterministic) {
-      const predicted = await publicClient.readContract({
-        address: factoryAddress,
-        abi,
-        functionName: "predictClone",
-        args: [account.address, account.address, index, salt],
-      });
-      const existing = await publicClient.getBytecode({ address: predicted });
-      console.log(`   Predicted address: ${predicted}`);
-      console.log(`   Explorer: ${network.explorer}/address/${predicted}`);
-      if (existing && existing !== "0x") {
-        fail("That address already has code. Choose another index or salt.");
-      }
-      addressSummary = `deterministic address ${predicted}, index ${index}, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`;
-      await confirmSend(broadcaster, recovery);
-      console.log("\nCalling BasicFactory.cloneBloxDeterministic()...");
-      hash = await walletClient.writeContract({
-        address: factoryAddress,
-        abi,
-        functionName: "cloneBloxDeterministic",
-        args: [account.address, broadcaster, recovery, timeLockPeriodSec, index, salt],
-        account,
-        gas,
-      });
-    } else {
-      await confirmSend(broadcaster, recovery);
-      console.log("\nCalling BasicFactory.cloneBlox()...");
-      hash = await walletClient.writeContract({
-        address: factoryAddress,
-        abi,
-        functionName: "cloneBlox",
-        args: [account.address, broadcaster, recovery, timeLockPeriodSec],
-        account,
-        gas,
-      });
-    }
+    await confirmSend(broadcaster, recovery);
+    console.log("\nCalling BasicFactory.cloneBlox()...");
+    hash = await walletClient.writeContract({
+      address: factoryAddress,
+      abi,
+      functionName: "cloneBlox",
+      args: [account.address, broadcaster, recovery, timeLockPeriodSec],
+      account,
+      gas,
+    });
   }
 
   console.log(`   Tx hash: ${hash}`);
