@@ -16,8 +16,7 @@ import { MockERC20 } from "./mocks/MockERC20.sol";
 
 /**
  * @title BasicAccountPaymentFenceTest
- * @dev SPEC-2026-0199: Protocol BasicAccount fail-closes attached payment.
- *      Soft-off gap (money moves on unfenced Account) was executed in EXP-2026-0150 Inventory suite.
+ * @dev BasicAccount disables attached-payment create paths and payee whitelist adds.
  */
 contract BasicAccountPaymentFenceTest is Test {
     uint256 internal ownerPk = 0xA11CE;

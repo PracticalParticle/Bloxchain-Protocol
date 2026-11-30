@@ -18,17 +18,19 @@ import "../core/lib/utils/SharedValidation.sol";
  *
  * Both bounds are enforced on `initialize` and on every timelock update.
  *
- * **Attached payment (SPEC-2026-0199 / EXP-2026-0150):** this account **fail-closes** the
- * attached-payment rail via three `BaseStateMachine` overrides. Soft-off (no default OWNER
- * grant for `executeWithPayment`) is **not** this SKU — once a payee is listed, meta
- * request-and-approve paths can attach payouts on an unfenced Account. Here:
- * 1. `_requestTransactionWithPayment` reverts `NotSupported` (closes `executeWithPayment`;
- *    that entrypoint is not virtual on GuardController).
- * 2. `_requestAndApproveTransaction` requires empty `PaymentDetails` (closes meta payouts on
- *    `requestAndApproveExecution` and SecureOwnable timelock/recovery R&A).
- * 3. `_addTargetToWhitelist` refuses `ATTACHED_PAYMENT_RECIPIENT` only; remove stays open;
- *    `NATIVE_TRANSFER` / `ERC20_TRANSFER` whitelist writes stay open. Payment schemas stay
- *    registered. PayBlox (examples) remains the enable twin.
+ * **Attached payment:** this account does not support attached-payment flows. Three
+ * `BaseStateMachine` overrides enforce that:
+ * 1. `_requestTransactionWithPayment` always reverts (`NotSupported`), so
+ *    `executeWithPayment` cannot queue a payout (that entrypoint is not virtual on
+ *    GuardController).
+ * 2. `_requestAndApproveTransaction` requires empty `PaymentDetails`, so meta
+ *    request-and-approve paths (`requestAndApproveExecution`, SecureOwnable timelock /
+ *    recovery request-and-approve) cannot carry a payout.
+ * 3. `_addTargetToWhitelist` rejects `ATTACHED_PAYMENT_RECIPIENT` targets; removal of
+ *    that key stays available. `NATIVE_TRANSFER` and `ERC20_TRANSFER` whitelist writes
+ *    are unchanged. Payment-related function schemas remain registered for Account
+ *    compatibility. Examples that need attached payment (e.g. `PayBlox`) should not use
+ *    this contract as their shell.
  *
  * The constructor disables initializers, so the deployed implementation can never be
  * initialized or taken over. Use it only as a clone source: `BasicFactory.cloneBlox` creates
@@ -71,9 +73,9 @@ contract BasicAccount is Account {
         Account.initialize(initialOwner, broadcaster, recovery, timeLockPeriodSec, eventForwarder);
     }
 
-    // ============ ATTACHED-PAYMENT FENCE (SPEC-2026-0199) ============
+    // ============ ATTACHED PAYMENT DISABLED ============
 
-    /// @dev Fence (a): delayed payment request door is closed outright.
+    /// @dev Rejects delayed requests that attach payment details.
     function _requestTransactionWithPayment(
         address,
         address,
@@ -87,7 +89,7 @@ contract BasicAccount is Account {
         revert SharedValidation.NotSupported();
     }
 
-    /// @dev Fence (b): every meta request-and-approve must carry an empty payment.
+    /// @dev Requires empty payment on every meta request-and-approve path.
     function _requestAndApproveTransaction(
         EngineBlox.MetaTransaction memory metaTx
     ) internal virtual override returns (EngineBlox.TxRecord memory) {
@@ -100,7 +102,7 @@ contract BasicAccount is Account {
         return super._requestAndApproveTransaction(metaTx);
     }
 
-    /// @dev Fence (c): no attached-payment recipient can be listed. Other selectors pass through.
+    /// @dev Rejects whitelist adds for attached-payment recipients; other selectors pass through.
     function _addTargetToWhitelist(bytes4 functionSelector, address target) internal virtual override {
         if (functionSelector == EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR) {
             revert SharedValidation.NotSupported();
