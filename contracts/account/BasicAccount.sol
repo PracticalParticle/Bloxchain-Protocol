@@ -2,6 +2,7 @@
 pragma solidity 0.8.35;
 
 import "../core/pattern/Account.sol";
+import "../core/lib/EngineBlox.sol";
 import "../core/lib/utils/SharedValidation.sol";
 
 /**
@@ -16,6 +17,18 @@ import "../core/lib/utils/SharedValidation.sol";
  * - `MAX_TIME_LOCK_PERIOD` = 90 days
  *
  * Both bounds are enforced on `initialize` and on every timelock update.
+ *
+ * **Attached payment (SPEC-2026-0199 / EXP-2026-0150):** this account **fail-closes** the
+ * attached-payment rail via three `BaseStateMachine` overrides. Soft-off (no default OWNER
+ * grant for `executeWithPayment`) is **not** this SKU — once a payee is listed, meta
+ * request-and-approve paths can attach payouts on an unfenced Account. Here:
+ * 1. `_requestTransactionWithPayment` reverts `NotSupported` (closes `executeWithPayment`;
+ *    that entrypoint is not virtual on GuardController).
+ * 2. `_requestAndApproveTransaction` requires empty `PaymentDetails` (closes meta payouts on
+ *    `requestAndApproveExecution` and SecureOwnable timelock/recovery R&A).
+ * 3. `_addTargetToWhitelist` refuses `ATTACHED_PAYMENT_RECIPIENT` only; remove stays open;
+ *    `NATIVE_TRANSFER` / `ERC20_TRANSFER` whitelist writes stay open. Payment schemas stay
+ *    registered. PayBlox (examples) remains the enable twin.
  *
  * The constructor disables initializers, so the deployed implementation can never be
  * initialized or taken over. Use it only as a clone source: `BasicFactory.cloneBlox` creates
@@ -57,6 +70,45 @@ contract BasicAccount is Account {
         _validateTimeLockBounds(timeLockPeriodSec);
         Account.initialize(initialOwner, broadcaster, recovery, timeLockPeriodSec, eventForwarder);
     }
+
+    // ============ ATTACHED-PAYMENT FENCE (SPEC-2026-0199) ============
+
+    /// @dev Fence (a): delayed payment request door is closed outright.
+    function _requestTransactionWithPayment(
+        address,
+        address,
+        uint256,
+        uint256,
+        bytes32,
+        bytes4,
+        bytes memory,
+        EngineBlox.PaymentDetails memory
+    ) internal virtual override returns (EngineBlox.TxRecord memory) {
+        revert SharedValidation.NotSupported();
+    }
+
+    /// @dev Fence (b): every meta request-and-approve must carry an empty payment.
+    function _requestAndApproveTransaction(
+        EngineBlox.MetaTransaction memory metaTx
+    ) internal virtual override returns (EngineBlox.TxRecord memory) {
+        SharedValidation.validateEmptyPayment(
+            metaTx.txRecord.payment.recipient,
+            metaTx.txRecord.payment.nativeTokenAmount,
+            metaTx.txRecord.payment.erc20TokenAddress,
+            metaTx.txRecord.payment.erc20TokenAmount
+        );
+        return super._requestAndApproveTransaction(metaTx);
+    }
+
+    /// @dev Fence (c): no attached-payment recipient can be listed. Other selectors pass through.
+    function _addTargetToWhitelist(bytes4 functionSelector, address target) internal virtual override {
+        if (functionSelector == EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR) {
+            revert SharedValidation.NotSupported();
+        }
+        super._addTargetToWhitelist(functionSelector, target);
+    }
+
+    // ============ TIMELOCK BOUNDS ============
 
     /**
      * @dev Internal function to update the timelock period with validation
