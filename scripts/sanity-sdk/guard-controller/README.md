@@ -147,7 +147,7 @@ const allowedTargets = await guardController.getFunctionWhitelistTargets(
 
 ## Notes
 
-- The tests use `NATIVE_TRANSFER_SELECTOR` as the test function selector
+- Native-transfer destinations are open: ADD under `NATIVE_TRANSFER_SELECTOR` is refused (`NotSupported`). The ADD/REMOVE cycle uses `ERC20_TRANSFER_SELECTOR` (`0xa9059cbb`, IERC20 `transfer`) as the gated key for token contracts.
 - The role must have permission for the function selector before adding targets
-- The whitelist is role-specific and function-selector-specific
-- Empty whitelist means no targets are allowed (explicit deny)
+- The whitelist is function-selector-specific
+- For **gated** selectors, an empty whitelist means no targets are allowed (explicit deny). Registered `NATIVE_TRANSFER_SELECTOR` does not use a destination whitelist.

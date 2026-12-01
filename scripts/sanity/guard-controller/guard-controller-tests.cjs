@@ -826,6 +826,21 @@ class GuardControllerTests extends BaseGuardControllerTest {
             const ownerPrivateKey = this.getRoleWallet('owner');
             const broadcasterWallet = this.getRoleWalletObject('broadcaster');
 
+            // Clear a stale native whitelist row if a prior run left one (REMOVE still allowed).
+            const alreadyListed = await this.isTargetWhitelistedForSelector(
+                this.NATIVE_TRANSFER_SELECTOR,
+                ownerWallet.address
+            );
+            if (alreadyListed) {
+                console.log('  📝 Stale NATIVE_TRANSFER whitelist row present; removing before ADD-refused check...');
+                await this.removeTargetFromWhitelist(
+                    this.NATIVE_TRANSFER_SELECTOR,
+                    ownerWallet.address,
+                    ownerPrivateKey,
+                    broadcasterWallet
+                );
+            }
+
             // Confirm ADD under NATIVE_TRANSFER_SELECTOR is refused (NotSupported)
             await this.assertNativeDestinationAddRefused(ownerWallet.address, ownerPrivateKey, broadcasterWallet);
 

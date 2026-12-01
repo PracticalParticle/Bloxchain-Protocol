@@ -227,18 +227,21 @@ export class WhitelistTests extends BaseGuardControllerTest {
       }
 
       const txId = await this.resolveTxIdForControllerOperation(receipt);
-      if (txId != null) {
+      if (txId == null) {
         this.assertTest(
-          !batchCompleted && batchError.includes('TxStatus 6'),
-          `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (TxStatus 6); got: ${batchCompleted ? 'COMPLETED' : batchError}`
+          false,
+          'ADD under NATIVE_TRANSFER_SELECTOR: could not resolve transaction ID from receipt; cannot prove batch refusal'
         );
-        this.assertTest(
-          /NotSupported/.test(batchError),
-          `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported; got: ${batchError}`
-        );
-      } else {
-        console.log('  ⚠️  No txId in receipt; falling back to whitelist-state verification only');
+        return;
       }
+      this.assertTest(
+        !batchCompleted && batchError.includes('TxStatus 6'),
+        `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (TxStatus 6); got: ${batchCompleted ? 'COMPLETED' : batchError}`
+      );
+      this.assertTest(
+        /NotSupported/.test(batchError),
+        `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported; got: ${batchError}`
+      );
 
       const nativeTargets = await this.getFunctionWhitelistTargetsAsOwner(this.NATIVE_TRANSFER_SELECTOR, 3, 1000);
       const listed = nativeTargets.some((t) => t.toLowerCase() === this.testTarget!.toLowerCase());

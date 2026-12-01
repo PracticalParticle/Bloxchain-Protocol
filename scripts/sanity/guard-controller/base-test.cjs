@@ -1661,6 +1661,62 @@ class BaseGuardControllerTest {
     }
 
     /**
+     * Remove target from whitelist using GuardController batch config
+     * @param {string} functionSelector - Function selector (hex string)
+     * @param {string} target - Target address to remove
+     * @param {string} signerPrivateKey - Private key of the signer (owner)
+     * @param {Object} broadcasterWallet - Wallet object for broadcaster
+     * @returns {Promise<Object>} Transaction receipt
+     */
+    async removeTargetFromWhitelist(functionSelector, target, signerPrivateKey, broadcasterWallet) {
+        const action = this.encodeGuardConfigAction(
+            this.GuardConfigActionType.REMOVE_TARGET_FROM_WHITELIST,
+            {
+                functionSelector,
+                target
+            }
+        );
+        return await this.executeGuardConfigBatch([action], signerPrivateKey, broadcasterWallet);
+    }
+
+    /**
+     * Raw execution returndata for a ledger txId from `TxExecutionResult(uint256,bytes)`.
+     * Prefer this over `TxRecord.resultHash` when asserting revert selectors.
+     * @param {Object} receipt
+     * @param {string|number|bigint} txId
+     * @returns {string} hex bytes (may be `0x`)
+     */
+    extractExecutionResultFromReceipt(receipt, txId) {
+        if (!receipt || !receipt.logs || receipt.logs.length === 0) {
+            return '0x';
+        }
+        const eventSignature = this.web3.utils.keccak256('TxExecutionResult(uint256,bytes)');
+        const wantId = BigInt(txId).toString();
+        for (const log of receipt.logs) {
+            if (!log.topics || log.topics[0] !== eventSignature || !log.topics[1]) {
+                continue;
+            }
+            try {
+                const logTxId = BigInt(log.topics[1]).toString();
+                if (logTxId !== wantId) {
+                    continue;
+                }
+                if (!log.data || log.data === '0x' || log.data.length <= 2) {
+                    return '0x';
+                }
+                const data = log.data.startsWith('0x') ? log.data.slice(2) : log.data;
+                // ABI: offset (32) + length (32) + bytes
+                const resultLen = parseInt(data.slice(64, 128), 16) * 2;
+                const resultBytes = data.slice(128, 128 + resultLen);
+                return resultLen > 0 ? `0x${resultBytes}` : '0x';
+            } catch (e) {
+                // continue
+            }
+        }
+        return '0x';
+    }
+
+    /**
      * Get contract ETH balance
      * @returns {Promise<string>} Balance in wei
      */
@@ -1933,26 +1989,33 @@ class BaseGuardControllerTest {
             broadcasterWallet
         );
         const txId = this.extractTxIdFromReceipt(receipt);
-        if (txId) {
-            const txRecord = await this.callContractMethod(this.contract.methods.getTransaction(txId));
-            const status = Number(txRecord && txRecord.status !== undefined ? txRecord.status : -1);
-            let result = txRecord ? txRecord.result : '0x';
-            if (Buffer.isBuffer(result) || Array.isArray(result)) {
-                result = '0x' + Buffer.from(result).toString('hex');
-            }
-            const errorSelector = typeof result === 'string' ? result.slice(0, 10).toLowerCase() : '';
-            const notSupported = this.web3.utils.keccak256('NotSupported()').slice(0, 10).toLowerCase();
+        if (!txId) {
             this.assertTest(
-                status === this.TxStatus.FAILED,
-                `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (expected status 6, actual: ${status})`
+                false,
+                'ADD under NATIVE_TRANSFER_SELECTOR: could not resolve transaction ID from receipt; cannot prove batch refusal'
             );
-            this.assertTest(
-                errorSelector === notSupported,
-                `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported (expected: ${notSupported}, actual: ${errorSelector || 'none'})`
-            );
-        } else {
-            console.log('  ⚠️  No txId in receipt; verifying whitelist state only');
+            return;
         }
+        const txRecord = await this.callContractMethod(this.contract.methods.getTransaction(txId));
+        const status = Number(txRecord && txRecord.status !== undefined ? txRecord.status : -1);
+        // Raw revert bytes live on TxExecutionResult — TxRecord.resultHash is only keccak256(returndata).
+        let result = this.extractExecutionResultFromReceipt(receipt, txId);
+        if (Buffer.isBuffer(result) || Array.isArray(result)) {
+            result = '0x' + Buffer.from(result).toString('hex');
+        }
+        if (typeof result !== 'string') {
+            result = '0x';
+        }
+        const errorSelector = result.length >= 10 ? result.slice(0, 10).toLowerCase() : '';
+        const notSupported = this.web3.utils.keccak256('NotSupported()').slice(0, 10).toLowerCase();
+        this.assertTest(
+            status === this.TxStatus.FAILED,
+            `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (expected status 6, actual: ${status})`
+        );
+        this.assertTest(
+            errorSelector === notSupported,
+            `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported (expected: ${notSupported}, actual: ${errorSelector || 'none'})`
+        );
         const listed = await this.isTargetWhitelistedForSelector(this.NATIVE_TRANSFER_SELECTOR, target);
         this.assertTest(!listed, `Refused ADD must not write a NATIVE_TRANSFER_SELECTOR row (listed: ${listed})`);
         console.log('  ✅ ADD under NATIVE_TRANSFER_SELECTOR refused (NotSupported)');
