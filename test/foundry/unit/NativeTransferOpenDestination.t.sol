@@ -46,7 +46,7 @@ contract NativeTransferOpenDestinationTest is CommonBase {
     }
 
     // ------------------------------------------------------------------
-    // L1: open native destinations
+    // Open native destinations
     // ------------------------------------------------------------------
 
     function test_NativeTransfer_SucceedsWithoutDestinationList() public {
@@ -75,7 +75,7 @@ contract NativeTransferOpenDestinationTest is CommonBase {
     }
 
     // ------------------------------------------------------------------
-    // L2: ADD refused
+    // ADD refused for native-transfer selector
     // ------------------------------------------------------------------
 
     function test_RevertWhen_AddNativeDestination() public {
@@ -92,7 +92,7 @@ contract NativeTransferOpenDestinationTest is CommonBase {
     }
 
     // ------------------------------------------------------------------
-    // L3: stale rows - remove allowed, execution still open
+    // Stale rows: remove allowed; execution still open
     // ------------------------------------------------------------------
 
     function test_StaleNativeRow_RemoveAllowed() public {
@@ -131,7 +131,7 @@ contract NativeTransferOpenDestinationTest is CommonBase {
     }
 
     // ------------------------------------------------------------------
-    // L4: attached-payment recipient and ERC-20 token lists unchanged
+    // Attached-payment recipient and ERC-20 token lists unchanged
     // ------------------------------------------------------------------
 
     function test_AttachedPaymentRecipient_StillGated() public {

@@ -1393,7 +1393,6 @@ library EngineBlox {
         bytes4 functionSelector,
         address target
     ) public {
-        // uint32 compare: same check as bytes4 equality, smaller via-IR bytecode (EIP-170 headroom).
         if (uint32(functionSelector) == uint32(NATIVE_TRANSFER_SELECTOR)) {
             revert SharedValidation.NotSupported();
         }
