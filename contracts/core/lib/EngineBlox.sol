@@ -1395,10 +1395,12 @@ library EngineBlox {
         bytes4 functionSelector,
         address target
     ) public {
+        SharedValidation.validateNotZeroAddress(target);
+
+        // Native transfer selector is not whitelist-gated
         if (uint32(functionSelector) == uint32(NATIVE_TRANSFER_SELECTOR)) {
             revert SharedValidation.NotSupported();
         }
-        SharedValidation.validateNotZeroAddress(target);
 
         // Function selector must be registered in the schema set
         if (!self.supportedFunctionsSet.contains(bytes32(functionSelector))) {
