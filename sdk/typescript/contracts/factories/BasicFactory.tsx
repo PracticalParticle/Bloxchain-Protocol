@@ -38,13 +38,12 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   (CREATE2) send with `options.gas` when the caller sets it, otherwise the
  *   `sendGasLimit` passed at construction (`basicFactorySendGasLimit(network)`),
  *   otherwise the EIP-7825 cap (`16777216`).
- * - **Gas, known limitation (M-1):** a mint *uses* about 16.14M gas but needs about 16.67M
- *   *available*, because `initialize` only receives 63/64 of the gas at each nested call. Under
- *   the EIP-7825 cap (Osaka) that leaves about 108k of limit headroom, so only a **direct EOA**
- *   call fits. A contract caller in front of the factory (Safe or another smart-contract wallet,
- *   ERC-4337, a forwarder, a multicall) needs more than `2^24` and fails on cap-enforcing
- *   networks. Never size the send from gas used. Glamsterdam is expected to relieve this where
- *   it is live; it is not fixed until then.
+ * - **Gas (dual regime):** Pass the resolved send limit via
+ *   `basicFactorySendGasLimit(network)` (shared catalog EIP-7825 ~16.7M; network overlay
+ *   `sendWithGasLimit` where Glamsterdam / live raised-tx-gas applies, e.g. Sepolia ~100M).
+ *   Pre-flight `simulateContract` uses the **same** gas as the send (SPEC-2026-0202). Never
+ *   size the send from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M
+ *   *available* for nested EIP-150, so only a **direct EOA** call fits under `2^24`.
  * - **Self-owner:** the sender must be the owner, so `options.from` must equal
  *   `params.initialOwner`; otherwise the factory reverts `RestrictedOwner(caller, owner)`. The
  *   wrapper checks this before any RPC call and throws. Broadcaster and recovery may still be
@@ -232,10 +231,18 @@ export class BasicFactory {
     }
 
     try {
+      // Resolve send gas before pre-flight so simulateContract and writeContract share one limit
+      // (catalog raised-gas nets / Glamsterdam need ≫ eth_call default; SPEC-2026-0202 F1).
+      request.gas =
+        options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
+
       const simulationMode = options.simulationMode ?? 'strict';
       if (simulationMode !== 'skip') {
         try {
-          await this.client.simulateContract({ ...request, account: request.account ?? this.walletClient.account });
+          await this.client.simulateContract({
+            ...request,
+            account: request.account ?? this.walletClient.account,
+          });
         } catch (simulateError) {
           if (simulationMode === 'strict') throw simulateError;
           // eslint-disable-next-line no-console
@@ -243,8 +250,6 @@ export class BasicFactory {
         }
       }
 
-      request.gas =
-        options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
       if (options.gasPrice !== undefined && options.gasPrice !== '') {
         const maxFee = BigInt(String(options.gasPrice));
         const oneGwei = parseGwei('1');

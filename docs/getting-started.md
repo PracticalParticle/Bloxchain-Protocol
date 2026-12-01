@@ -326,27 +326,41 @@ ask for more than `2^24`:
   implies) is correct as gas *used*, not as the limit a sender needs.
 - **A network whose block or per-transaction gas limit is below about 16.7M** cannot mint even
   directly.
-- **Expected relief: Glamsterdam.** The limitation is expected to ease on networks where the
-  Glamsterdam upgrade is live. It is **not fixed** until then; treat EOA-direct as the only
-  supported mint on every cap-enforcing network.
+- **Dual regime (SPEC-2026-0202).** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only
+  (M-1). The shared catalog `BasicFactory.gas` stays at that cap. Where Glamsterdam (or other
+  raised-tx-gas) is live, a **network overlay** raises `networks.<name>.gas.BasicFactory`
+  `sendWithGasLimit` / `maxTxGas` (e.g. Sepolia 100M). Always pass
+  `basicFactorySendGasLimit(network)` into `BasicFactory`; pre-flight simulation uses that same
+  gas. Do not hard-code Sepolia.
 
 The factory and implementation have no settings, so changing this means a new implementation
 or factory. This is a known limitation of the BasicAccount + BasicFactory stack (M-1).
 
-General gas rules for the mint, in order of importance (where EIP-7825 applies):
+General gas rules for the mint, in order of importance (both regimes):
 
-1. **Send an explicit gas limit at the cap**, not an estimate. The SDK wrappers do this by
-   default (`GAS_ENVELOPE.cloneSendGasLimit`). On networks without EIP-7825, use that
-   network's effective transaction gas limit instead of assuming `2^24`.
+1. **Send an explicit gas limit from the catalog**, not an estimate. Pass
+   `basicFactorySendGasLimit(network)` to the `BasicFactory` constructor: `2^24`
+   (`GAS_ENVELOPE.cloneSendGasLimit`) on cap-enforcing networks, the raised
+   `sendWithGasLimit` where the catalog declares one. Without it the wrapper falls back to
+   `2^24`.
 2. **Fail loudly below the floor.** An estimate well under ~15 M means the estimator never
    priced the clone: a public node without a state override answers "insufficient funds"
    rather than a number, and an estimate that comes back exactly *at* the cap was clamped.
    `assertGasEnvelope` treats both as errors.
 3. **Simulation does not size gas.** `simulationMode` proves the call is revert-free and
-   nothing more.
+   nothing more. The wrapper runs the pre-flight at the **same** gas it sends (`options.gas`,
+   else the constructor `sendGasLimit`, else `2^24`), so a raised-gas mint is not
+   false-negatived by a low default `eth_call` gas. The default stays `'strict'`;
+   `'warn-only'` and `'skip'` are escapes, never a per-network default.
 4. **A lab chain that has not implemented EIP-7825 will accept more**, which is how this
-   passes locally and fails on Sepolia. A lab run also hides M-1: a contract caller that
-   works there fails on a cap-enforcing network.
+   passes locally and fails on a cap-enforcing network. A lab run also hides M-1: a contract
+   caller that works there fails on a cap-enforcing network.
+5. **On a raised-gas network, the RPC is part of the path.** Some public gateways cap
+   `eth_call` gas below the mint (the pre-flight reverts even at the catalog gas), and some
+   reject `eth_sendRawTransaction` above their own limit ("Request exceeds defined limit").
+   These are gateway limits, not network limits: keep the catalog `sendWithGasLimit` and use
+   an RPC that accepts it. Where no single RPC does both, give the wrapper a `PublicClient`
+   on an RPC that simulates at that gas and a `WalletClient` on one that accepts the send.
 
 ```typescript
 import { MAX_TX_GAS, GAS_ENVELOPE, assertUnderMaxTxGas } from '@bloxchain/sdk';

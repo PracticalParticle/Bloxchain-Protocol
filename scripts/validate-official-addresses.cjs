@@ -57,7 +57,10 @@ function isIsoDate(value) {
 
 function validateFactoryGas(where, row, contractName) {
   if (!row.gas || typeof row.gas.maxTxGas !== 'number') {
-    error(where, `a factory row must declare gas.maxTxGas (EIP-7825 per-tx cap for the network)`);
+    error(
+      where,
+      `a factory row must declare gas.maxTxGas (network per-tx rejection ceiling: EIP-7825 2^24 on capped nets, or the raised catalog envelope where Glamsterdam / live raised-tx-gas applies)`
+    );
     return;
   }
   const { cloneBloxObserved, sendWithGasLimit, maxTxGas } = row.gas;
@@ -77,25 +80,19 @@ function validateFactoryGas(where, row, contractName) {
       `gas.cloneBloxObserved must be a positive safe integer or null (got ${JSON.stringify(cloneBloxObserved)})`
     );
   } else if (isPositiveSafeInteger(maxTxGas) && !(cloneBloxObserved < maxTxGas)) {
-    // Polygon DET can exceed 2^24 on that chain; warn rather than fail when observed >= max.
-    if (contractName === 'BasicFactory' && cloneBloxObserved >= maxTxGas) {
-      warn(
-        where,
-        `gas.cloneBloxObserved (${cloneBloxObserved}) is not strictly less than gas.maxTxGas (${maxTxGas}); some L2s need a higher send limit than the EIP-7825 L1 cap.`
-      );
-    } else {
-      error(
-        where,
-        `gas.cloneBloxObserved (${cloneBloxObserved}) must be strictly less than gas.maxTxGas (${maxTxGas})`
-      );
-    }
+    error(
+      where,
+      `gas.cloneBloxObserved (${cloneBloxObserved}) must be strictly less than gas.maxTxGas (${maxTxGas})`
+    );
   }
   if (!isPositiveSafeInteger(sendWithGasLimit)) {
     error(
       where,
       `gas.sendWithGasLimit must be a positive safe integer (got ${JSON.stringify(sendWithGasLimit)})`
     );
-  } else if (isPositiveSafeInteger(maxTxGas) && sendWithGasLimit > maxTxGas && contractName !== 'BasicFactory') {
+  } else if (isPositiveSafeInteger(maxTxGas) && sendWithGasLimit > maxTxGas) {
+    // Dual regime (SPEC-2026-0202): send envelope must not exceed the declared ceiling
+    // (2^24 on Osaka-capped nets; raised maxTxGas on Glamsterdam / live raised-tx-gas nets).
     error(where, `gas.sendWithGasLimit (${sendWithGasLimit}) exceeds gas.maxTxGas (${maxTxGas})`);
   }
 }

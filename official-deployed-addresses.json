@@ -63,10 +63,10 @@
         "artifact": "artifacts/BasicFactory.json",
         "cloneTarget": "BasicAccount",
         "gas": {
-          "cloneBloxObserved": 76713547,
-          "sendWithGasLimit": 100000000,
+          "cloneBloxObserved": 16269478,
+          "sendWithGasLimit": 16777216,
           "maxTxGas": 16777216,
-          "notes": "Glamsterdam Sepolia DET mint observed ~76.7M; send with DEPLOY_MINT_GAS_LIMIT ≥ 80000000 there. L2 CreateX-matched nets stay near 2^24."
+          "notes": "EIP-7825 cap-era catalog default (2^24). Observed ~16.27M on Arb Sepolia createx-v1.1.0. Raised-tx-gas nets (e.g. Glamsterdam Sepolia) set networks.<name>.gas.BasicFactory — never raise this shared row (SPEC-2026-0202 F3)."
         }
       }
     }
@@ -79,7 +79,15 @@
       "explorer": "https://sepolia.etherscan.io",
       "declaredIn": "README.md#official-createx-catalog",
       "mirroredAt": "2026-12-01",
-      "notes": "Wave A createx-v1.1.0 (SPEC-2026-0198)"
+      "notes": "Wave A createx-v1.1.0 (SPEC-2026-0198). Glamsterdam raised-tx-gas — see gas.BasicFactory.",
+      "gas": {
+        "BasicFactory": {
+          "cloneBloxObserved": 76742295,
+          "sendWithGasLimit": 100000000,
+          "maxTxGas": 100000000,
+          "notes": "Glamsterdam Sepolia: EIP-7825 2^24 no longer binds. DET mint observed ~76.7M; sendWithGasLimit/maxTxGas = 100M network overlay. SDK simulate+send must use this sendWithGasLimit (SPEC-2026-0202 F3)."
+        }
+      }
     },
     "base-sepolia": {
       "chainId": 84532,

@@ -162,13 +162,15 @@ check(
   ['SecureOwnableDefinitions', 'RuntimeRBACDefinitions', 'GuardControllerDefinitions'].every((c) => isAddress(catalog[c]?.address))
 );
 const gas = catalog.BasicFactory?.gas ?? {};
-// Glamsterdam Sepolia DET mint observes ≫ Osaka maxTxGas (2^24); envelope is sendWithGasLimit.
+// Dual regime (SPEC-2026-0202): observed < sendWithGasLimit <= maxTxGas (raised on Glamsterdam; 2^24 on capped nets).
 check(
   'catalog clone gas envelope',
   typeof gas.sendWithGasLimit === 'number' &&
+    typeof gas.maxTxGas === 'number' &&
     Number.isFinite(gas.cloneBloxObserved) &&
-    gas.cloneBloxObserved <= gas.sendWithGasLimit,
-  \`\${gas.cloneBloxObserved} <= sendWithGasLimit \${gas.sendWithGasLimit} (maxTxGas \${gas.maxTxGas})\`
+    gas.cloneBloxObserved < gas.sendWithGasLimit &&
+    gas.sendWithGasLimit <= gas.maxTxGas,
+  \`\${gas.cloneBloxObserved} < send \${gas.sendWithGasLimit} <= maxTxGas \${gas.maxTxGas}\`
 );
 const knownCatalogIds = new Set(
   [official.catalog?.id, ...Object.keys(official.archivedCatalogs ?? {})].filter(Boolean),
