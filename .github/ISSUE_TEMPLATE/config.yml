@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions, ideas, and design talk
+    url: https://github.com/PracticalParticle/Bloxchain-Protocol/discussions
+    about: Use Discussions for help, brainstorming, and open-ended feedback (including Platform UX). Do not open an issue for questions.
+  - name: Security vulnerability
+    url: https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/SECURITY.md
+    about: Report vulnerabilities privately per SECURITY.md (security@particlecs.com). Never use a public issue or discussion.
