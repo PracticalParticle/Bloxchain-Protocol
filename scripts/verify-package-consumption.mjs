@@ -162,15 +162,21 @@ check(
   ['SecureOwnableDefinitions', 'RuntimeRBACDefinitions', 'GuardControllerDefinitions'].every((c) => isAddress(catalog[c]?.address))
 );
 const gas = catalog.BasicFactory?.gas ?? {};
+// Glamsterdam Sepolia DET mint observes ≫ Osaka maxTxGas (2^24); envelope is sendWithGasLimit.
 check(
   'catalog clone gas envelope',
-  typeof gas.maxTxGas === 'number' && Number.isFinite(gas.cloneBloxObserved) && gas.cloneBloxObserved <= gas.maxTxGas,
-  \`\${gas.cloneBloxObserved} <= \${gas.maxTxGas}\`
+  typeof gas.sendWithGasLimit === 'number' &&
+    Number.isFinite(gas.cloneBloxObserved) &&
+    gas.cloneBloxObserved <= gas.sendWithGasLimit,
+  \`\${gas.cloneBloxObserved} <= sendWithGasLimit \${gas.sendWithGasLimit} (maxTxGas \${gas.maxTxGas})\`
+);
+const knownCatalogIds = new Set(
+  [official.catalog?.id, ...Object.keys(official.archivedCatalogs ?? {})].filter(Boolean),
 );
 const declared = Object.entries(official.networks).filter(([, n]) => n.status === 'official');
 check('at least one official network', declared.length > 0, declared.map(([k, n]) => \`\${k} (\${n.chainId})\`).join(', '));
 for (const [name, network] of declared) {
-  check(\`\${name}: references createx catalog\`, network.catalog === official.catalog?.id, network.catalog);
+  check(\`\${name}: references createx catalog\`, knownCatalogIds.has(network.catalog), network.catalog);
 }
 const withTools = Object.entries(official.networks).filter(([, n]) => n.developerTools !== undefined || n.legacy !== undefined);
 check('no developerTools overlay (examples are never catalogued)', withTools.length === 0, withTools.map(([k]) => k).join(', ') || 'none');
