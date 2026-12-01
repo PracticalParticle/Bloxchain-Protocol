@@ -552,6 +552,8 @@ Validates that the target address is whitelisted for the given function selector
      Reverts if `target` is the zero address (`validateNotZeroAddress`) first.
      Reverts if `functionSelector` is not registered in `supportedFunctionsSet` (no silent skip).
      Internal contract calls (`target == address(this)`) are always allowed once the selector is registered.
+     `NATIVE_TRANSFER_SELECTOR` destinations are open once the selector is registered: the destination is a
+     payee, not a call target, so it is not whitelist-gated (any rows left under that key are ignored).
 
 **Parameters:**
 - `` (): The SecureOperationState to check.

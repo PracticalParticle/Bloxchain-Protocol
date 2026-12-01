@@ -218,7 +218,7 @@ console.log('Whitelisted targets:', targets)
 
 **Note**: The whitelist is per-function-selector. Multiple functions can have different whitelists.
 
-**Pending transactions and delisting:** The core engine re-validates the stored execution target against the whitelist when **cancelling** or **completing** a pending tx. If you **`REMOVE_TARGET_FROM_WHITELIST`** while matching txs are still **PENDING**, cancel and finalize paths revert until that target is whitelisted again. **Operational mitigation:** (1) clear or cancel pendings **before** delisting, or (2) temporarily **`ADD_TARGET_TO_WHITELIST`** the same target, cancel or run the approve/execute path to completion, then remove the target again.
+**Pending transactions and delisting:** The core engine re-validates the stored execution target against the whitelist when **cancelling** or **completing** a pending tx (native-transfer destinations excepted — they are not whitelist-gated). If you **`REMOVE_TARGET_FROM_WHITELIST`** while matching txs are still **PENDING**, cancel and finalize paths revert until that target is whitelisted again. **Operational mitigation:** (1) clear or cancel pendings **before** delisting, or (2) temporarily **`ADD_TARGET_TO_WHITELIST`** the same target, cancel or run the approve/execute path to completion, then remove the target again.
 
 **Pending transactions and `UNREGISTER_FUNCTION`:** Unregistering removes the execution selector from the supported-function set. Pending txs that still reference that selector then fail **`_validateTargetWhitelist`** with **`ResourceNotFound`** on cancel/complete until the function is **registered again** (`registerFunction`) and whitelist policy is restored as needed. Prefer **no pending txs** for that selector before unregister, or use **re-register → cancel/complete → unregister**.
 
@@ -352,6 +352,7 @@ if (!targets.includes(targetAddress)) {
 **`target == address(this)` (engine vs `GuardController`):**
 
 - **`EngineBlox._validateTargetWhitelist`:** Once the **execution selector** is registered, **`TxParams.target == address(this)`** is **always allowed** and **does not** require `address(this)` to appear in `functionTargetWhitelist[executionSelector]`. That supports **internal / composed** execution (macros, vault logic on the same contract) without bloating every whitelist with the state machine’s own address. **RBAC** (who may request/approve/execute) still applies; the whitelist is not the only control plane.
+- **Native-transfer destinations are open:** For **`NATIVE_TRANSFER_SELECTOR`**, the engine checks the destination is non-zero and the selector is registered, then returns — there is **no** destination whitelist. The destination is a payee, not a call target (empty calldata). **`ADD_TARGET_TO_WHITELIST`** under `NATIVE_TRANSFER_SELECTOR` reverts **`NotSupported`**; **`REMOVE_TARGET_FROM_WHITELIST`** still works to clear stale rows, and any leftover rows are ignored. Who may receive native value is policy for modules / RBAC, not the guard whitelist.
 - **Attached payouts:** Recipient and ERC20 token contracts are still validated under **`ATTACHED_PAYMENT_RECIPIENT_SELECTOR`** / **`ERC20_TRANSFER_SELECTOR`** when amounts are non-zero.
 - **`GuardController` public entrypoints:** In addition to the engine, **`_validateNotInternalFunction`** blocks **`target == address(this)`** unless the **execution selector** is an allowed **system macro** selector (e.g. native transfer–class flows). So arbitrary “call any internal selector on self” is **not** exposed through the standard `GuardController` execute paths, while the engine’s whitelist rule remains as documented above for other integrations.
 
@@ -364,7 +365,7 @@ if (!targets.includes(targetAddress)) {
 
 **ERC20 token model (attached payouts):** The engine transfers the **nominal** `erc20TokenAmount` via `safeTransfer` and does **not** verify recipient **credits** against balance deltas. **Fee-on-transfer, deflationary, rebasing, or otherwise non-standard ERC20 tokens are not supported** for attached payments—use conventional tokens only, or you risk accounting mismatch and disputes.
 
-Primary execution still uses `TxParams.target` whitelisted under the **execution** function selector (e.g. mint, `NATIVE_TRANSFER_SELECTOR`).
+Primary execution still uses `TxParams.target` whitelisted under the **execution** function selector (e.g. mint). `NATIVE_TRANSFER_SELECTOR` is the exception: its destination is not whitelist-gated (see above).
 
 ### **2. Function Schema Protection**
 
@@ -407,7 +408,7 @@ GuardController supports native token (ETH) transfers:
 
 ```typescript
 // Use special selector for native transfers
-const NATIVE_TRANSFER_SELECTOR = '0x58e2cfdb' // __bloxchain_native_transfer__
+const NATIVE_TRANSFER_SELECTOR = '0xd8cb519d' // bytes4(keccak256("__bloxchain_native_transfer__()"))
 
 const metaTx = await guardController.generateUnsignedMetaTransactionForNew(
   signerAddress,
@@ -422,6 +423,8 @@ const metaTx = await guardController.generateUnsignedMetaTransactionForNew(
 
 // Sign and execute
 ```
+
+`recipientAddress` does **not** need a whitelist entry: native-transfer destinations are open (non-zero only), and adding one under `NATIVE_TRANSFER_SELECTOR` reverts `NotSupported`. RBAC on the selector still decides who may request, approve, or sign. Do not pass native payees as `targets` to `flowReadiness` — it reads the generic whitelist and would report them as missing.
 
 > Design note: `NATIVE_TRANSFER_SELECTOR` is a convenience path for ETH-only transfers (empty params).
 > Non-native selectors may still intentionally forward ETH to payable targets for edge-case workflows; default practice is to keep `value = 0` for standard function calls.
