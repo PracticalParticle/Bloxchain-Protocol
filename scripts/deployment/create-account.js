@@ -149,9 +149,24 @@ function chainFor(chainId, name, rpc) {
   };
 }
 
-function gasLimitFor(official, networkKey) {
+/** Resolve the CreateX catalog contracts for a network (current or archived). */
+function catalogContractsForNetwork(official, networkKey) {
+  const catalogId = official.networks[networkKey]?.catalog;
+  if (!catalogId || typeof catalogId !== "string") return null;
+  if (official.catalog?.id === catalogId) return official.catalog.contracts ?? null;
+  if (
+    official.archivedCatalogs &&
+    typeof official.archivedCatalogs === "object" &&
+    Object.hasOwn(official.archivedCatalogs, catalogId)
+  ) {
+    return official.archivedCatalogs[catalogId]?.contracts ?? null;
+  }
+  return null;
+}
+
+function gasLimitFor(official, networkKey, catalogContracts) {
   const overlay = official.networks[networkKey]?.gas?.BasicFactory?.sendWithGasLimit;
-  const catalog = official.catalog?.contracts?.BasicFactory?.gas?.sendWithGasLimit;
+  const catalog = catalogContracts?.BasicFactory?.gas?.sendWithGasLimit;
   const limit = overlay ?? catalog ?? 16777216;
   return BigInt(limit);
 }
@@ -230,11 +245,6 @@ async function main() {
   }
 
   const official = JSON.parse(fs.readFileSync(OFFICIAL_FILE, "utf8"));
-  const factoryAddress = official.catalog?.contracts?.BasicFactory?.address;
-  const accountAddress = official.catalog?.contracts?.BasicAccount?.address;
-  if (!isAddress(factoryAddress) || !isAddress(accountAddress)) {
-    fail("Catalog is missing BasicFactory or BasicAccount.");
-  }
 
   const { keys, text } = listNetworks(official);
   const sepoliaNumber = String(Math.max(1, keys.indexOf(SEPOLIA_KEY) + 1));
@@ -249,6 +259,21 @@ async function main() {
 
   const network = official.networks[networkKey];
   const networkLabel = labelFor(networkKey);
+  const catalogContracts = catalogContractsForNetwork(official, networkKey);
+  if (!catalogContracts) {
+    fail(
+      `${networkLabel} catalog ${JSON.stringify(network.catalog)} is missing from official-deployed-addresses.json ` +
+        `(current catalog.id or archivedCatalogs).`,
+    );
+  }
+  const factoryAddress = catalogContracts.BasicFactory?.address;
+  const accountAddress = catalogContracts.BasicAccount?.address;
+  if (!isAddress(factoryAddress) || !isAddress(accountAddress)) {
+    fail(
+      `${networkLabel} catalog ${JSON.stringify(network.catalog)} is missing BasicFactory or BasicAccount addresses.`,
+    );
+  }
+  console.log(`\nUsing catalog ${network.catalog} for ${networkLabel}.`);
 
   let rpc = "";
   const envRpc = process.env.DEPLOY_RPC_URL;
@@ -396,7 +421,7 @@ async function main() {
     : `new address, time-lock ${dayCount} day${dayCount === 1n ? "" : "s"}`;
   target = factoryAddress;
   abi = BASIC_FACTORY_ABI;
-  const gas = gasLimitFor(official, networkKey);
+  const gas = gasLimitFor(official, networkKey, catalogContracts);
   console.log(`\n   Factory: ${factoryAddress}`);
   console.log(`   BasicAccount implementation: ${accountAddress}`);
   if (deterministic) {

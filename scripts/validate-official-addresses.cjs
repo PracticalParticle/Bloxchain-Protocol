@@ -206,10 +206,11 @@ function validateCatalog(data) {
 }
 
 function validateArchivedCatalogs(data) {
-  if (data.archivedCatalogs === undefined) return;
+  const pendingByCatalog = {};
+  if (data.archivedCatalogs === undefined) return pendingByCatalog;
   if (!data.archivedCatalogs || typeof data.archivedCatalogs !== 'object') {
     error('archivedCatalogs', 'must be an object when present');
-    return;
+    return pendingByCatalog;
   }
   for (const [id, archived] of Object.entries(data.archivedCatalogs)) {
     if (!archived || typeof archived !== 'object') {
@@ -224,28 +225,46 @@ function validateArchivedCatalogs(data) {
     }
     if (!archived.contracts || typeof archived.contracts !== 'object') {
       error(`archivedCatalogs.${id}.contracts`, 'must be an object');
+      pendingByCatalog[id] = CATALOG_REQUIRED.slice();
       continue;
     }
+    const pending = [];
     for (const name of CATALOG_REQUIRED) {
       if (!(name in archived.contracts)) {
         error(`archivedCatalogs.${id}.contracts`, `missing required contract row: ${name}`);
+        pending.push(name);
         continue;
       }
-      validateContract(`archivedCatalogs.${id}.contracts.${name}`, name, archived.contracts[name]);
+      const { declared } = validateContract(
+        `archivedCatalogs.${id}.contracts.${name}`,
+        name,
+        archived.contracts[name]
+      );
+      if (!declared) pending.push(name);
     }
+    for (const name of Object.keys(archived.contracts)) {
+      if (!CATALOG_REQUIRED.includes(name)) {
+        validateContract(`archivedCatalogs.${id}.contracts.${name}`, name, archived.contracts[name]);
+      }
+    }
+    pendingByCatalog[id] = pending;
   }
+  return pendingByCatalog;
 }
 
 function resolveCatalogForNetwork(data, networkCatalogId) {
   if (data.catalog && data.catalog.id === networkCatalogId) {
     return { id: data.catalog.id, contracts: data.catalog.contracts };
   }
-  const archived =
-    data.archivedCatalogs && typeof data.archivedCatalogs === 'object'
-      ? data.archivedCatalogs[networkCatalogId]
-      : null;
-  if (archived && typeof archived === 'object') {
-    return { id: networkCatalogId, contracts: archived.contracts };
+  if (
+    data.archivedCatalogs &&
+    typeof data.archivedCatalogs === 'object' &&
+    Object.hasOwn(data.archivedCatalogs, networkCatalogId)
+  ) {
+    const archived = data.archivedCatalogs[networkCatalogId];
+    if (archived && typeof archived === 'object') {
+      return { id: networkCatalogId, contracts: archived.contracts };
+    }
   }
   return null;
 }
@@ -381,11 +400,12 @@ function main() {
   const seenChainIds = new Map();
   const pendingByNetwork = {};
   let catalogPending = [];
+  let archivedPendingByCatalog = {};
 
   if (format === EXPECTED_FORMAT) {
     const result = validateCatalog(data);
     catalogPending = result.pending;
-    validateArchivedCatalogs(data);
+    archivedPendingByCatalog = validateArchivedCatalogs(data);
     for (const [networkName, network] of Object.entries(data.networks)) {
       if (onlyNetwork && networkName !== onlyNetwork) continue;
       const { pending } = validateNetworkV2(networkName, network, data, seenChainIds);
@@ -409,13 +429,24 @@ function main() {
       );
     } else if (network.status !== 'official') {
       error(`networks.${requireOfficial}`, `status is ${network.status}, expected official`);
-    } else if (format === EXPECTED_FORMAT && catalogPending.length > 0) {
-      error('catalog', `still has pending rows: ${catalogPending.join(', ')}`);
-    } else if ((pendingByNetwork[requireOfficial] ?? []).length > 0) {
-      error(
-        `networks.${requireOfficial}`,
-        `still has pending rows: ${pendingByNetwork[requireOfficial].join(', ')}`
-      );
+    } else if (format === EXPECTED_FORMAT) {
+      const resolved = resolveCatalogForNetwork(data, network.catalog);
+      const resolvedPending =
+        resolved && data.catalog && resolved.id === data.catalog.id
+          ? catalogPending
+          : archivedPendingByCatalog[network.catalog] ?? [];
+      if (resolvedPending.length > 0) {
+        error(
+          `catalog ${JSON.stringify(network.catalog)}`,
+          `still has pending rows: ${resolvedPending.join(', ')}`
+        );
+      }
+      if ((pendingByNetwork[requireOfficial] ?? []).length > 0) {
+        error(
+          `networks.${requireOfficial}`,
+          `still has pending rows: ${pendingByNetwork[requireOfficial].join(', ')}`
+        );
+      }
     }
   }
 
@@ -434,6 +465,13 @@ function main() {
         : 0;
     if (archivedCount > 0) {
       console.log(`✅ archivedCatalogs: ${archivedCount} historical catalog(s)`);
+      for (const [id, pending] of Object.entries(archivedPendingByCatalog)) {
+        if (pending.length > 0) {
+          console.log(
+            `⏳ archivedCatalogs.${id}: ${CATALOG_REQUIRED.length - pending.length}/${CATALOG_REQUIRED.length} declared, pending: ${pending.join(', ')}`
+          );
+        }
+      }
     }
     console.log(`✅ networks: ${Object.keys(pendingByNetwork).length} supported chain(s) reference a known catalog`);
     for (const networkName of Object.keys(pendingByNetwork)) {
