@@ -821,31 +821,15 @@ class GuardControllerTests extends BaseGuardControllerTest {
                 `Contract has sufficient balance for withdrawal (expected: >= ${this.web3.utils.fromWei(expectedMinContractBalance.toString(), 'ether')} ETH, actual: ${this.web3.utils.fromWei(actualContractBalance.toString(), 'ether')} ETH). Deposit test must succeed first.`
             );
             
-            // Before withdrawing, we need to whitelist the owner wallet address for NATIVE_TRANSFER_SELECTOR
-            // This is required by GuardController's target whitelist security feature
-            console.log('  📝 Whitelisting owner wallet for NATIVE_TRANSFER_SELECTOR...');
-            
-            // Get owner and broadcaster wallets
+            // Native-transfer destinations are open: the owner wallet is NOT whitelisted
+            // under NATIVE_TRANSFER_SELECTOR, and the withdraw must still succeed.
             const ownerPrivateKey = this.getRoleWallet('owner');
             const broadcasterWallet = this.getRoleWalletObject('broadcaster');
-            
-            try {
-                await this.addTargetToWhitelist(
-                    this.NATIVE_TRANSFER_SELECTOR,
-                    ownerWallet.address,
-                    ownerPrivateKey,
-                    broadcasterWallet
-                );
-            } catch (error) {
-                // If target is already whitelisted, that's fine - continue
-                if (error.message.includes('ItemAlreadyExists') || error.message.includes('already whitelisted')) {
-                    console.log('  ℹ️  Target already whitelisted, continuing...');
-                } else {
-                    throw error;
-                }
-            }
-            
-            console.log('  📝 Executing ETH transfer via requestAndApproveExecution...');
+
+            // Confirm ADD under NATIVE_TRANSFER_SELECTOR is refused (NotSupported)
+            await this.assertNativeDestinationAddRefused(ownerWallet.address, ownerPrivateKey, broadcasterWallet);
+
+            console.log('  📝 Executing ETH transfer via requestAndApproveExecution (destination not whitelisted)...');
             let receipt;
             try {
                 receipt = await this.executeEthTransfer(

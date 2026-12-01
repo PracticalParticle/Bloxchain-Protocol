@@ -97,7 +97,6 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Whitelist common targets for fuzz tests
         _whitelistTarget(address(mockTarget), executeSelector);
         _whitelistTarget(address(reentrancyTarget), maliciousSelector);
-        _whitelistTarget(address(testAccount), EngineBlox.NATIVE_TRANSFER_SELECTOR);
         _whitelistTarget(address(revertingTarget), alwaysRevertsSelector);
         _whitelistTarget(address(storageWriter), executeSelector);
     }

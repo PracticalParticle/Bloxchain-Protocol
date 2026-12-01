@@ -1842,7 +1842,7 @@ class BaseGuardControllerTest {
      * - Function schema registered for "__bloxchain_native_transfer__()" / "NATIVE_TRANSFER"
      * - OWNER_ROLE has SIGN_META_REQUEST_AND_APPROVE permission (sign only)
      * - BROADCASTER_ROLE has EXECUTE_META_REQUEST_AND_APPROVE permission (execute only)
-     * - Contract address whitelisted as a valid target for the selector
+     * Native-transfer destinations need no whitelist entry (open; ADD is refused).
      *
      * IMPORTANT: On @Branch, EngineBlox enforces that a single role must not contain both
      * SIGN_* and EXECUTE_* meta-tx permissions for the same selector (ConflictingMetaTxPermissions).
@@ -1915,27 +1915,47 @@ class BaseGuardControllerTest {
             );
         }
 
-        // 4) Ensure contract address is whitelisted as a valid target for NATIVE_TRANSFER_SELECTOR
-        const contractWhitelisted = await this.isTargetWhitelistedForSelector(nativeSelector, this.contractAddress);
-        if (!contractWhitelisted) {
-            const ownerPrivateKey = this.getRoleWallet('owner');
-            const broadcasterWallet = this.getRoleWalletObject('broadcaster');
+        // No whitelist step: native-transfer destinations are open in EngineBlox and
+        // ADD under NATIVE_TRANSFER_SELECTOR reverts NotSupported.
+    }
 
-            console.log('  🔧 ensureNativeTransferSchemaAndPermissions: whitelisting contract address for NATIVE_TRANSFER_SELECTOR...');
-            try {
-                await this.addTargetToWhitelist(
-                    nativeSelector,
-                    this.contractAddress,
-                    ownerPrivateKey,
-                    broadcasterWallet
-                );
-            } catch (error) {
-                const msg = (error && error.message) ? String(error.message) : '';
-                if (!msg.includes('ItemAlreadyExists') && !msg.includes('already whitelisted')) {
-                    throw error;
-                }
+    /**
+     * Assert that ADD under NATIVE_TRANSFER_SELECTOR is refused: the guard config batch
+     * must end FAILED (6) with NotSupported, and no whitelist row may be written.
+     * @param {string} target - Destination the ADD tries to list
+     */
+    async assertNativeDestinationAddRefused(target, signerPrivateKey, broadcasterWallet) {
+        console.log('  📝 ADD native destination (expected: NotSupported)...');
+        const receipt = await this.addTargetToWhitelist(
+            this.NATIVE_TRANSFER_SELECTOR,
+            target,
+            signerPrivateKey,
+            broadcasterWallet
+        );
+        const txId = this.extractTxIdFromReceipt(receipt);
+        if (txId) {
+            const txRecord = await this.callContractMethod(this.contract.methods.getTransaction(txId));
+            const status = Number(txRecord && txRecord.status !== undefined ? txRecord.status : -1);
+            let result = txRecord ? txRecord.result : '0x';
+            if (Buffer.isBuffer(result) || Array.isArray(result)) {
+                result = '0x' + Buffer.from(result).toString('hex');
             }
+            const errorSelector = typeof result === 'string' ? result.slice(0, 10).toLowerCase() : '';
+            const notSupported = this.web3.utils.keccak256('NotSupported()').slice(0, 10).toLowerCase();
+            this.assertTest(
+                status === this.TxStatus.FAILED,
+                `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (expected status 6, actual: ${status})`
+            );
+            this.assertTest(
+                errorSelector === notSupported,
+                `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported (expected: ${notSupported}, actual: ${errorSelector || 'none'})`
+            );
+        } else {
+            console.log('  ⚠️  No txId in receipt; verifying whitelist state only');
         }
+        const listed = await this.isTargetWhitelistedForSelector(this.NATIVE_TRANSFER_SELECTOR, target);
+        this.assertTest(!listed, `Refused ADD must not write a NATIVE_TRANSFER_SELECTOR row (listed: ${listed})`);
+        console.log('  ✅ ADD under NATIVE_TRANSFER_SELECTOR refused (NotSupported)');
     }
 
     /**

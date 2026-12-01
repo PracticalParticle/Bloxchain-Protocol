@@ -27,8 +27,9 @@ import "../core/lib/utils/SharedValidation.sol";
  *    request-and-approve paths (`requestAndApproveExecution`, SecureOwnable timelock /
  *    recovery request-and-approve) cannot carry a payout.
  * 3. `_addTargetToWhitelist` rejects `ATTACHED_PAYMENT_RECIPIENT` targets; removal of
- *    that key stays available. `NATIVE_TRANSFER` and `ERC20_TRANSFER` whitelist writes
- *    are unchanged. Payment-related function schemas remain registered for Account
+ *    that key stays available. `ERC20_TRANSFER` whitelist writes are unchanged;
+ *    `NATIVE_TRANSFER` adds are refused by EngineBlox itself for every account (native
+ *    destinations are open). Payment-related function schemas remain registered for Account
  *    compatibility. Examples that need attached payment (e.g. `PayBlox`) should not use
  *    this contract as their shell.
  *
