@@ -227,13 +227,25 @@ function main() {
     mintGas.gasUsed ??
     sourceNetwork.BasicFactory?.sanityMint?.gasUsed ??
     null;
-  const sentGas =
-    mintGas.sentWithGasLimit ??
-    sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ??
-    EIP7825_MAX_TX_GAS;
-  const needsRaisedGasOverlay =
-    (typeof sentGas === 'number' && sentGas > EIP7825_MAX_TX_GAS) ||
-    (typeof observedGas === 'number' && observedGas >= EIP7825_MAX_TX_GAS);
+  // Raised overlay requires an explicit send limit from the deploy source — never invent
+  // one from observedGas alone (SPEC-2026-0202 F3 / promoter review).
+  const explicitSent =
+    mintGas.sentWithGasLimit ?? sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ?? null;
+  const observedImpliesRaised =
+    typeof observedGas === 'number' && observedGas >= EIP7825_MAX_TX_GAS;
+  const explicitRaised =
+    typeof explicitSent === 'number' &&
+    Number.isSafeInteger(explicitSent) &&
+    explicitSent > EIP7825_MAX_TX_GAS;
+
+  if (observedImpliesRaised && !explicitRaised) {
+    fail(
+      `${networkName}: BasicFactory observed gas (${observedGas}) is at/above EIP-7825 2^24, ` +
+        `but sentWithGasLimit is missing or still capped (${JSON.stringify(explicitSent)}). ` +
+        `Set an explicit raised sentWithGasLimit in the deploy source before promoting a ` +
+        `raised-gas network overlay (SPEC-2026-0202 F3).`
+    );
+  }
 
   // Shallow-copy so dry-run cannot mutate the in-memory networks row before --declare.
   const target = existing
@@ -267,11 +279,14 @@ function main() {
   target.mirroredAt = new Date().toISOString().slice(0, 10);
   if (!target.notes) target.notes = note ?? `CreateX catalog ${CATALOG_ID}.`;
 
-  if (needsRaisedGasOverlay) {
-    const sendWithGasLimit = Math.max(
-      typeof sentGas === 'number' ? sentGas : EIP7825_MAX_TX_GAS,
-      typeof observedGas === 'number' ? observedGas + 1 : 0
-    );
+  if (explicitRaised) {
+    const sendWithGasLimit = explicitSent;
+    if (typeof observedGas === 'number' && !(observedGas < sendWithGasLimit)) {
+      fail(
+        `${networkName}: BasicFactory sentWithGasLimit (${sendWithGasLimit}) must be strictly ` +
+          `greater than observed gas (${observedGas}) for a raised-gas overlay.`
+      );
+    }
     const maxTxGas = Math.max(sendWithGasLimit, EIP7825_MAX_TX_GAS);
     target.gas = {
       ...(target.gas && typeof target.gas === 'object' ? target.gas : {}),
