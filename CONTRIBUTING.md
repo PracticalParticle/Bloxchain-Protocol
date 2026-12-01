@@ -513,31 +513,25 @@ Use GitHub’s PR template at [`.github/pull_request_template.md`](.github/pull_
 
 ## Issue Reporting
 
-### Bug Reports
-Use the bug report template and include:
-- **Description** of the issue
-- **Steps to reproduce**
-- **Expected behavior**
-- **Actual behavior**
-- **Environment details**
-- **Screenshots** (if applicable)
+Open issues from the [Issue template chooser](https://github.com/PracticalParticle/Bloxchain-Protocol/issues/new/choose). Blank issues are disabled for contributors.
 
-### Feature Requests
-Use the feature request template and include:
-- **Problem description**
-- **Proposed solution**
-- **Alternatives considered**
-- **Additional context**
+| Template | Use when |
+|----------|----------|
+| **Bug report** | Reproducible, **non-security** bug in Protocol, SDK, docs, examples, or tooling |
+| **Actionable request** | Concrete, scoped ask (docs, SDK, examples, or a specific Protocol change) — not open brainstorming |
+
+Questions, ideas, design proposals, and open-ended feedback (including Platform UX) → [GitHub Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions). The chooser also links Discussions and [SECURITY.md](SECURITY.md).
 
 ### Issue labels
 
-- `bug`: Something isn't working (non-security; for core security concerns use [SECURITY.md](SECURITY.md))
-- `enhancement`: New feature or request
-- `documentation`: Improvements to documentation
+- `bug` / `enhancement` / `documentation` — type (forms apply `bug` or `enhancement` automatically)
+- `triage` — new inbound signal awaiting maintainer look
+- `area:protocol` / `area:sdk` / `area:docs` / `area:platform` — optional maintainer area tags
+- `maintainer-invited` — invited external PR exception (see [Contribution Policy](#contribution-policy))
 
 Do **not** use public issues for **undisclosed security vulnerabilities** — email **security@particlecs.com** per [SECURITY.md](SECURITY.md).
 
-For **core protocol** non-security topics, open a detailed issue (or a discussion for open-ended design questions). Pull requests are not the feedback channel for core or anything else; see [Contribution Policy](#contribution-policy).
+For **core protocol** non-security topics, use **Bug report** or **Actionable request** when the ask is concrete; use a [Discussion](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions) for open-ended design questions. Pull requests are not the feedback channel for core or anything else; see [Contribution Policy](#contribution-policy).
 
 ## Examples and applications
 
@@ -633,9 +627,9 @@ Use **`contracts/examples/templates/TestAccount.sol`** when you need the full **
 ## Community
 
 ### Getting Help
-- **GitHub Discussions**: For questions, ideas, and design proposals
-- **GitHub Issues**: For non-security bug reports and concrete, actionable requests
-- **Documentation**: Comprehensive guides in the repository
+- **GitHub Discussions**: Questions, ideas, design proposals, and community conversation — [Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions)
+- **GitHub Issues**: Non-security bugs and concrete requests via the [issue forms](https://github.com/PracticalParticle/Bloxchain-Protocol/issues/new/choose) only
+- **Documentation**: Guides in this repository and [bloxchain.app docs](https://docs.bloxchain.app/) when applicable
 - **Contact**: https://particlecs.com/contact
 
 Triage is best-effort with no SLA. Pull requests are not a support or feedback channel; see [Contribution Policy](#contribution-policy).

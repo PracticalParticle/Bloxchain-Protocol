@@ -1,0 +1,81 @@
+name: Bug report
+description: Report a reproducible, non-security bug in the Protocol, SDK, docs, or examples
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the signal. Particle triages best-effort with no SLA. **Do not** report security vulnerabilities here — see [SECURITY.md](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/SECURITY.md).
+
+        Questions and open-ended ideas belong in [Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where does this show up?
+      options:
+        - Protocol (contracts/core)
+        - SDK (@bloxchain/sdk)
+        - Docs
+        - Examples
+        - Tooling / CI
+        - Other / unsure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Clear description of the bug. Include exact error text when you have it.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps others can follow.
+      placeholder: |
+        1. …
+        2. …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Network, package versions (`@bloxchain/contracts`, `@bloxchain/sdk`), tool versions, OS if relevant.
+      placeholder: |
+        Network:
+        @bloxchain/contracts:
+        @bloxchain/sdk:
+        Other:
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Logs, tx hashes, screenshots, links (optional).
+    validations:
+      required: false
+  - type: checkboxes
+    id: security-ack
+    attributes:
+      label: Security acknowledgement
+      options:
+        - label: This is not an undisclosed security vulnerability (those go to security@particlecs.com only).
+          required: true
