@@ -65,8 +65,8 @@
         "gas": {
           "cloneBloxObserved": 76713547,
           "sendWithGasLimit": 100000000,
-          "maxTxGas": 16777216,
-          "notes": "Glamsterdam Sepolia DET mint observed ~76.7M; send with DEPLOY_MINT_GAS_LIMIT ≥ 80000000 there. L2 CreateX-matched nets stay near 2^24."
+          "maxTxGas": 100000000,
+          "notes": "Glamsterdam Sepolia: raised per-tx gas (EIP-7825 2^24 no longer binds). DET mint observed ~76.7M; sendWithGasLimit/maxTxGas = 100M catalog envelope. Cap-era CreateX nets keep maxTxGas = 2^24. SDK simulate+send must use sendWithGasLimit (SPEC-2026-0202)."
         }
       }
     }

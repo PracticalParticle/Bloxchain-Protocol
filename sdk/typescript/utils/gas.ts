@@ -15,8 +15,9 @@ import { PublicClient } from 'viem';
  * to the factory has. One contract frame in front of it (Safe or another smart-contract wallet,
  * a forwarder, a multicall) needs about 16.94M, and ERC-4337 about 17.21M: over the cap, so
  * those callers are unsupported on cap-enforcing networks. Never derive a send limit from gas
- * used. Glamsterdam is expected to relieve this on networks where it is live; until then it is
- * not fixed.
+ * used. Where Glamsterdam (or other raised-tx-gas) is live, the official catalog raises
+ * `BasicFactory.gas.sendWithGasLimit` / `maxTxGas` above `2^24` (SPEC-2026-0202). Cap-era
+ * nets keep the EIP-7825 envelope.
  */
 
 /**

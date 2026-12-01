@@ -326,9 +326,11 @@ ask for more than `2^24`:
   implies) is correct as gas *used*, not as the limit a sender needs.
 - **A network whose block or per-transaction gas limit is below about 16.7M** cannot mint even
   directly.
-- **Expected relief: Glamsterdam.** The limitation is expected to ease on networks where the
-  Glamsterdam upgrade is live. It is **not fixed** until then; treat EOA-direct as the only
-  supported mint on every cap-enforcing network.
+- **Dual regime (SPEC-2026-0202).** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only
+  (M-1). Where Glamsterdam (or other raised-tx-gas) is live, the official catalog raises
+  `BasicFactory.gas.sendWithGasLimit` / `maxTxGas` (e.g. Sepolia 100M). Always pass
+  `basicFactorySendGasLimit(network)` into `BasicFactory`; pre-flight simulation uses that same
+  gas. Do not hard-code Sepolia.
 
 The factory and implementation have no settings, so changing this means a new implementation
 or factory. This is a known limitation of the BasicAccount + BasicFactory stack (M-1).
