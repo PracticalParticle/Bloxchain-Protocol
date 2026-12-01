@@ -1387,6 +1387,8 @@ library EngineBlox {
      *         for hooks). Execution still uses O(1) membership checks; only enumeration helpers scale with set size.
      * @notice `NATIVE_TRANSFER_SELECTOR` reverts `NotSupported`: native-transfer destinations are not whitelist-gated
      *         (see `_validateTargetWhitelist`), so listing them would be meaningless configuration.
+     * @dev The native-selector check compares `uint32` casts of the `bytes4` values; equality is the same as
+     *      `bytes4 == bytes4`, with a smaller compiled form under the current optimizer.
      */
     function addTargetToWhitelist(
         SecureOperationState storage self,
