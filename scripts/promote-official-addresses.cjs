@@ -27,7 +27,10 @@ const ROOT_DIR = path.join(__dirname, '..');
 const OFFICIAL_FILE = path.join(ROOT_DIR, 'official-deployed-addresses.json');
 
 const FORMAT_V2 = 'bloxchain-official-addresses/2';
-const CATALOG_ID = 'createx-v1';
+/** Current official CreateX remint (SPEC-2026-0198). Prior createx-v1 is archived, not replaced in place. */
+const CATALOG_ID = 'createx-v1.1.0';
+const CATALOG_LABEL = 'CreateX same-address catalog v1.1.0';
+const CATALOG_SPEC = 'SPEC-2026-0198';
 
 const CATALOG_PROMOTABLE = {
   EngineBlox: { kind: 'library', linkTime: true },
@@ -132,17 +135,47 @@ function main() {
   if (!official.catalog) {
     official.catalog = {
       id: CATALOG_ID,
-      label: 'CreateX same-address catalog v1',
-      spec: 'SPEC-2026-0137',
-      notes: 'Official Platform mint is BasicFactory → BasicAccount.',
+      label: CATALOG_LABEL,
+      spec: CATALOG_SPEC,
+      deployer: '0xa8088ad31bcd1459d12ae6355119d3f4bf37d751',
+      notes: 'Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0.',
       contracts: {},
     };
+  }
+  const changes = [];
+  // Remint cutover: keep createx-v1 (or any prior current) under archivedCatalogs; seed a fresh current catalog.
+  if (official.catalog.id && official.catalog.id !== CATALOG_ID) {
+    const priorId = official.catalog.id;
+    if (!official.archivedCatalogs || typeof official.archivedCatalogs !== 'object') {
+      official.archivedCatalogs = {};
+    }
+    if (official.archivedCatalogs[priorId]) {
+      fail(
+        `cannot archive ${priorId}: archivedCatalogs.${priorId} already exists. Resolve the dual-catalog file by hand.`,
+      );
+    }
+    official.archivedCatalogs[priorId] = {
+      ...official.catalog,
+      status: 'archived',
+      archivedAt: new Date().toISOString().slice(0, 10),
+      notes: `${official.catalog.notes || ''} Archived when declaring ${CATALOG_ID}.`.trim(),
+    };
+    changes.push(`archivedCatalogs.${priorId}: archived prior current catalog`);
+    official.catalog = {
+      id: CATALOG_ID,
+      label: CATALOG_LABEL,
+      spec: CATALOG_SPEC,
+      deployer: '0xa8088ad31bcd1459d12ae6355119d3f4bf37d751',
+      notes:
+        'Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0. Prior createx-v1 lives under archivedCatalogs.',
+      contracts: {},
+    };
+    changes.push(`catalog.id: ${priorId} -> ${CATALOG_ID}`);
   }
   if (official.catalog.id !== CATALOG_ID) {
     fail(`catalog.id must be ${CATALOG_ID} (got ${JSON.stringify(official.catalog.id)})`);
   }
 
-  const changes = [];
   const catalogContracts = official.catalog.contracts ?? (official.catalog.contracts = {});
 
   // Seed or verify shared catalog.
@@ -166,13 +199,21 @@ function main() {
         ];
       }
       if (name === 'BasicFactory') {
+        const mintGas = sourceNetwork.BasicFactory?.gas || sourceNetwork.BasicFactory?.sanityMint || {};
+        const observed =
+          mintGas.cloneBloxDeterministicObserved ??
+          mintGas.gasUsed ??
+          sourceNetwork.BasicFactory?.sanityMint?.gasUsed ??
+          null;
+        const sent =
+          mintGas.sentWithGasLimit ?? sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ?? 16777216;
         catalogContracts[name].cloneTarget = 'BasicAccount';
         catalogContracts[name].gas = {
-          cloneBloxObserved: null,
-          sendWithGasLimit: 16777216,
+          cloneBloxObserved: observed,
+          sendWithGasLimit: sent,
           maxTxGas: 16777216,
           notes:
-            'Fill cloneBloxObserved from a real receipt. Public networks cap a single transaction at 2^24 (EIP-7825) where applicable.',
+            'Glamsterdam Sepolia DET mint observed ~76.7M; send with DEPLOY_MINT_GAS_LIMIT ≥ 80000000 there. L2 CreateX-matched nets stay near 2^24.',
         };
       }
       changes.push(`catalog.${name}: ${address}`);
@@ -183,25 +224,25 @@ function main() {
     }
   }
 
-  const target = existing ?? {
-    chainId,
-    status: 'official',
-    catalog: CATALOG_ID,
-    explorer: explorer ?? null,
-    declaredIn: declaredIn,
-    mirroredAt: new Date().toISOString().slice(0, 10),
-    notes: note ?? 'CreateX same-address catalog.',
-  };
+  // Shallow-copy so dry-run cannot mutate the in-memory networks row before --declare.
+  const target = existing
+    ? { ...existing }
+    : {
+        chainId,
+        status: 'official',
+        catalog: CATALOG_ID,
+        explorer: explorer ?? null,
+        declaredIn: declaredIn,
+        mirroredAt: new Date().toISOString().slice(0, 10),
+        notes: note ?? 'CreateX same-address catalog.',
+      };
   if (explorer) target.explorer = explorer;
   if (note) target.notes = note;
-  target.catalog = CATALOG_ID;
   if (!existing) {
     changes.push(`networks.${networkName}: add chain ${chainId}`);
   } else {
     if (existing.status !== 'official') {
       target.status = 'official';
-      target.declaredIn = declaredIn;
-      target.mirroredAt = new Date().toISOString().slice(0, 10);
       changes.push(`networks.${networkName}: status -> official`);
     }
     if (existing.catalog !== CATALOG_ID) {
@@ -210,6 +251,10 @@ function main() {
       );
     }
   }
+  target.catalog = CATALOG_ID;
+  target.declaredIn = declaredIn;
+  target.mirroredAt = new Date().toISOString().slice(0, 10);
+  if (!target.notes) target.notes = note ?? `CreateX catalog ${CATALOG_ID}.`;
 
   // Strip any accidental per-network copies of catalog contracts.
   if (target.contracts) {
