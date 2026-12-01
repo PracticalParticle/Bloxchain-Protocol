@@ -12,6 +12,14 @@ export class WhitelistTests extends BaseGuardControllerTest {
   /** Set when step 1 add returned TxStatus 6 but we verified target is in whitelist (data already in place) */
   private _addVerifiedInPlace = false;
 
+  /**
+   * Gated selector used for the add/verify/query/remove cycle. `ERC20_TRANSFER_SELECTOR`
+   * (`transfer(address,uint256)`) is registered by GuardControllerDefinitions and its
+   * whitelist (token contracts) is still enforced. Native-transfer destinations are open
+   * and ADD under `NATIVE_TRANSFER_SELECTOR` is refused (see step 1).
+   */
+  protected readonly WHITELIST_CYCLE_SELECTOR: Hex = '0xa9059cbb' as Hex;
+
   constructor() {
     super('Whitelist Management Tests');
   }
@@ -20,11 +28,13 @@ export class WhitelistTests extends BaseGuardControllerTest {
     console.log('\n🔄 TESTING COMPLETE WHITELIST MANAGEMENT WORKFLOW');
     console.log('==================================================');
     console.log('📋 This workflow tests the complete whitelist management cycle using SDK:');
-    console.log('   1. Add target to whitelist via meta-transaction (owner signs, broadcaster executes)');
-    console.log('   2. Verify target is whitelisted');
-    console.log('   3. Query all whitelisted targets');
-    console.log('   4. Remove target from whitelist via meta-transaction');
-    console.log('   5. Verify target is removed');
+    console.log('   0. Native-transfer schema is registered');
+    console.log('   1. ADD under NATIVE_TRANSFER_SELECTOR is refused (NotSupported; destinations are open)');
+    console.log(`   2. Add target to ${this.WHITELIST_CYCLE_SELECTOR} whitelist via meta-transaction (owner signs, broadcaster executes)`);
+    console.log('   3. Verify target is whitelisted');
+    console.log('   4. Query all whitelisted targets');
+    console.log('   5. Remove target from whitelist via meta-transaction');
+    console.log('   6. Verify target is removed');
 
     // Use a test target address (one of the wallets that's not owner/broadcaster/recovery)
     const availableWallets = Object.keys(this.wallets).filter(
@@ -43,8 +53,10 @@ export class WhitelistTests extends BaseGuardControllerTest {
     this.testTarget = this.wallets[availableWallets[0]].address;
     console.log(`📋 Test Target Address: ${this.testTarget}`);
 
-    // First, register the function selector (required before adding targets to whitelist)
+    // First, register the native-transfer selector (schema must exist on the account)
     await this.testStep0RegisterFunction();
+    await this.testStepNativeDestinationAddRefused();
+    await this.testStepCycleSelectorRegistered();
     await this.testStep1AddTargetToWhitelist();
     await this.testStep2VerifyTargetWhitelisted();
     await this.testStep3QueryAllowedTargets();
@@ -160,6 +172,133 @@ export class WhitelistTests extends BaseGuardControllerTest {
     }
   }
 
+  /**
+   * ADD under NATIVE_TRANSFER_SELECTOR must be refused: native destinations are not
+   * whitelist-gated, so EngineBlox.addTargetToWhitelist reverts NotSupported. Inside a
+   * guard config batch that surfaces as TxStatus 6 (FAILED) with the NotSupported selector.
+   */
+  async testStepNativeDestinationAddRefused(): Promise<void> {
+    console.log('\n🧪 Test: ADD Native-Transfer Destination is Refused');
+    console.log('─'.repeat(60));
+
+    try {
+      if (!this.guardController || !this.testTarget) {
+        throw new Error('GuardController or testTarget not initialized');
+      }
+
+      console.log(`   Function Selector: ${this.NATIVE_TRANSFER_SELECTOR}`);
+      console.log(`   Target: ${this.testTarget}`);
+      console.log('   Operation: ADD (expected: NotSupported)');
+
+      const ownerWallet = this.getRoleWallet('owner');
+      const broadcasterWallet = this.getRoleWallet('broadcaster');
+      const ownerWalletName = Object.keys(this.wallets).find(
+        (k) => this.wallets[k].address.toLowerCase() === ownerWallet.address.toLowerCase()
+      ) || 'wallet1';
+      const broadcasterWalletName =
+        Object.keys(this.wallets).find(
+          (k) => this.wallets[k].address.toLowerCase() === broadcasterWallet.address.toLowerCase()
+        ) || 'wallet2';
+      const broadcasterGuardController = this.createGuardControllerWithWallet(broadcasterWalletName);
+
+      // Stale native rows from an earlier interrupted run would fail the post-ADD absence check.
+      // REMOVE remains allowed; clear first so the refused ADD assertion is meaningful.
+      try {
+        const existingNative = await this.getFunctionWhitelistTargetsAsOwner(
+          this.NATIVE_TRANSFER_SELECTOR,
+          2,
+          500
+        );
+        const staleListed = existingNative.some(
+          (t) => t.toLowerCase() === this.testTarget!.toLowerCase()
+        );
+        if (staleListed) {
+          console.log('  📝 Stale NATIVE_TRANSFER whitelist row present; removing before ADD-refused check...');
+          const removeMetaTx = await this.createSignedMetaTxForWhitelistUpdate(
+            this.NATIVE_TRANSFER_SELECTOR,
+            this.testTarget,
+            false,
+            ownerWalletName
+          );
+          const removeResult = await broadcasterGuardController.guardConfigBatchRequestAndApprove(
+            removeMetaTx,
+            this.getTxOptions(broadcasterWallet.address, { gas: 1_500_000n })
+          );
+          await removeResult.wait();
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      } catch {
+        // Query may revert if the selector has no rows yet; continue with ADD refusal.
+      }
+
+      const signedMetaTx = await this.createSignedMetaTxForWhitelistUpdate(
+        this.NATIVE_TRANSFER_SELECTOR,
+        this.testTarget,
+        true, // isAdd = true
+        ownerWalletName
+      );
+
+      const result = await broadcasterGuardController.guardConfigBatchRequestAndApprove(
+        signedMetaTx,
+        // Explicit gas to avoid internal eth_estimateGas for this batch payload.
+        this.getTxOptions(broadcasterWallet.address, { gas: 1_500_000n })
+      );
+      const receipt = await result.wait();
+      console.log(`     Transaction Hash: ${result.hash}`);
+
+      let batchError = '';
+      let batchCompleted = false;
+      try {
+        await this.assertGuardConfigBatchSucceeded(receipt, 'ADD native-transfer destination');
+        batchCompleted = true;
+      } catch (e: any) {
+        batchError = e?.message ?? String(e);
+      }
+
+      const txId = await this.resolveTxIdForControllerOperation(receipt);
+      if (txId == null) {
+        this.assertTest(
+          false,
+          'ADD under NATIVE_TRANSFER_SELECTOR: could not resolve transaction ID from receipt; cannot prove batch refusal'
+        );
+        return;
+      }
+      this.assertTest(
+        !batchCompleted && batchError.includes('TxStatus 6'),
+        `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (TxStatus 6); got: ${batchCompleted ? 'COMPLETED' : batchError}`
+      );
+      this.assertTest(
+        /NotSupported/.test(batchError),
+        `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported; got: ${batchError}`
+      );
+
+      const nativeTargets = await this.getFunctionWhitelistTargetsAsOwner(this.NATIVE_TRANSFER_SELECTOR, 3, 1000);
+      const listed = nativeTargets.some((t) => t.toLowerCase() === this.testTarget!.toLowerCase());
+      this.assertTest(!listed, `Target must not be listed under NATIVE_TRANSFER_SELECTOR after refused ADD (listed: ${listed})`);
+      console.log('  ✅ ADD under NATIVE_TRANSFER_SELECTOR refused (NotSupported); no row written');
+    } catch (error: any) {
+      this.handleTestError('ADD native-transfer destination refused', error);
+      throw error;
+    }
+  }
+
+  /** The gated cycle selector must already be registered (GuardControllerDefinitions). */
+  async testStepCycleSelectorRegistered(): Promise<void> {
+    console.log('\n🧪 Test: Whitelist Cycle Selector is Registered');
+    console.log('─'.repeat(60));
+    try {
+      const registered = await this.schemaOrSupportedSetPreCheck(this.WHITELIST_CYCLE_SELECTOR);
+      this.assertTest(
+        registered,
+        `Cycle selector ${this.WHITELIST_CYCLE_SELECTOR} (ERC20_TRANSFER) must be registered by GuardControllerDefinitions`
+      );
+      console.log(`  ✅ ${this.WHITELIST_CYCLE_SELECTOR} registered`);
+    } catch (error: any) {
+      this.handleTestError('Whitelist cycle selector registered', error);
+      throw error;
+    }
+  }
+
   async testStep1AddTargetToWhitelist(): Promise<void> {
     console.log('\n🧪 Test: Add Target to Whitelist via Meta-Transaction');
     console.log('─'.repeat(60));
@@ -170,7 +309,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       }
 
       console.log('📋 Step 1: Add target to whitelist using meta-transaction workflow');
-      console.log(`   Function Selector: ${this.NATIVE_TRANSFER_SELECTOR}`);
+      console.log(`   Function Selector: ${this.WHITELIST_CYCLE_SELECTOR}`);
       console.log(`   Target: ${this.testTarget}`);
       console.log(`   Operation: ADD`);
 
@@ -178,7 +317,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       let alreadyWhitelisted = false;
       try {
         const currentTargets = await this.getFunctionWhitelistTargetsAsOwner(
-          this.NATIVE_TRANSFER_SELECTOR,
+          this.WHITELIST_CYCLE_SELECTOR,
           2,
           500
         );
@@ -205,7 +344,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       // Create signed meta-transaction
       console.log('  📝 Creating signed meta-transaction...');
       const signedMetaTx = await this.createSignedMetaTxForWhitelistUpdate(
-        this.NATIVE_TRANSFER_SELECTOR,
+        this.WHITELIST_CYCLE_SELECTOR,
         this.testTarget,
         true, // isAdd = true
         ownerWalletName
@@ -244,7 +383,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
         let isInList = false;
         try {
           const targetsNow = await this.getFunctionWhitelistTargetsAsOwner(
-            this.NATIVE_TRANSFER_SELECTOR,
+            this.WHITELIST_CYCLE_SELECTOR,
             3,
             1000
           );
@@ -302,7 +441,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
         (k) => this.wallets[k].address.toLowerCase() === ownerWallet.address.toLowerCase()
       ) || 'wallet1';
       const allowedTargetsVerify = await this.getFunctionWhitelistTargetsAsOwner(
-        this.NATIVE_TRANSFER_SELECTOR
+        this.WHITELIST_CYCLE_SELECTOR
       );
       console.log(`  📋 Allowed targets: ${allowedTargetsVerify.length} found`);
       allowedTargetsVerify.forEach((target, index) => {
@@ -332,7 +471,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       console.log('📋 Step 3: Query all allowed targets for function selector');
 
       const allowedTargets = await this.getFunctionWhitelistTargetsAsOwner(
-        this.NATIVE_TRANSFER_SELECTOR
+        this.WHITELIST_CYCLE_SELECTOR
       );
       // Allow 0 for idempotent runs where add was skipped and target may not appear in the list.
       if (allowedTargets.length === 0) {
@@ -362,7 +501,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       }
 
       console.log('📋 Step 4: Remove target from whitelist using meta-transaction workflow');
-      console.log(`   Function Selector: ${this.NATIVE_TRANSFER_SELECTOR}`);
+      console.log(`   Function Selector: ${this.WHITELIST_CYCLE_SELECTOR}`);
       console.log(`   Target: ${this.testTarget}`);
       console.log(`   Operation: REMOVE`);
 
@@ -377,7 +516,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       // Create signed meta-transaction
       console.log('  📝 Creating signed meta-transaction...');
       const signedMetaTx = await this.createSignedMetaTxForWhitelistUpdate(
-        this.NATIVE_TRANSFER_SELECTOR,
+        this.WHITELIST_CYCLE_SELECTOR,
         this.testTarget,
         false, // isAdd = false (remove)
         ownerWalletName
@@ -414,7 +553,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
         let stillInList = true;
         try {
           const targetsNow = await this.getFunctionWhitelistTargetsAsOwner(
-            this.NATIVE_TRANSFER_SELECTOR,
+            this.WHITELIST_CYCLE_SELECTOR,
             3,
             1000
           );
@@ -462,7 +601,7 @@ export class WhitelistTests extends BaseGuardControllerTest {
       console.log('📋 Step 5: Verify target is no longer in whitelist');
 
       const allowedTargetsRemove = await this.getFunctionWhitelistTargetsAsOwner(
-        this.NATIVE_TRANSFER_SELECTOR
+        this.WHITELIST_CYCLE_SELECTOR
       );
       console.log(`  📋 Allowed targets: ${allowedTargetsRemove.length} found`);
       allowedTargetsRemove.forEach((target, index) => {

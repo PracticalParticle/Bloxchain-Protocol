@@ -120,11 +120,19 @@ contract BasicAccountPaymentFenceTest is Test {
         assertFalse(_listed(PAYEE_KEY, payee));
     }
 
-    function test_E3_NativeWhitelistStillWorks() public {
-        assertTrue(_listed(NATIVE, dest));
+    /// @dev Native-transfer destinations are open; the guard batch ADD is refused by EngineBlox (NotSupported).
+    function test_E3_GuardBatchAddNativeDestinationFails() public {
+        uint256 txId = _guardBatch(IGuardController.GuardConfigActionType.ADD_TARGET_TO_WHITELIST, NATIVE, dest);
+        vm.prank(owner);
+        EngineBlox.TxRecord memory rec = account.getTransaction(txId);
+        assertEq(uint8(rec.status), uint8(EngineBlox.TxStatus.FAILED));
+        assertEq(rec.resultHash, keccak256(abi.encodeWithSelector(SharedValidation.NotSupported.selector)), "NotSupported");
+        assertFalse(_listed(NATIVE, dest));
     }
 
+    /// @dev Native send to a destination with no whitelist row succeeds through the public GuardController path.
     function test_E4_ExecuteWithTimeLockNativeStillWorks() public {
+        assertFalse(_listed(NATIVE, dest), "destination not whitelisted");
         vm.deal(address(account), 1 ether);
         vm.prank(owner);
         uint256 txId = account.executeWithTimeLock(dest, 0.02 ether, NATIVE, "", 0, NATIVE_OP);
@@ -160,7 +168,7 @@ contract BasicAccountPaymentFenceTest is Test {
             _bit(EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST) | _bit(EngineBlox.TxAction.EXECUTE_TIME_DELAY_APPROVE)
         );
         _rbacBatch(actions);
-        _guardBatch(IGuardController.GuardConfigActionType.ADD_TARGET_TO_WHITELIST, NATIVE, dest);
+        // No native destination row: native-transfer destinations are open.
         _guardBatch(IGuardController.GuardConfigActionType.ADD_TARGET_TO_WHITELIST, ERC20, address(token));
     }
 

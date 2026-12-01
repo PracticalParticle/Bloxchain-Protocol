@@ -1385,6 +1385,10 @@ library EngineBlox {
      * @param target The target address to add to the whitelist.
      * @notice There is no on-chain cap on how many targets may be listed per selector (unlike `MAX_HOOKS_PER_SELECTOR`
      *         for hooks). Execution still uses O(1) membership checks; only enumeration helpers scale with set size.
+     * @notice `NATIVE_TRANSFER_SELECTOR` reverts `NotSupported`: native-transfer destinations are not whitelist-gated
+     *         (see `_validateTargetWhitelist`), so listing them would be meaningless configuration.
+     * @dev The native-selector check compares `uint32` casts of the `bytes4` values; equality is the same as
+     *      `bytes4 == bytes4`, with a smaller compiled form under the current optimizer.
      */
     function addTargetToWhitelist(
         SecureOperationState storage self,
@@ -1392,6 +1396,11 @@ library EngineBlox {
         address target
     ) public {
         SharedValidation.validateNotZeroAddress(target);
+
+        // Native transfer selector is not whitelist-gated
+        if (uint32(functionSelector) == uint32(NATIVE_TRANSFER_SELECTOR)) {
+            revert SharedValidation.NotSupported();
+        }
 
         // Function selector must be registered in the schema set
         if (!self.supportedFunctionsSet.contains(bytes32(functionSelector))) {
@@ -1409,6 +1418,7 @@ library EngineBlox {
      * @param self The SecureOperationState to modify.
      * @param functionSelector The function selector whose whitelist will be updated.
      * @param target The target address to remove from the whitelist.
+     * @notice Allowed for every selector, including `NATIVE_TRANSFER_SELECTOR` (clears stale rows; validation ignores them).
      */
     function removeTargetFromWhitelist(
         SecureOperationState storage self,
@@ -1450,11 +1460,13 @@ library EngineBlox {
      *      Reverts if `target` is the zero address (`validateNotZeroAddress`) first.
      *      Reverts if `functionSelector` is not registered in `supportedFunctionsSet` (no silent skip).
      *      Internal contract calls (`target == address(this)`) are always allowed once the selector is registered.
+     *      `NATIVE_TRANSFER_SELECTOR` destinations are open once the selector is registered: the destination is a
+     *      payee, not a call target, so it is not whitelist-gated (any rows left under that key are ignored).
      * @param self The SecureOperationState to check.
      * @param functionSelector The function selector being executed.
      * @param target The target contract address.
-     * @notice Target MUST be present in functionTargetWhitelist[functionSelector] unless target is address(this).
-     *         If whitelist is empty (no entries), no targets are allowed - explicit deny for security.
+     * @notice For every other selector, target MUST be present in functionTargetWhitelist[functionSelector] unless
+     *         target is address(this). If whitelist is empty (no entries), no targets are allowed - explicit deny.
      * @notice Attached payments use `ATTACHED_PAYMENT_RECIPIENT_SELECTOR` and `ERC20_TRANSFER_SELECTOR`;
      *         see `_validateAttachedPaymentPolicy`. Deployments using attached payouts must register those schemas.
      * @notice Gas: Membership check only (`EnumerableSet.contains`); does not scan the full whitelist.
@@ -1468,6 +1480,11 @@ library EngineBlox {
 
         if (!self.supportedFunctionsSet.contains(bytes32(functionSelector))) {
             revert SharedValidation.ResourceNotFound(bytes32(functionSelector));
+        }
+
+        // Native-transfer destinations are open (payee, not call target; empty calldata via buildCallData).
+        if (functionSelector == NATIVE_TRANSFER_SELECTOR) {
+            return;
         }
 
         // SECURITY: Internal contract calls are always allowed

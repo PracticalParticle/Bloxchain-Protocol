@@ -582,11 +582,13 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
     /**
      * @dev Finding 14 (cancel path): after delist, cancellation must still succeed (no call to target).
+     *      Native-transfer destinations are open and ADD under NATIVE_TRANSFER_SELECTOR is refused,
+     *      so the row is seeded directly (a stale pre-change row) and then removed.
      */
     function testFuzz_Finding14_PendingTxAfterWhitelistDelist_CancelSucceeds() public {
         // Keep owner as msg.sender for all helper calls (expectRevert can interact poorly with one-shot prank)
         vm.startPrank(owner);
-        paymentHelper.whitelistTargetForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
+        paymentHelper.seedWhitelistRowForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
 
         uint256 txId = paymentHelper.requestTransaction(
             owner,
@@ -607,17 +609,65 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
     }
 
     /**
-     * @dev Finding 14 (approve path): after delist, delayed approval must revert on
-     *      `_validateTargetWhitelist` before any external execution.
+     * @dev Finding 14 (approve path): after delist of a gated key, delayed approval must revert
+     *      before any value leaves the account. Native-transfer destinations are not gated, so the
+     *      gated key here is the attached-payment recipient (`ATTACHED_PAYMENT_RECIPIENT_SELECTOR`).
      */
     function testFuzz_Finding14_PendingTxAfterWhitelistDelist_ApproveReverts() public {
+        address recipient = address(0xCAFE);
         vm.prank(owner);
-        paymentHelper.whitelistTargetForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
+        paymentHelper.whitelistTargetForTesting(recipient, EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR);
+
+        EngineBlox.PaymentDetails memory payment = EngineBlox.PaymentDetails({
+            recipient: recipient,
+            nativeTokenAmount: 1 ether,
+            erc20TokenAddress: address(0),
+            erc20TokenAmount: 0
+        });
+        vm.prank(owner);
+        uint256 txId = paymentHelper.requestTransactionWithPayment(
+            owner,
+            address(paymentHelper),
+            0,
+            100_000,
+            keccak256("NATIVE_TRANSFER"),
+            EngineBlox.NATIVE_TRANSFER_SELECTOR,
+            "",
+            payment
+        );
+
+        vm.prank(owner);
+        paymentHelper.removeTargetFromWhitelistForTesting(recipient, EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR);
+
+        vm.warp(block.timestamp + DEFAULT_TIMELOCK_PERIOD + 1);
+
+        uint256 balanceBefore = address(paymentHelper).balance;
+        vm.startPrank(owner);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SharedValidation.TargetNotWhitelisted.selector,
+                recipient,
+                EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR
+            )
+        );
+        paymentHelper.approveTransaction(txId);
+        vm.stopPrank();
+        assertEq(address(paymentHelper).balance, balanceBefore, "no value left the account");
+    }
+
+    /**
+     * @dev Finding 14 (native path): native-transfer destinations are open, so removing a stale
+     *      NATIVE_TRANSFER_SELECTOR row does not block approval of a pending native tx.
+     */
+    function testFuzz_Finding14_PendingNativeTxAfterStaleRowRemoved_ApproveSucceeds() public {
+        address payee = address(0xBEEF); // plain EOA: empty-calldata native call succeeds
+        vm.prank(owner);
+        paymentHelper.seedWhitelistRowForTesting(payee, EngineBlox.NATIVE_TRANSFER_SELECTOR);
 
         vm.prank(owner);
         uint256 txId = paymentHelper.requestTransaction(
             owner,
-            address(mockTarget),
+            payee,
             0,
             100_000,
             keccak256("NATIVE_TRANSFER"),
@@ -626,19 +676,13 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         );
 
         vm.prank(owner);
-        paymentHelper.removeTargetFromWhitelistForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
+        paymentHelper.removeTargetFromWhitelistForTesting(payee, EngineBlox.NATIVE_TRANSFER_SELECTOR);
 
         vm.warp(block.timestamp + DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.startPrank(owner);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                SharedValidation.TargetNotWhitelisted.selector,
-                address(mockTarget),
-                EngineBlox.NATIVE_TRANSFER_SELECTOR
-            )
-        );
         paymentHelper.approveTransaction(txId);
+        assertEq(uint8(paymentHelper.getTransaction(txId).status), uint8(EngineBlox.TxStatus.COMPLETED));
         vm.stopPrank();
     }
 
@@ -722,10 +766,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
      *      zero gas-limit requests are accepted.
      */
     function testFuzz_Finding29_ZeroGasLimitAcceptedInRequest() public {
-        // Request a transaction with gasLimit = 0
-        vm.prank(owner);
-        paymentHelper.whitelistTargetForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
-
+        // Request a transaction with gasLimit = 0 (native destination needs no whitelist entry)
         vm.prank(owner);
         uint256 txId = paymentHelper.requestTransaction(
             owner,

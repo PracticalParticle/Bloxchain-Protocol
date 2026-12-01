@@ -1661,6 +1661,62 @@ class BaseGuardControllerTest {
     }
 
     /**
+     * Remove target from whitelist using GuardController batch config
+     * @param {string} functionSelector - Function selector (hex string)
+     * @param {string} target - Target address to remove
+     * @param {string} signerPrivateKey - Private key of the signer (owner)
+     * @param {Object} broadcasterWallet - Wallet object for broadcaster
+     * @returns {Promise<Object>} Transaction receipt
+     */
+    async removeTargetFromWhitelist(functionSelector, target, signerPrivateKey, broadcasterWallet) {
+        const action = this.encodeGuardConfigAction(
+            this.GuardConfigActionType.REMOVE_TARGET_FROM_WHITELIST,
+            {
+                functionSelector,
+                target
+            }
+        );
+        return await this.executeGuardConfigBatch([action], signerPrivateKey, broadcasterWallet);
+    }
+
+    /**
+     * Raw execution returndata for a ledger txId from `TxExecutionResult(uint256,bytes)`.
+     * Prefer this over `TxRecord.resultHash` when asserting revert selectors.
+     * @param {Object} receipt
+     * @param {string|number|bigint} txId
+     * @returns {string} hex bytes (may be `0x`)
+     */
+    extractExecutionResultFromReceipt(receipt, txId) {
+        if (!receipt || !receipt.logs || receipt.logs.length === 0) {
+            return '0x';
+        }
+        const eventSignature = this.web3.utils.keccak256('TxExecutionResult(uint256,bytes)');
+        const wantId = BigInt(txId).toString();
+        for (const log of receipt.logs) {
+            if (!log.topics || log.topics[0] !== eventSignature || !log.topics[1]) {
+                continue;
+            }
+            try {
+                const logTxId = BigInt(log.topics[1]).toString();
+                if (logTxId !== wantId) {
+                    continue;
+                }
+                if (!log.data || log.data === '0x' || log.data.length <= 2) {
+                    return '0x';
+                }
+                const data = log.data.startsWith('0x') ? log.data.slice(2) : log.data;
+                // ABI: offset (32) + length (32) + bytes
+                const resultLen = parseInt(data.slice(64, 128), 16) * 2;
+                const resultBytes = data.slice(128, 128 + resultLen);
+                return resultLen > 0 ? `0x${resultBytes}` : '0x';
+            } catch (e) {
+                // continue
+            }
+        }
+        return '0x';
+    }
+
+    /**
      * Get contract ETH balance
      * @returns {Promise<string>} Balance in wei
      */
@@ -1842,7 +1898,7 @@ class BaseGuardControllerTest {
      * - Function schema registered for "__bloxchain_native_transfer__()" / "NATIVE_TRANSFER"
      * - OWNER_ROLE has SIGN_META_REQUEST_AND_APPROVE permission (sign only)
      * - BROADCASTER_ROLE has EXECUTE_META_REQUEST_AND_APPROVE permission (execute only)
-     * - Contract address whitelisted as a valid target for the selector
+     * Native-transfer destinations need no whitelist entry (open; ADD is refused).
      *
      * IMPORTANT: On @Branch, EngineBlox enforces that a single role must not contain both
      * SIGN_* and EXECUTE_* meta-tx permissions for the same selector (ConflictingMetaTxPermissions).
@@ -1915,27 +1971,54 @@ class BaseGuardControllerTest {
             );
         }
 
-        // 4) Ensure contract address is whitelisted as a valid target for NATIVE_TRANSFER_SELECTOR
-        const contractWhitelisted = await this.isTargetWhitelistedForSelector(nativeSelector, this.contractAddress);
-        if (!contractWhitelisted) {
-            const ownerPrivateKey = this.getRoleWallet('owner');
-            const broadcasterWallet = this.getRoleWalletObject('broadcaster');
+        // No whitelist step: native-transfer destinations are open in EngineBlox and
+        // ADD under NATIVE_TRANSFER_SELECTOR reverts NotSupported.
+    }
 
-            console.log('  🔧 ensureNativeTransferSchemaAndPermissions: whitelisting contract address for NATIVE_TRANSFER_SELECTOR...');
-            try {
-                await this.addTargetToWhitelist(
-                    nativeSelector,
-                    this.contractAddress,
-                    ownerPrivateKey,
-                    broadcasterWallet
-                );
-            } catch (error) {
-                const msg = (error && error.message) ? String(error.message) : '';
-                if (!msg.includes('ItemAlreadyExists') && !msg.includes('already whitelisted')) {
-                    throw error;
-                }
-            }
+    /**
+     * Assert that ADD under NATIVE_TRANSFER_SELECTOR is refused: the guard config batch
+     * must end FAILED (6) with NotSupported, and no whitelist row may be written.
+     * @param {string} target - Destination the ADD tries to list
+     */
+    async assertNativeDestinationAddRefused(target, signerPrivateKey, broadcasterWallet) {
+        console.log('  📝 ADD native destination (expected: NotSupported)...');
+        const receipt = await this.addTargetToWhitelist(
+            this.NATIVE_TRANSFER_SELECTOR,
+            target,
+            signerPrivateKey,
+            broadcasterWallet
+        );
+        const txId = this.extractTxIdFromReceipt(receipt);
+        if (!txId) {
+            this.assertTest(
+                false,
+                'ADD under NATIVE_TRANSFER_SELECTOR: could not resolve transaction ID from receipt; cannot prove batch refusal'
+            );
+            return;
         }
+        const txRecord = await this.callContractMethod(this.contract.methods.getTransaction(txId));
+        const status = Number(txRecord && txRecord.status !== undefined ? txRecord.status : -1);
+        // Raw revert bytes live on TxExecutionResult — TxRecord.resultHash is only keccak256(returndata).
+        let result = this.extractExecutionResultFromReceipt(receipt, txId);
+        if (Buffer.isBuffer(result) || Array.isArray(result)) {
+            result = '0x' + Buffer.from(result).toString('hex');
+        }
+        if (typeof result !== 'string') {
+            result = '0x';
+        }
+        const errorSelector = result.length >= 10 ? result.slice(0, 10).toLowerCase() : '';
+        const notSupported = this.web3.utils.keccak256('NotSupported()').slice(0, 10).toLowerCase();
+        this.assertTest(
+            status === this.TxStatus.FAILED,
+            `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (expected status 6, actual: ${status})`
+        );
+        this.assertTest(
+            errorSelector === notSupported,
+            `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported (expected: ${notSupported}, actual: ${errorSelector || 'none'})`
+        );
+        const listed = await this.isTargetWhitelistedForSelector(this.NATIVE_TRANSFER_SELECTOR, target);
+        this.assertTest(!listed, `Refused ADD must not write a NATIVE_TRANSFER_SELECTOR row (listed: ${listed})`);
+        console.log('  ✅ ADD under NATIVE_TRANSFER_SELECTOR refused (NotSupported)');
     }
 
     /**
