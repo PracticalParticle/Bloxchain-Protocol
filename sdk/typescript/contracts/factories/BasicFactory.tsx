@@ -38,8 +38,8 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   (CREATE2) send with `options.gas` when the caller sets it, otherwise the
  *   `sendGasLimit` passed at construction (`basicFactorySendGasLimit(network)`),
  *   otherwise the EIP-7825 cap (`16777216`).
- * - **Gas (dual regime):** Pass the catalog send limit via
- *   `basicFactorySendGasLimit(network)` (EIP-7825 ~16.7M on capped nets; raised
+ * - **Gas (dual regime):** Pass the resolved send limit via
+ *   `basicFactorySendGasLimit(network)` (shared catalog EIP-7825 ~16.7M; network overlay
  *   `sendWithGasLimit` where Glamsterdam / live raised-tx-gas applies, e.g. Sepolia ~100M).
  *   Pre-flight `simulateContract` uses the **same** gas as the send (SPEC-2026-0202). Never
  *   size the send from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M

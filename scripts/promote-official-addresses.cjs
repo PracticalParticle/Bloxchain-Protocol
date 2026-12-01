@@ -42,6 +42,8 @@ const CATALOG_PROMOTABLE = {
 };
 
 const LOCAL_CHAINS = new Set([1337, 31337]);
+/** EIP-7825 per-tx cap — shared catalog BasicFactory.gas default (SPEC-2026-0202 F3). */
+const EIP7825_MAX_TX_GAS = 16_777_216;
 
 function argValue(flag, fallback = null) {
   const index = process.argv.indexOf(flag);
@@ -199,21 +201,16 @@ function main() {
         ];
       }
       if (name === 'BasicFactory') {
-        const mintGas = sourceNetwork.BasicFactory?.gas || sourceNetwork.BasicFactory?.sanityMint || {};
-        const observed =
-          mintGas.cloneBloxDeterministicObserved ??
-          mintGas.gasUsed ??
-          sourceNetwork.BasicFactory?.sanityMint?.gasUsed ??
-          null;
-        const sent =
-          mintGas.sentWithGasLimit ?? sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ?? 16777216;
+        // Shared catalog stays at the EIP-7825 cap. Raised-tx-gas figures go on the
+        // network overlay below (SPEC-2026-0202 F3) — never seed catalog.maxTxGas from
+        // a Glamsterdam mint or validateFactoryGas fails on the shared row.
         catalogContracts[name].cloneTarget = 'BasicAccount';
         catalogContracts[name].gas = {
-          cloneBloxObserved: observed,
-          sendWithGasLimit: sent,
-          maxTxGas: 16777216,
+          cloneBloxObserved: null,
+          sendWithGasLimit: EIP7825_MAX_TX_GAS,
+          maxTxGas: EIP7825_MAX_TX_GAS,
           notes:
-            'Glamsterdam Sepolia DET mint observed ~76.7M; send with DEPLOY_MINT_GAS_LIMIT ≥ 80000000 there. L2 CreateX-matched nets stay near 2^24.',
+            'EIP-7825 cap-era catalog default (2^24). Raised-tx-gas nets set networks.<name>.gas.BasicFactory (SPEC-2026-0202 F3).',
         };
       }
       changes.push(`catalog.${name}: ${address}`);
@@ -223,6 +220,20 @@ function main() {
       );
     }
   }
+
+  const mintGas = sourceNetwork.BasicFactory?.gas || sourceNetwork.BasicFactory?.sanityMint || {};
+  const observedGas =
+    mintGas.cloneBloxDeterministicObserved ??
+    mintGas.gasUsed ??
+    sourceNetwork.BasicFactory?.sanityMint?.gasUsed ??
+    null;
+  const sentGas =
+    mintGas.sentWithGasLimit ??
+    sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ??
+    EIP7825_MAX_TX_GAS;
+  const needsRaisedGasOverlay =
+    (typeof sentGas === 'number' && sentGas > EIP7825_MAX_TX_GAS) ||
+    (typeof observedGas === 'number' && observedGas >= EIP7825_MAX_TX_GAS);
 
   // Shallow-copy so dry-run cannot mutate the in-memory networks row before --declare.
   const target = existing
@@ -255,6 +266,27 @@ function main() {
   target.declaredIn = declaredIn;
   target.mirroredAt = new Date().toISOString().slice(0, 10);
   if (!target.notes) target.notes = note ?? `CreateX catalog ${CATALOG_ID}.`;
+
+  if (needsRaisedGasOverlay) {
+    const sendWithGasLimit = Math.max(
+      typeof sentGas === 'number' ? sentGas : EIP7825_MAX_TX_GAS,
+      typeof observedGas === 'number' ? observedGas + 1 : 0
+    );
+    const maxTxGas = Math.max(sendWithGasLimit, EIP7825_MAX_TX_GAS);
+    target.gas = {
+      ...(target.gas && typeof target.gas === 'object' ? target.gas : {}),
+      BasicFactory: {
+        cloneBloxObserved: typeof observedGas === 'number' ? observedGas : null,
+        sendWithGasLimit,
+        maxTxGas,
+        notes:
+          'Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap (SPEC-2026-0202 F3).',
+      },
+    };
+    changes.push(
+      `networks.${networkName}.gas.BasicFactory: send ${sendWithGasLimit} / maxTxGas ${maxTxGas}`
+    );
+  }
 
   // Strip any accidental per-network copies of catalog contracts.
   if (target.contracts) {

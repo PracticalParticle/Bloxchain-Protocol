@@ -86,9 +86,9 @@ export interface OfficialNetwork {
    */
   contracts?: Record<string, OfficialContract>;
   /**
-   * Optional per-contract gas overlays for this network (e.g. Polygon `BasicFactory`
-   * send limit above the shared catalog default). Merged onto catalog rows by
-   * {@link resolveOfficialNetwork}.
+   * Optional per-contract gas overlays for this network (e.g. Sepolia / Polygon
+   * `BasicFactory` send limit above the shared EIP-7825 catalog default). Merged onto
+   * catalog rows by {@link resolveOfficialNetwork} (SPEC-2026-0202 F3).
    */
   gas?: Record<string, OfficialGasNotes>;
 }
