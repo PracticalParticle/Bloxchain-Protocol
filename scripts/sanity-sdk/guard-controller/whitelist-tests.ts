@@ -195,18 +195,47 @@ export class WhitelistTests extends BaseGuardControllerTest {
       const ownerWalletName = Object.keys(this.wallets).find(
         (k) => this.wallets[k].address.toLowerCase() === ownerWallet.address.toLowerCase()
       ) || 'wallet1';
+      const broadcasterWalletName =
+        Object.keys(this.wallets).find(
+          (k) => this.wallets[k].address.toLowerCase() === broadcasterWallet.address.toLowerCase()
+        ) || 'wallet2';
+      const broadcasterGuardController = this.createGuardControllerWithWallet(broadcasterWalletName);
+
+      // Stale native rows from an earlier interrupted run would fail the post-ADD absence check.
+      // REMOVE remains allowed; clear first so the refused ADD assertion is meaningful.
+      try {
+        const existingNative = await this.getFunctionWhitelistTargetsAsOwner(
+          this.NATIVE_TRANSFER_SELECTOR,
+          2,
+          500
+        );
+        const staleListed = existingNative.some(
+          (t) => t.toLowerCase() === this.testTarget!.toLowerCase()
+        );
+        if (staleListed) {
+          console.log('  📝 Stale NATIVE_TRANSFER whitelist row present; removing before ADD-refused check...');
+          const removeMetaTx = await this.createSignedMetaTxForWhitelistUpdate(
+            this.NATIVE_TRANSFER_SELECTOR,
+            this.testTarget,
+            false,
+            ownerWalletName
+          );
+          const removeResult = await broadcasterGuardController.guardConfigBatchRequestAndApprove(
+            removeMetaTx,
+            this.getTxOptions(broadcasterWallet.address, { gas: 1_500_000n })
+          );
+          await removeResult.wait();
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      } catch {
+        // Query may revert if the selector has no rows yet; continue with ADD refusal.
+      }
 
       const signedMetaTx = await this.createSignedMetaTxForWhitelistUpdate(
         this.NATIVE_TRANSFER_SELECTOR,
         this.testTarget,
         true, // isAdd = true
         ownerWalletName
-      );
-
-      const broadcasterGuardController = this.createGuardControllerWithWallet(
-        Object.keys(this.wallets).find(
-          (k) => this.wallets[k].address.toLowerCase() === broadcasterWallet.address.toLowerCase()
-        ) || 'wallet2'
       );
 
       const result = await broadcasterGuardController.guardConfigBatchRequestAndApprove(
