@@ -5,6 +5,14 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/sdk-v2.0.0...sdk-v2.0.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **sdk:** override ws 8.23.0 for publish audit gate ([34e18ff](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/34e18ff2375f6b8e692bcdbe172559cca411ac88))
+* **sdk:** override ws to 8.23.0 for publish audit gate ([e1c4322](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/e1c4322e79ba18b47052521fbcd6b5dd01689523))
+
 ## [2.0.0](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/sdk-v1.4.0...sdk-v2.0.0) (2026-12-02)
 
 
