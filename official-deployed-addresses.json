@@ -113,8 +113,16 @@
       "catalog": "createx-v1.1.0",
       "explorer": "https://sepolia.arbiscan.io",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-12-01",
-      "notes": "Wave A createx-v1.1.0 same-addr (SPEC-2026-0198)"
+      "mirroredAt": "2026-12-02",
+      "notes": "Wave A createx-v1.1.0 same-addr (SPEC-2026-0198). L1-posted gas floats near 2^24 — see gas.BasicFactory (SPEC-2026-0203 F4).",
+      "gas": {
+        "BasicFactory": {
+          "cloneBloxObserved": 16704615,
+          "sendWithGasLimit": 25000000,
+          "maxTxGas": 25000000,
+          "notes": "Arbitrum Sepolia is not EIP-7825-capped; L1 posting cost is inside the gas limit and floated ~16.70–17.28M. Shared catalog 2^24 fails intermittently. Overlay 25M send/max (SPEC-2026-0203 F4)."
+        }
+      }
     },
     "arc-testnet": {
       "chainId": 5042002,
