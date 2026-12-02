@@ -2,6 +2,7 @@
 
 # TestAccount
 
+Teaching sample under contracts/examples/ — not a ready product; do not use on live networks.
 Complete controller implementation using the Account pattern (GuardController, RuntimeRBAC, SecureOwnable).
 
 This contract delegates all behavior to Account:

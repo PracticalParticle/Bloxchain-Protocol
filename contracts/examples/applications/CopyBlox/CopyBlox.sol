@@ -340,7 +340,7 @@ contract CopyBlox is BaseStateMachine, IEventForwarder {
      * @dev This empty reserved space is put in place to allow future versions to add new
      * variables without shifting down storage in the inheritance chain.
      * See https://docs.openzeppelin.com/contracts/4.x/upgradeable#storage_gaps
-     * @dev 50 -> 49: `_clonesByOwner` (SPEC-2026-0118) took one slot from this gap so the
+     * @dev 50 -> 49: `_clonesByOwner` took one slot from this gap so the
      *      layout of already deployed CopyBlox instances is preserved.
      */
     uint256[49] private __gap;

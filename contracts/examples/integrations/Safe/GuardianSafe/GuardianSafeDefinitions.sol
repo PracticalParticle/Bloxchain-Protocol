@@ -20,7 +20,7 @@ library GuardianSafeDefinitions {
     
     // Function Selector Constants
     // executeTransaction takes a single SafeTx struct, so the ABI signature is the tuple form `executeTransaction((...))`.
-    // Must match GuardianSafe.executeTransaction.selector and the single-tuple abi.encode(safeTx) params (SPEC-2026-0175 R1).
+    // Must match GuardianSafe.executeTransaction.selector and the single-tuple abi.encode(safeTx) params.
     bytes4 public constant EXEC_SAFE_TX_SELECTOR = bytes4(keccak256("executeTransaction((address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes))"));
     
     // Time Delay Function Selectors
@@ -30,7 +30,7 @@ library GuardianSafeDefinitions {
     
     // Meta-transaction Function Selectors
     // Each takes a single MetaTransaction struct: fn(((TxRecord),(MetaTxParams),bytes32,bytes,bytes)) -- same double-wrap
-    // form as SecureOwnableDefinitions so the stamped handlerSelector equals msg.sig (SPEC-2026-0175 R4).
+    // form as SecureOwnableDefinitions so the stamped handlerSelector equals msg.sig.
     bytes4 public constant APPROVE_TX_META_SELECTOR = bytes4(keccak256("approveTransactionWithMetaTx(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"));
     bytes4 public constant CANCEL_TX_META_SELECTOR = bytes4(keccak256("cancelTransactionWithMetaTx(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"));
     bytes4 public constant REQUEST_AND_APPROVE_TX_META_SELECTOR = bytes4(keccak256("requestAndApproveTransactionWithMetaTx(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"));

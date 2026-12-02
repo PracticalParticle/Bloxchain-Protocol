@@ -79,6 +79,7 @@ function checkAfterExecution(bytes32 hash, bool success) external nonpayable
 
 # GuardianSafe
 
+Teaching sample under contracts/examples/ — not a ready product; do not use on live networks.
 A secure wrapper for Safe wallet functionality using SecureOwnable security framework.
 Implements time-locked operations and meta-transaction support for enhanced security.
 
@@ -235,7 +236,11 @@ function requestAndApproveTransactionWithMetaTx(struct EngineBlox.MetaTransactio
 function executeTransaction(struct GuardianSafe.SafeTx safeTx) external nonpayable
 ```
 
-
+Binds the guard to exactly this Safe transaction (all Safe call fields, signatures, and
+     `msgSender == address(this)`) for the duration of the call. The binding is single-use: the guard
+     consumes it on the first matching `checkTransaction`, so a nested `execTransaction` from the call
+     target — different or identical fields — is rejected. Cleared after the call whether it succeeds or
+     fails; a revert rolls the write back with the rest of the frame.
 
 **Parameters:**
 - `` (): The Safe transaction parameters
@@ -331,10 +336,16 @@ function createTransactionExecutionParams(struct GuardianSafe.SafeTx safeTx) pub
 ### checkTransaction
 
 ```solidity
-function checkTransaction(address to, uint256 , bytes data, enum ITransactionGuard.Operation operation, uint256 , uint256 , uint256 , address , address payable , bytes , address ) external view
+function checkTransaction(address to, uint256 value, bytes data, enum ITransactionGuard.Operation operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address payable refundReceiver, bytes signatures, address msgSender) external nonpayable
 ```
 
-
+The live transaction (all Safe call fields, signatures, and `msgSender`) must hash to
+     `approvedSafeTxHash`, set by `executeTransaction`. The binding is consumed on admit, so any further
+     `execTransaction` in the same window (nested from the call target, or a replay of the same fields) is
+     rejected. Only the bound Safe may call this hook. Installing this contract as the guard
+     (`setGuard(address(this))`) stays allowed without a binding only while no governed execution window is
+     open (initial setup path); inside the window it must match the binding like any other transaction.
+     The binding is a GuardianSafe-local identity, not Safe's EIP-712 safeTxHash (no Safe nonce/domain).
 
 
 
@@ -344,10 +355,10 @@ function checkTransaction(address to, uint256 , bytes data, enum ITransactionGua
 ### checkAfterExecution
 
 ```solidity
-function checkAfterExecution(bytes32 hash, bool success) external nonpayable
+function checkAfterExecution(bytes32 , bool ) external nonpayable
 ```
 
-
+Only the bound Safe may call this hook.
 
 
 
