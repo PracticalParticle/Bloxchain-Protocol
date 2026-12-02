@@ -7,39 +7,21 @@ import "../core/lib/utils/SharedValidation.sol";
 
 /**
  * @title BasicAccount
- * @dev Canonical account implementation built on the Account pattern
- *      (GuardController + RuntimeRBAC + SecureOwnable).
+ * @dev Canonical account on the Account pattern (GuardController + RuntimeRBAC + SecureOwnable).
  *
- * This is the source intended for a future mainnet declaration. It is the same engine as the
- * `TestAccount` teaching template under `contracts/examples/templates/`, with production
- * timelock bounds:
- * - `MIN_TIME_LOCK_PERIOD` = 1 day (TestAccount allows 1 second)
+ * Timelock bounds (enforced on `initialize` and every timelock update):
+ * - `MIN_TIME_LOCK_PERIOD` = 1 day
  * - `MAX_TIME_LOCK_PERIOD` = 90 days
  *
- * Both bounds are enforced on `initialize` and on every timelock update.
+ * Attached payment is not supported. Overrides:
+ * 1. `_requestTransactionWithPayment` reverts (`NotSupported`).
+ * 2. `_requestAndApproveTransaction` requires empty `PaymentDetails`.
+ * 3. `_addTargetToWhitelist` rejects `ATTACHED_PAYMENT_RECIPIENT` targets (removal still allowed).
+ *    `ERC20_TRANSFER` whitelist writes are unchanged. Payment-related schemas stay registered
+ *    for Account compatibility.
  *
- * **Attached payment:** this account does not support attached-payment flows. Three
- * `BaseStateMachine` overrides enforce that:
- * 1. `_requestTransactionWithPayment` always reverts (`NotSupported`), so
- *    `executeWithPayment` cannot queue a payout (that entrypoint is not virtual on
- *    GuardController).
- * 2. `_requestAndApproveTransaction` requires empty `PaymentDetails`, so meta
- *    request-and-approve paths (`requestAndApproveExecution`, SecureOwnable timelock /
- *    recovery request-and-approve) cannot carry a payout.
- * 3. `_addTargetToWhitelist` rejects `ATTACHED_PAYMENT_RECIPIENT` targets; removal of
- *    that key stays available. `ERC20_TRANSFER` whitelist writes are unchanged;
- *    `NATIVE_TRANSFER` adds are refused by EngineBlox itself for every account (native
- *    destinations are open). Payment-related function schemas remain registered for Account
- *    compatibility. Examples that need attached payment (e.g. `PayBlox`) should not use
- *    this contract as their shell.
- *
- * The constructor disables initializers, so the deployed implementation can never be
- * initialized or taken over. Use it only as a clone source: `BasicFactory.cloneBlox` creates
- * an EIP-1167 clone (which copies runtime code, not storage) and initializes it in the same
- * transaction.
- *
- * This contract is not covered by the Nethermind core audit (NM_0828). No official deployment
- * of it is declared.
+ * Constructor disables initializers — use only as a clone source (`BasicFactory.cloneBlox`).
+ * Outside the Nethermind core audit scope; see `contracts/core/AUDIT.md`.
  *
  * @custom:security-contact security@particlecs.com
  */
