@@ -694,7 +694,7 @@ Release Please also uses **changed file paths**. If a single commit touches both
 
 ### Release attribution (Release Please)
 
-- **Independent semver:** `@bloxchain/contracts` and `@bloxchain/sdk` version separately within major `1` ([docs/VERSIONING.md](./docs/VERSIONING.md)).
+- **Independent semver:** `@bloxchain/contracts` and `@bloxchain/sdk` version separately (npm majors need not match each other or on-chain `EngineBlox.VERSION`) — [docs/VERSIONING.md](./docs/VERSIONING.md).
 - **On-chain protocol** `EngineBlox.VERSION` is **not** bumped by npm patch releases; it is updated only for deliberate protocol releases.
 - **Changelogs:** npm consumers should read package changelogs, not the repo root [CHANGELOG.md](./CHANGELOG.md).
 

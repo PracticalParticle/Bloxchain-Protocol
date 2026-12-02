@@ -82,5 +82,5 @@ console.log('Contract owner:', owner)
 
 ---
 
-**Version**: 1.x stable line (see [sdk/typescript/package.json](../sdk/typescript/package.json) and [VERSIONING.md](./VERSIONING.md))  
+**Version**: npm major **2** current line (`@bloxchain/contracts` / `@bloxchain/sdk`; on-chain `EngineBlox.VERSION` is separate — see [sdk/typescript/package.json](../sdk/typescript/package.json) and [VERSIONING.md](./VERSIONING.md))  
 **License**: MPL-2.0
