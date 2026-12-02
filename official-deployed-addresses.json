@@ -223,10 +223,10 @@
     "arc": {
       "chainId": 5042,
       "status": "official",
-      "catalog": "createx-v1",
+      "catalog": "createx-v1.1.0",
       "explorer": "https://mainnet.arcscan.app",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-10-08",
+      "mirroredAt": "2026-12-02",
       "notes": "CreateX same-address catalog. Native gas is USDC."
     },
     "robinhood": {
@@ -241,11 +241,19 @@
     "monad": {
       "chainId": 143,
       "status": "official",
-      "catalog": "createx-v1",
+      "catalog": "createx-v1.1.0",
       "explorer": "https://monadscan.com",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-10-23",
-      "notes": "CreateX same-address catalog. Native gas is MON. Mainnet only."
+      "mirroredAt": "2026-12-02",
+      "notes": "CreateX same-address catalog. Native gas is MON. Mainnet only.",
+      "gas": {
+        "BasicFactory": {
+          "cloneBloxObserved": 16777216,
+          "sendWithGasLimit": 25000000,
+          "maxTxGas": 25000000,
+          "notes": "Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap."
+        }
+      }
     }
   },
   "archivedCatalogs": {
