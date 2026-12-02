@@ -21,6 +21,8 @@ These numbers are **not** required to match.
 | `1.0.0` | `1.x.x` | `1.x.x` | SDK declares peer `@bloxchain/contracts` `^1.0.0`. Prefer npm `latest` on major 1; pin both packages to the same concrete version in lockfiles. Request-and-approve signs the predicted `txCounter + 1`. No `protocolVersion()` selector. |
 | `1.1.0` | next `1.x` release after remint | next `1.x` release after remint | Request-and-approve signs `txId = 0`; ledger id assigned when the record is created. Accounts expose `protocolVersion()`. New EngineBlox + BasicAccount + BasicFactory (new CreateX addresses); existing clones stay `1.0.0`. SDK resolves the domain per account and supports both rows. |
 
+**CreateX address catalog (with `1.1.0` on-chain):** the published current catalog id is **`createx-v1.1.0`** in [`official-deployed-addresses.json`](../official-deployed-addresses.json). Prior catalog **`createx-v1`** is kept under `archivedCatalogs` for history only — it is not the default integrator surface. Addresses are identical across networks that declare the same catalog id; they differ between catalog versions. See [README — Official CreateX catalog](../README.md#official-createx-catalog).
+
 Update this table when **A** or the supported major line for **B/C** changes (for example a future `2.x`).
 
 ## npm packages
