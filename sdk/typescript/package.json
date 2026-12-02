@@ -67,7 +67,7 @@
     "viem": "2.58.7"
   },
   "peerDependencies": {
-    "@bloxchain/contracts": "^1.0.0",
+    "@bloxchain/contracts": "^2.0.0",
     "viem": "^2.49.4"
   },
   "peerDependenciesMeta": {
