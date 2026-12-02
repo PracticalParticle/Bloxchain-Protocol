@@ -214,11 +214,19 @@
     "avalanche": {
       "chainId": 43114,
       "status": "official",
-      "catalog": "createx-v1",
+      "catalog": "createx-v1.1.0",
       "explorer": "https://snowtrace.io",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-10-08",
-      "notes": "CreateX same-address catalog."
+      "mirroredAt": "2026-12-02",
+      "notes": "CreateX same-address catalog.",
+      "gas": {
+        "BasicFactory": {
+          "cloneBloxObserved": 16156001,
+          "sendWithGasLimit": 20000000,
+          "maxTxGas": 20000000,
+          "notes": "Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap."
+        }
+      }
     },
     "arc": {
       "chainId": 5042,
