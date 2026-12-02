@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Bug Fixes
 
 * describe disabled initializers and honor per-network mint gas ([e19ab17](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/e19ab17273d46a81be5b00a69a727d9073141090))
-* **sdk:** address SPEC-0118 review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
+* **sdk:** address review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
 * update dotenv configuration for quieter environment variable loa… ([75b6a9c](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/75b6a9c75352243172c018a257820b515c8d006e))
 * update dotenv configuration for quieter environment variable loading ([0df11d5](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/0df11d54f83dd3c87a595afcc320dc98f7b49200))
 
@@ -64,13 +64,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
-* **sdk:** address SPEC-0118 review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
+* **sdk:** address review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
 
 ## [Unreleased]
 
 ### Added
 
-- Publish compiled `artifacts/*.json` (ABI + bytecode + link refs + compiler settings) with `exports` map coverage for AccountBlox, CopyBlox, EngineBlox, and definition libraries (SPEC-2026-0118).
+- Publish compiled `artifacts/*.json` (ABI + bytecode + link refs + compiler settings) with `exports` map coverage for AccountBlox, CopyBlox, EngineBlox, and definition libraries.
 - Ship `official-deployed-addresses.json` as the official multi-network address SoT (Sepolia first); distinct from lab `deployed-addresses.json`.
 - CI workflow `contracts-artifacts.yml` builds and verifies artifacts on `contracts-v*` tags and related PRs.
 

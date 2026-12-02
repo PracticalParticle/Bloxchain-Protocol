@@ -17,8 +17,8 @@ const ROOT = path.join(__dirname, '..');
 
 /** Patterns banned on public Protocol surfaces (case-sensitive unless noted). */
 const BANNED = [
-  { id: 'centers-spec', re: /\bSPEC-20\d{2}-\d{4}\b/ },
-  { id: 'centers-spec-short', re: /\bSPEC-\d{4}\b/ },
+  // Any Centers-style SPEC token (SPEC-2026-0118, SPEC-0118, SPEC-XXX, …).
+  { id: 'centers-spec', re: /\bSPEC-[A-Za-z0-9_-]+\b/ },
   { id: 'centers-init', re: /\bINIT-20\d{2}-\d{4}\b/ },
   { id: 'centers-exp', re: /\bEXP-20\d{2}-\d{4}\b/ },
   { id: 'remint-wave', re: /\bWave\s+[ABC]\b/ },
@@ -36,8 +36,10 @@ const BANNED = [
 const SURFACE_FILES = [
   'official-deployed-addresses.json',
   'package/official-deployed-addresses.json',
+  'package/CHANGELOG.md',
   'README.md',
   'sdk/typescript/README.md',
+  'sdk/typescript/CHANGELOG.md',
 ];
 
 const SURFACE_DIRS = [
@@ -45,8 +47,9 @@ const SURFACE_DIRS = [
   {
     dir: 'sdk/typescript',
     exts: ['.ts', '.tsx', '.md'],
-    skip: ['sdk/typescript/CHANGELOG.md', 'sdk/typescript/node_modules', 'sdk/typescript/dist'],
+    skip: ['sdk/typescript/node_modules', 'sdk/typescript/dist'],
   },
+  { dir: 'scripts', exts: ['.md'], skip: [] },
 ];
 
 function shouldSkip(relPosix) {
