@@ -39,8 +39,7 @@ import "./interfaces/IEventForwarder.sol";
 library EngineBlox {
     // ============ VERSION INFORMATION ============
     bytes32 public constant PROTOCOL_NAME_HASH = keccak256("Bloxchain");
-    /// @dev EIP-712 domain `version` for this Engine. With `1.1.0`, `requestAndApprove` requires signed `txRecord.txId == 0`;
-    ///      the ledger id is assigned when the record is created. Accounts linked to an older Engine use that Engine's version string.
+    /// @dev EIP-712 domain version for this Engine.
     string public constant VERSION = "1.1.0";
     
     // ============ SYSTEM SAFETY LIMITS ============
@@ -1387,8 +1386,6 @@ library EngineBlox {
      *         for hooks). Execution still uses O(1) membership checks; only enumeration helpers scale with set size.
      * @notice `NATIVE_TRANSFER_SELECTOR` reverts `NotSupported`: native-transfer destinations are not whitelist-gated
      *         (see `_validateTargetWhitelist`), so listing them would be meaningless configuration.
-     * @dev The native-selector check compares `uint32` casts of the `bytes4` values; equality is the same as
-     *      `bytes4 == bytes4`, with a smaller compiled form under the current optimizer.
      */
     function addTargetToWhitelist(
         SecureOperationState storage self,
@@ -1879,19 +1876,10 @@ library EngineBlox {
      *      so that eth_signTypedData_v4 (and equivalent) can reproduce the same digest when given
      *      matching domain + types:
      *
-     *      - primaryType: MetaTransaction
-     *      - domain: { name: "Bloxchain", version: VERSION ("1.1.0"), chainId, verifyingContract }
-     *      - types: MetaTransaction, MetaTxRecord, TxParams, MetaTxParams, PaymentDetails
-     *
-     *      Integrators MAY:
-     *      - use typed-data signing (eth_signTypedData_v4 / signTypedData) with the above domain/types, or
-     *      - sign the resulting digest as a raw hash (e.g. account.sign({ hash: contractDigest })).
-     *
-     *      In all cases, on-chain verification uses recoverSigner(messageHash, signature) which applies
-     *      ecrecover(messageHash, v, r, s) with no personal_sign / EIP-191 prefix.
-     *
-     *      The resulting digest is also written into the `message` field of helper-built `MetaTransaction`
-     *      structs so integrators can use it directly without recomputing the hash client-side.
+     *      Domain: name `"Bloxchain"`, version `VERSION`, `chainId`, `verifyingContract`.
+     *      Primary type `MetaTransaction` with `MetaTxRecord`, `TxParams`, `MetaTxParams`, `PaymentDetails`.
+     *      Recovery is raw EIP-712 (`ecrecover` on the digest; no EIP-191 / personal_sign prefix).
+     *      See `docs/meta-transactions.md` for client signing options.
      * @param metaTx The meta-transaction to generate the hash for
      * @return The EIP-712 digest (no prefix; use standard recovery)
      */
@@ -1962,21 +1950,7 @@ library EngineBlox {
     }
 
     /**
-     * @dev Recovers the signer from the EIP-712 digest and signature. Uses standard EIP-712 recovery (no message prefix).
-     *
-     *      Integrators have two equivalent options:
-     *      - Use typed-data signing (eth_signTypedData_v4 / signTypedData) with:
-     *          - primaryType: MetaTransaction
-     *          - domain: { name: "Bloxchain", version: VERSION ("1.1.0"), chainId, verifyingContract }
-     *          - types: MetaTransaction, MetaTxRecord, TxParams, MetaTxParams, PaymentDetails
-     *        In this case the wallet computes the same digest as generateMessageHash and signs it.
-     *      - Sign the digest returned by generateMessageHash as a raw hash—e.g.
-     *        account.sign({ hash: contractDigest }) or equivalent raw-hash signing API—with no
-     *        EIP-191/personal prefix.
-     *
-     *      In all cases, this function applies ecrecover(messageHash, v, r, s) over the raw EIP-712 digest.
-     *      personal_sign / EIP-191-prefixed signatures remain incompatible.
-     *
+     * @dev Recovers the signer from an EIP-712 digest (raw `ecrecover`; no EIP-191 / personal_sign prefix).
      * @param messageHash The EIP-712 digest (keccak256("\x19\x01" || domainSeparator || structHash))
      * @param signature The signature (r, s, v)
      * @return The address of the signer

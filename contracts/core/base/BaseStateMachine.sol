@@ -587,15 +587,9 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
     }
 
     /**
-     * @dev Returns the EngineBlox protocol version this contract is compiled and linked against.
-     *      It equals the EIP-712 domain `version` used for this contract's meta-transactions.
-     * @return The protocol version string (e.g. `"1.1.0"`)
-     * @notice Clients that talk to both older and newer accounts should call this per account. On this generation,
-     *         request-and-approve signs `txId = 0`. Accounts that do not implement this selector use EIP-712 domain
-     *         version `"1.0.0"` and bind request-and-approve to the next ledger id at signing time; treat a missing
-     *         selector, revert, or empty string as `"1.0.0"`. This is a compile-time constant in the wrapper (no call
-     *         into the external EngineBlox library). It is not part of `IBaseStateMachine`, so the ERC-165 interface id
-     *         stays the same across generations that share that interface.
+     * @dev Returns `EngineBlox.VERSION` (EIP-712 domain version for this account's meta-transactions).
+     *      Compile-time constant in this wrapper — not part of `IBaseStateMachine`.
+     * @return The protocol version string
      */
     function protocolVersion() public pure returns (string memory) {
         return EngineBlox.VERSION;
