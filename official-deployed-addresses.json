@@ -267,7 +267,7 @@
           "cloneBloxObserved": null,
           "sendWithGasLimit": 25000000,
           "maxTxGas": 25000000,
-          "notes": "Raised-tx-gas network overlay (send/max 25M). A mint under a 2^24 send saturated gasUsed==limit; cloneBloxObserved stays null until a receipt under the 25M envelope measures true gasUsed. Shared catalog.contracts.BasicFactory.gas stays at the EIP-7825 cap."
+          "notes": "Raised-tx-gas network overlay (send/max 25M). Monad success receipts report gasUsed==tx.gas (index0 @16.7M and index1 @25M both saturated), so cloneBloxObserved stays null until a receipt reports gasUsed strictly below the send limit. eth_estimateGas 2026-12-02 ≈ 16473662 (guidance only; not a measured receipt). Shared catalog.contracts.BasicFactory.gas stays at the EIP-7825 cap."
         }
       }
     }
