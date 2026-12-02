@@ -88,7 +88,7 @@ export interface OfficialNetwork {
   /**
    * Optional per-contract gas overlays for this network (e.g. Sepolia / Polygon
    * `BasicFactory` send limit above the shared EIP-7825 catalog default). Merged onto
-   * catalog rows by {@link resolveOfficialNetwork} (SPEC-2026-0202 F3).
+   * catalog rows by {@link resolveOfficialNetwork}.
    */
   gas?: Record<string, OfficialGasNotes>;
 }
@@ -96,6 +96,7 @@ export interface OfficialNetwork {
 export interface OfficialCatalog {
   id: string;
   label?: string;
+  /** @deprecated Removed from the public catalog; kept optional for older readers. */
   spec?: string;
   deployer?: string;
   notes?: string;

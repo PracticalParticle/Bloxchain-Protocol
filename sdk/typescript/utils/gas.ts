@@ -3,21 +3,20 @@ import { PublicClient } from 'viem';
 /**
  * Transaction gas ceilings and the measured envelope for account provisioning.
  *
- * SPEC-2026-0118 R4. The numbers here are measured, not estimated: `cloneBlox` against
- * the `TestAccount` template is close enough to the public per-transaction cap that the
- * difference between "estimate" and "cap" is the difference between an account and a
- * half-made one.
+ * The numbers here are measured, not estimated: `cloneBlox` against the `TestAccount`
+ * template is close enough to the public per-transaction cap that the difference between
+ * "estimate" and "cap" is the difference between an account and a half-made one.
  *
- * **Official mint, known limitation (M-1, SPEC-2026-0139 / 0140).** `BasicFactory` →
- * `BasicAccount` *uses* about 16.14M gas but must be *sent* with about 16.67M available,
- * because `initialize` receives only 63/64 of the gas at each nested call (EIP-150). Under the
- * {@link MAX_TX_GAS} cap (EIP-7825, Osaka) that is about 108k of limit headroom, which only a **direct EOA** call
+ * **Official mint, known limitation (M-1).** `BasicFactory` → `BasicAccount` *uses* about
+ * 16.14M gas but must be *sent* with about 16.67M available, because `initialize` receives
+ * only 63/64 of the gas at each nested call (EIP-150). Under the {@link MAX_TX_GAS} cap
+ * (EIP-7825, Osaka) that is about 108k of limit headroom, which only a **direct EOA** call
  * to the factory has. One contract frame in front of it (Safe or another smart-contract wallet,
  * a forwarder, a multicall) needs about 16.94M, and ERC-4337 about 17.21M: over the cap, so
  * those callers are unsupported on cap-enforcing networks. Never derive a send limit from gas
  * used. Where Glamsterdam (or other raised-tx-gas) is live, a **network gas overlay** raises
- * `sendWithGasLimit` / `maxTxGas` above `2^24` (SPEC-2026-0202 F3); the shared catalog row
- * stays at the EIP-7825 cap. Cap-era nets keep that envelope.
+ * `sendWithGasLimit` / `maxTxGas` above `2^24`; the shared catalog row stays at the EIP-7825
+ * cap. Cap-era nets keep that envelope.
  */
 
 /**

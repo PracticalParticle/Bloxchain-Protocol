@@ -13,9 +13,9 @@ import { INTERFACE_IDS } from './interface-ids.js';
 /**
  * The shape gate: "is this address an account I can load?"
  *
- * SPEC-2026-0118 R3. An integrator that adopts an address by name (a pasted address, a
- * recovered clone, a value out of a config file) needs a gate that cannot be fooled by
- * the other contracts in the same system. Measured behaviour of four real addresses:
+ * An integrator that adopts an address by name (a pasted address, a recovered clone, a
+ * value out of a config file) needs a gate that cannot be fooled by the other contracts
+ * in the same system. Measured behaviour of four real addresses:
  *
  * | address              | getCode | owner()  | initialized() | IBaseStateMachine | ISecureOwnable |
  * |----------------------|---------|----------|---------------|-------------------|----------------|
@@ -28,8 +28,8 @@ import { INTERFACE_IDS } from './interface-ids.js';
  * check alone adopts the factory as an account. `owner()` + `initialized()` + ERC-165
  * `ISecureOwnable` is the sharp edge.
  *
- * SPEC-2026-0130. The canonical pinned factory (`BasicFactory`) is not an account: it has
- * no `owner()`, so the gate stops it at `no-owner`.
+ * The canonical pinned factory (`BasicFactory`) is not an account: it has no `owner()`,
+ * so the gate stops it at `no-owner`.
  */
 
 /** Why an address failed the gate. */

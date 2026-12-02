@@ -34,7 +34,6 @@
  * never as "not configured". Build the reader with a wallet client whose account holds a role on the target
  * account (see `docs/runtime-rbac.md`).
  *
- * @see SPEC-2026-0119 R1
  */
 
 import type { Address, Hex } from 'viem';

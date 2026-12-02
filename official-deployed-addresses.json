@@ -3,7 +3,7 @@
   "description": "Official Bloxchain deployments. The CreateX catalog addresses are identical on every supported network (same deployer, salt byte21=0x00, bytecodeHash none). Networks list which chains carry that catalog; they do not repeat the addresses. This file ships with @bloxchain/contracts and is mirrored in public documentation. It is NOT deployed-addresses.json (git-ignored deploy-script output for any chain, including lab).",
   "declarationPolicy": {
     "whoDeclares": "A network appears here only after a human release owner declares its CreateX catalog official; the release checklist records the declaration.",
-    "whatQualifies": "Deployed from the CreateX same-address rail (SPEC-2026-0137), verified (explorer and/or Sourcify), and intended for outside integrators. Local, lab and throwaway deployments never qualify. Faucet-deferred testnets stay out until catalogued.",
+    "whatQualifies": "Deployed from the CreateX same-address rail, verified (explorer and/or Sourcify), and intended for outside integrators. Local, lab and throwaway deployments never qualify. Faucet-deferred testnets stay out until catalogued.",
     "howToAdd": "Deploy and verify the CreateX catalog on the new chain (addresses must match catalog.contracts). Then: node scripts/promote-official-addresses.cjs --network <name> --chain-id <id> --declare. The script refuses to write without --declare and refuses a network whose addresses differ from the shared catalog. Validate with: npm run validate:official-addresses",
     "sharedCatalog": "catalog.contracts is the Platform CreateX address book (BasicFactory → BasicAccount). Do not paste those six addresses under every network. Network rows point at the catalog id.",
     "pendingRows": "A contract that is not yet declared is listed with \"address\": null and \"status\": \"pending-declaration\". Addresses are never guessed."
@@ -17,7 +17,6 @@
   "catalog": {
     "id": "createx-v1.1.0",
     "label": "CreateX same-address catalog v1.1.0",
-    "spec": "SPEC-2026-0198",
     "deployer": "0xa8088ad31bcd1459d12ae6355119d3f4bf37d751",
     "notes": "Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0. Prior createx-v1 lives under archivedCatalogs.",
     "contracts": {
@@ -66,7 +65,7 @@
           "cloneBloxObserved": 16269478,
           "sendWithGasLimit": 16777216,
           "maxTxGas": 16777216,
-          "notes": "EIP-7825 cap-era catalog default (2^24). Observed ~16.27M on Arb Sepolia createx-v1.1.0. Raised-tx-gas nets (e.g. Glamsterdam Sepolia) set networks.<name>.gas.BasicFactory — never raise this shared row (SPEC-2026-0202 F3)."
+          "notes": "EIP-7825 cap-era catalog default (2^24). Observed ~16.27M on Arbitrum Sepolia createx-v1.1.0. Raised-tx-gas nets (e.g. Glamsterdam Sepolia) set networks.<name>.gas.BasicFactory — never raise this shared row."
         }
       }
     }
@@ -79,13 +78,13 @@
       "explorer": "https://sepolia.etherscan.io",
       "declaredIn": "README.md#official-createx-catalog",
       "mirroredAt": "2026-12-01",
-      "notes": "Wave A createx-v1.1.0 (SPEC-2026-0198). Glamsterdam raised-tx-gas — see gas.BasicFactory.",
+      "notes": "createx-v1.1.0. Glamsterdam raised-tx-gas — see gas.BasicFactory.",
       "gas": {
         "BasicFactory": {
           "cloneBloxObserved": 76742295,
           "sendWithGasLimit": 100000000,
           "maxTxGas": 100000000,
-          "notes": "Glamsterdam Sepolia: EIP-7825 2^24 no longer binds. DET mint observed ~76.7M; sendWithGasLimit/maxTxGas = 100M network overlay. SDK simulate+send must use this sendWithGasLimit (SPEC-2026-0202 F3)."
+          "notes": "Glamsterdam Sepolia: EIP-7825 2^24 no longer binds. DET mint observed ~76.7M; sendWithGasLimit/maxTxGas = 100M network overlay. SDK simulate+send must use this sendWithGasLimit."
         }
       }
     },
@@ -114,13 +113,13 @@
       "explorer": "https://sepolia.arbiscan.io",
       "declaredIn": "README.md#official-createx-catalog",
       "mirroredAt": "2026-12-02",
-      "notes": "Wave A createx-v1.1.0 same-addr (SPEC-2026-0198). L1-posted gas floats near 2^24 — see gas.BasicFactory (SPEC-2026-0203 F4).",
+      "notes": "createx-v1.1.0 same-address catalog. L1-posted gas floats near 2^24 — see gas.BasicFactory.",
       "gas": {
         "BasicFactory": {
           "cloneBloxObserved": 16704615,
           "sendWithGasLimit": 25000000,
           "maxTxGas": 25000000,
-          "notes": "Arbitrum Sepolia is not EIP-7825-capped; L1 posting cost is inside the gas limit and floated ~16.70–17.28M. Shared catalog 2^24 fails intermittently. Overlay 25M send/max (SPEC-2026-0203 F4)."
+          "notes": "Arbitrum Sepolia is not EIP-7825-capped; L1 posting cost is inside the gas limit and floated ~16.70–17.28M. Shared catalog 2^24 fails intermittently. Overlay 25M send/max."
         }
       }
     },
@@ -245,7 +244,6 @@
     "createx-v1": {
       "id": "createx-v1",
       "label": "CreateX same-address catalog v1",
-      "spec": "SPEC-2026-0137",
       "deployer": "0xa8088ad31bcd1459d12ae6355119d3f4bf37d751",
       "notes": "The integrator mint is BasicFactory → BasicAccount. Addresses are the same on every network listed under networks that references this catalog. Archived when declaring createx-v1.1.0.",
       "contracts": {

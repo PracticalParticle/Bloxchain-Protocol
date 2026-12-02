@@ -326,8 +326,8 @@ ask for more than `2^24`:
   implies) is correct as gas *used*, not as the limit a sender needs.
 - **A network whose block or per-transaction gas limit is below about 16.7M** cannot mint even
   directly.
-- **Dual regime (SPEC-2026-0202).** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only
-  (M-1). The shared catalog `BasicFactory.gas` stays at that cap. Where Glamsterdam (or other
+- **Dual regime.** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only (M-1). The
+  shared catalog `BasicFactory.gas` stays at that cap. Where Glamsterdam (or other
   raised-tx-gas) is live, a **network overlay** raises `networks.<name>.gas.BasicFactory`
   `sendWithGasLimit` / `maxTxGas` (e.g. Sepolia 100M). Always pass
   `basicFactorySendGasLimit(network)` into `BasicFactory`; pre-flight simulation uses that same

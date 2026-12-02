@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# Public Protocol surfaces must stay free of Centers / internal jargon.
+npm run lint:public-jargon

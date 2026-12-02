@@ -1,9 +1,10 @@
 // promote-official-addresses.cjs
-// Fill process for official-deployed-addresses.json (SPEC-2026-0118 R2 / SPEC-2026-0137).
+// Fill process for official-deployed-addresses.json.
 //
 // Format /2: the CreateX six-pack lives once under catalog.contracts. Promoting a network
 // either (a) seeds the shared catalog from deployed-addresses.json on first declare, or
 // (b) asserts the source addresses match the catalog and adds the network row.
+// Notes written into the official file must stay jargon-free (see check-public-jargon.cjs).
 //
 //   node scripts/promote-official-addresses.cjs --network sepolia --chain-id 11155111
 //       ... prints the diff it would apply, writes nothing
@@ -27,10 +28,9 @@ const ROOT_DIR = path.join(__dirname, '..');
 const OFFICIAL_FILE = path.join(ROOT_DIR, 'official-deployed-addresses.json');
 
 const FORMAT_V2 = 'bloxchain-official-addresses/2';
-/** Current official CreateX remint (SPEC-2026-0198). Prior createx-v1 is archived, not replaced in place. */
+/** Current official CreateX remint. Prior createx-v1 is archived, not replaced in place. */
 const CATALOG_ID = 'createx-v1.1.0';
 const CATALOG_LABEL = 'CreateX same-address catalog v1.1.0';
-const CATALOG_SPEC = 'SPEC-2026-0198';
 
 const CATALOG_PROMOTABLE = {
   EngineBlox: { kind: 'library', linkTime: true },
@@ -42,7 +42,7 @@ const CATALOG_PROMOTABLE = {
 };
 
 const LOCAL_CHAINS = new Set([1337, 31337]);
-/** EIP-7825 per-tx cap — shared catalog BasicFactory.gas default (SPEC-2026-0202 F3). */
+/** EIP-7825 per-tx cap — shared catalog BasicFactory.gas default. */
 const EIP7825_MAX_TX_GAS = 16_777_216;
 
 function argValue(flag, fallback = null) {
@@ -138,7 +138,6 @@ function main() {
     official.catalog = {
       id: CATALOG_ID,
       label: CATALOG_LABEL,
-      spec: CATALOG_SPEC,
       deployer: '0xa8088ad31bcd1459d12ae6355119d3f4bf37d751',
       notes: 'Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0.',
       contracts: {},
@@ -166,7 +165,6 @@ function main() {
     official.catalog = {
       id: CATALOG_ID,
       label: CATALOG_LABEL,
-      spec: CATALOG_SPEC,
       deployer: '0xa8088ad31bcd1459d12ae6355119d3f4bf37d751',
       notes:
         'Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0. Prior createx-v1 lives under archivedCatalogs.',
@@ -202,15 +200,15 @@ function main() {
       }
       if (name === 'BasicFactory') {
         // Shared catalog stays at the EIP-7825 cap. Raised-tx-gas figures go on the
-        // network overlay below (SPEC-2026-0202 F3) — never seed catalog.maxTxGas from
-        // a Glamsterdam mint or validateFactoryGas fails on the shared row.
+        // network overlay below — never seed catalog.maxTxGas from a Glamsterdam mint or
+        // validateFactoryGas fails on the shared row.
         catalogContracts[name].cloneTarget = 'BasicAccount';
         catalogContracts[name].gas = {
           cloneBloxObserved: null,
           sendWithGasLimit: EIP7825_MAX_TX_GAS,
           maxTxGas: EIP7825_MAX_TX_GAS,
           notes:
-            'EIP-7825 cap-era catalog default (2^24). Raised-tx-gas nets set networks.<name>.gas.BasicFactory (SPEC-2026-0202 F3).',
+            'EIP-7825 cap-era catalog default (2^24). Raised-tx-gas nets set networks.<name>.gas.BasicFactory.',
         };
       }
       changes.push(`catalog.${name}: ${address}`);
@@ -228,7 +226,7 @@ function main() {
     sourceNetwork.BasicFactory?.sanityMint?.gasUsed ??
     null;
   // Raised overlay requires an explicit send limit from the deploy source — never invent
-  // one from observedGas alone (SPEC-2026-0202 F3 / promoter review).
+  // one from observedGas alone.
   const explicitSent =
     mintGas.sentWithGasLimit ?? sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ?? null;
   const observedImpliesRaised =
@@ -243,7 +241,7 @@ function main() {
       `${networkName}: BasicFactory observed gas (${observedGas}) is at/above EIP-7825 2^24, ` +
         `but sentWithGasLimit is missing or still capped (${JSON.stringify(explicitSent)}). ` +
         `Set an explicit raised sentWithGasLimit in the deploy source before promoting a ` +
-        `raised-gas network overlay (SPEC-2026-0202 F3).`
+        `raised-gas network overlay.`
     );
   }
 
@@ -295,7 +293,7 @@ function main() {
         sendWithGasLimit,
         maxTxGas,
         notes:
-          'Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap (SPEC-2026-0202 F3).',
+          'Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap.',
       },
     };
     changes.push(
