@@ -5,6 +5,27 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/sdk-v1.4.0...sdk-v2.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sdk:** isAccountBlox / inspectAccountBlox / AccountBloxInspection / AccountBloxRejection are now isAccount / inspectAccount / AccountInspection / AccountRejection. accountBloxAbi (and the abi/AccountBlox subpaths) are now testAccountAbi (abi/TestAccount). GAS_ENVELOPE.cloneOfAccountBlox is now cloneOfTestAccount. DEVELOPER_TOOL_CONTRACTS and factorySupportsClonesOf are removed, and OfficialNetwork.developerTools is no longer read.
+
+### Features
+
+* **sdk:** rename AccountBlox to TestAccount and drop the developerTools path ([9556988](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/9556988f41523746d8c926a92f9273eac2538328))
+* **sdk:** resolve the EIP-712 domain per account for mixed fleets (L5a) ([c1f654a](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/c1f654a4a6877c929687aaa58aa87e16a7950d3a))
+
+
+### Bug Fixes
+
+* **sdk:** allow InternalRpcError revert evidence in protocolVersion ([89428e9](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/89428e949335c59af11ac68ea53cfa33924f077a))
+* **sdk:** mint simulate uses catalog send gas (dual regime) ([ad68fd0](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/ad68fd078cc6a573f6c1219acf4954ab31f53701))
+* **sdk:** rethrow backend RPC errors in protocolVersion resolver ([d051189](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/d05118917be0dcc02a787dd7b81f707aca812605))
+* **sdk:** sepolia-only raised mint gas overlay (f3) ([af7be7e](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/af7be7eee24f889042c1a1556837118dca3add79))
+* **sdk:** treat negative-code execution reverts as missing protocolVersion ([e25980a](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/e25980ae1bbec5c3b2a93ee0939365b872ef72f1))
+
 ## [1.4.0](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/sdk-v1.3.0...sdk-v1.4.0) (2026-11-05)
 
 
