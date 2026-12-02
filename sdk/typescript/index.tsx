@@ -168,7 +168,7 @@ export {
   supportsInterface,
 } from './utils/interface-ids.js';
 
-// The account shape gate: never adopt an address without it (SPEC-2026-0118 R3)
+// The account shape gate: never adopt an address without it
 export {
   isAccount,
   inspectAccount,
@@ -179,7 +179,7 @@ export {
 } from './utils/account-gate.js';
 export type { AccountInspection, AccountRejection } from './utils/account-gate.js';
 
-// Gas envelope and the EIP-7825 per-transaction cap (SPEC-2026-0118 R4; M-1 limitation, SPEC-2026-0140)
+// Gas envelope and the EIP-7825 per-transaction cap (M-1 limitation)
 export {
   MAX_TX_GAS,
   GAS_ENVELOPE,
@@ -191,7 +191,7 @@ export {
   GasFloorNotMetError,
 } from './utils/gas.js';
 
-// official-deployed-addresses.json (SPEC-2026-0118 R2)
+// official-deployed-addresses.json
 export {
   OFFICIAL_ADDRESSES_FORMAT,
   resolveOfficialNetwork,

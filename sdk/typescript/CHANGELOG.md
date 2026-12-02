@@ -57,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * enhance gas option type handling in TransactionOptions interface ([8553caf](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/8553cafebb254d20799046074c4dba5f43f551ab))
 * improve gas limit handling in BaseStateMachine ([3e475ee](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/3e475eed0bfe7eb998bc89a3cef1a3c27ffea89b))
 * **sdk:** address review notes on explainError docs, ABIs, and RBAC sanity ([41ff788](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/41ff788217b66ca1b439bc9b7c6e5be3dfee67bf))
-* **sdk:** address SPEC-0118 review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
+* **sdk:** address review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
 * **sdk:** apply review fixes for Polygon gas, promote, and discovery ([6e32409](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/6e324096ab7c3a9aeba06659c895abc63cb9258a))
 * **sdk:** peer-only viem, absolute Builder deadline, type widenings ([01390cc](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/01390cc890248ee2e00696c4ff6c48b9eeba6ca8))
 * **sdk:** peer-only viem, absolute Builder deadline, type widenings ([1b3fb81](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/1b3fb819c2000fdf97bd061ed956478fc483fad3))
@@ -125,11 +125,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * address still-valid review findings on artifacts, CopyBlox, and … ([b3e63d8](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b3e63d848d5ab0fa03878427f0dbe0a7ab5627da))
 * address still-valid review findings on artifacts, CopyBlox, and provisioner ([f4798f0](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/f4798f02fcd8eb07629d46d71d2ccd6c1a348d2a))
 * **sdk:** address review notes on explainError docs, ABIs, and RBAC sanity ([41ff788](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/41ff788217b66ca1b439bc9b7c6e5be3dfee67bf))
-* **sdk:** address SPEC-0118 review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
+* **sdk:** address review findings on provisioning surface ([b06002b](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/b06002bdb198cdf203feb36665fe0908cf85c2dc))
 * tighten gas metadata checks and contract-failure classification ([ac86ac0](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/ac86ac04a1d3846fc08b15de10792781d0737efb))
 * tighten gas metadata checks and contract-failure classification ([9427e99](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/9427e99d32af000a7ac7c8378eed423657c3d1a4))
 
-### Added — public-integrator surface (SPEC-2026-0117)
+### Added — public-integrator surface
 
 Additive only. Every item below closes a seam measured on a real outside build that
 had only `npm i @bloxchain/sdk viem`; each replaces a file that builder had to write
@@ -172,7 +172,7 @@ by hand. See [`docs/integrator-checklist.md`](../../docs/integrator-checklist.md
   `SafeERC20FailedOperation`, and the OpenZeppelin `InvalidInitialization`,
   `NotInitializing`, `ReentrancyGuardReentrantCall`, `FailedDeployment`.
 
-### Added — public provisioning (SPEC-2026-0118)
+### Added — public provisioning
 
 - CopyBlox factory wrapper (`cloneBlox`, `clonesOf` with on-chain index or `BloxCloned` log fallback), account shape gate (`isAccountBlox` / `inspectAccountBlox` / `assertOwnedAccount`), gas envelope helpers (`MAX_TX_GAS`, `GAS_ENVELOPE`, `assertCloneGasEstimate`), and official-address resolvers (`resolveOfficialNetwork`, `assertNetworkIsOfficial`, `getOfficialAddress`).
 

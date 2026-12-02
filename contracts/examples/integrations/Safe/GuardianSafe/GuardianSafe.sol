@@ -89,7 +89,7 @@ contract GuardianSafe is SecureOwnable, ITransactionGuard {
     }
 
     /**
-     * @dev Binding for the one Safe transaction GuardianSafe is currently executing (SPEC-2026-0176).
+     * @dev Binding for the one Safe transaction GuardianSafe is currently executing.
      *      Set by `executeTransaction` (only reachable through an approved EngineBlox execution), consumed by the
      *      first matching `checkTransaction`, and cleared again in `checkAfterExecution` and after the Safe call.
      *      Zero means no Safe transaction is admitted. Replaces the former global `isExecutingThroughGuardian`
@@ -423,7 +423,7 @@ contract GuardianSafe is SecureOwnable, ITransactionGuard {
 
     /**
      * @notice Safe guard hook: admits only the Safe transaction GuardianSafe is executing right now
-     * @dev SPEC-2026-0176: the live transaction (all Safe call fields, signatures, and `msgSender`) must hash to
+     * @dev The live transaction (all Safe call fields, signatures, and `msgSender`) must hash to
      *      `approvedSafeTxHash`, set by `executeTransaction`. The binding is consumed on admit, so any further
      *      `execTransaction` in the same window (nested from the call target, or a replay of the same fields) is
      *      rejected. Only the bound Safe may call this hook. Installing this contract as the guard

@@ -37,7 +37,7 @@ import "../core/lib/utils/SharedValidation.sol";
  * whole mint, code and lineage. The only lineage record is whether this factory minted that
  * address, by either path.
  *
- * ## Self-owner mint (SPEC-2026-0142)
+ * ## Self-owner mint
  *
  * Both mints revert `RestrictedOwner(msg.sender, initialOwner)` unless
  * `initialOwner == msg.sender`. Anyone may mint, but only for themselves: this pin cannot
@@ -46,7 +46,7 @@ import "../core/lib/utils/SharedValidation.sol";
  * for other factories; it is not available on this one. Relayed or sponsored mints therefore
  * need the owner to be the sending account (for example a smart account that sends the call).
  *
- * ## Deterministic address (SPEC-2026-0138)
+ * ## Deterministic address
  *
  * The `CREATE2` salt is `keccak256(abi.encode(minter, initialOwner, index, salt))`, where
  * `minter` is `msg.sender` on the write path and `deployer` on `predictClone`. Nothing else
@@ -55,7 +55,7 @@ import "../core/lib/utils/SharedValidation.sol";
  * deployer), and no version tag. A different formula needs a different factory.
  *
  * The cross-chain key is the **minter**. Because a successful mint needs
- * `msg.sender == initialOwner` (SPEC-2026-0142), the minter and the owner are the same account,
+ * `msg.sender == initialOwner`, the minter and the owner are the same account,
  * so in practice the address is owner-keyed; the formula still hashes both. The same owner
  * repeating the same index and salt gets the same clone address on every chain where this
  * factory and its pinned implementation sit at the same addresses (this contract does not
@@ -224,7 +224,7 @@ contract BasicFactory is ERC165, ReentrancyGuardTransient, IEventForwarder {
      * @param initialOwner The initial owner the mint will pass
      * @param index The index the mint will pass
      * @param salt The salt the mint will pass
-     * @dev For a mint that can succeed, `deployer` must equal `initialOwner` (SPEC-2026-0142);
+     * @dev For a mint that can succeed, `deployer` must equal `initialOwner`;
      *      any other pair predicts an address the write path will never mint, because the mint
      *      reverts `RestrictedOwner`. The view still takes both so the salt formula is unchanged.
      *      Broadcaster, recovery and timelock do not affect the address. Independent of
@@ -272,7 +272,7 @@ contract BasicFactory is ERC165, ReentrancyGuardTransient, IEventForwarder {
 
     // ============ INTERNAL ============
 
-    /// @dev `CREATE2` salt, locked by SPEC-2026-0138: minter, owner, index, user salt. Nothing else.
+    /// @dev `CREATE2` salt formula: minter, owner, index, user salt. Nothing else.
     function _create2Salt(
         address minter,
         address initialOwner,
@@ -282,7 +282,7 @@ contract BasicFactory is ERC165, ReentrancyGuardTransient, IEventForwarder {
         return keccak256(abi.encode(minter, initialOwner, index, salt));
     }
 
-    /// @dev Non-zero roles, then the self-owner rule (SPEC-2026-0142): the caller must be the owner.
+    /// @dev Non-zero roles, then the self-owner rule: the caller must be the owner.
     function _validateRoles(address initialOwner, address broadcaster, address recovery) private view {
         SharedValidation.validateNotZeroAddress(initialOwner);
         SharedValidation.validateNotZeroAddress(broadcaster);

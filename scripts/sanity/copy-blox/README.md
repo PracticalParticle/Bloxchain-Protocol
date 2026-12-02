@@ -2,7 +2,7 @@
 
 Sanity tests for the **CopyBlox** example contract: clone a blox (EIP-1167) and initialize it with owner/broadcaster/recovery.
 
-> **Local / self-deploy only (SPEC-2026-0196).** CopyBlox and TestAccount have no published address and no row in `official-deployed-addresses.json`. These tests run against a copy you deployed yourself (Ganache, the internal test chain, or your own testnet deploy) and read addresses from `deployed-addresses.json`, Truffle artifacts, or env.
+> **Local / self-deploy only.** CopyBlox and TestAccount have no published address and no row in `official-deployed-addresses.json`. These tests run against a copy you deployed yourself (Ganache, the internal test chain, or your own testnet deploy) and read addresses from `deployed-addresses.json`, Truffle artifacts, or env.
 
 ## Overview
 

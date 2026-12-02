@@ -1,5 +1,5 @@
 /**
- * BasicFactory contract ABI (SPEC-2026-0130 canonical source; no official deployment declared).
+ * BasicFactory contract ABI (canonical source; official addresses live in official-deployed-addresses.json).
  *
  * ```ts
  * import { basicFactoryAbi } from '@bloxchain/sdk/abi/BasicFactory';

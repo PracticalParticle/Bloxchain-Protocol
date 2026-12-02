@@ -41,9 +41,9 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  * - **Gas (dual regime):** Pass the resolved send limit via
  *   `basicFactorySendGasLimit(network)` (shared catalog EIP-7825 ~16.7M; network overlay
  *   `sendWithGasLimit` where Glamsterdam / live raised-tx-gas applies, e.g. Sepolia ~100M).
- *   Pre-flight `simulateContract` uses the **same** gas as the send (SPEC-2026-0202). Never
- *   size the send from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M
- *   *available* for nested EIP-150, so only a **direct EOA** call fits under `2^24`.
+ *   Pre-flight `simulateContract` uses the **same** gas as the send. Never size the send
+ *   from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M *available* for
+ *   nested EIP-150, so only a **direct EOA** call fits under `2^24`.
  * - **Self-owner:** the sender must be the owner, so `options.from` must equal
  *   `params.initialOwner`; otherwise the factory reverts `RestrictedOwner(caller, owner)`. The
  *   wrapper checks this before any RPC call and throws. Broadcaster and recovery may still be
@@ -232,7 +232,7 @@ export class BasicFactory {
 
     try {
       // Resolve send gas before pre-flight so simulateContract and writeContract share one limit
-      // (catalog raised-gas nets / Glamsterdam need ≫ eth_call default; SPEC-2026-0202 F1).
+      // (catalog raised-gas nets / Glamsterdam need ≫ eth_call default).
       request.gas =
         options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
 

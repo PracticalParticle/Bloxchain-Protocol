@@ -2,6 +2,7 @@
 
 # SimpleRWA20
 
+Teaching sample under contracts/examples/ — not a ready product; do not use on live networks.
 A secure ERC20 token for real-world assets with enhanced security via Guardian.
 Uses EngineBlox for mint and burn operations, restricted to broadcaster.
 Implements ERC20Burnable for secure burn operations with allowance checks.

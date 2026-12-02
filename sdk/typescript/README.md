@@ -197,8 +197,7 @@ Known limits, documented in [Getting started](../../docs/getting-started.md#-pro
 - **Gas (dual regime):** Pass `basicFactorySendGasLimit(network)` into `BasicFactory`. Cap-era
   nets use the shared catalog EIP-7825 `2^24` (M-1: only a **direct EOA** call fits).
   Raised-tx-gas nets (e.g. Glamsterdam Sepolia) use a **network** `gas.BasicFactory`
-  overlay (often ≫ 16.7M). Pre-flight simulation uses the same gas as the send
-  (SPEC-2026-0202 F3).
+  overlay (often ≫ 16.7M). Pre-flight simulation uses the same gas as the send.
 - **I-1, networks:** Cancun-level EVM, with `EngineBlox`, the definition libraries,
   `BasicAccount` and `BasicFactory` at the same addresses on every network.
 

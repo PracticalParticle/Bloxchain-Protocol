@@ -2,6 +2,7 @@
 
 # PayBlox
 
+Teaching sample under contracts/examples/ — not a ready product; do not use on live networks.
 A simple application that allows sending ETH to a destination address
 using the payment management system from BaseStateMachine
 
@@ -56,6 +57,66 @@ function getEthBalance() public view returns (uint256)
 
 
 
+
+
+
+---
+
+### addPaymentRecipient
+
+```solidity
+function addPaymentRecipient(address recipient) external nonpayable
+```
+
+
+
+**Parameters:**
+- `` (): The address allowed to receive attached payments
+
+
+
+---
+
+### removePaymentRecipient
+
+```solidity
+function removePaymentRecipient(address recipient) external nonpayable
+```
+
+
+
+**Parameters:**
+- `` (): The address to remove
+
+
+
+---
+
+### addPaymentToken
+
+```solidity
+function addPaymentToken(address token) external nonpayable
+```
+
+
+
+**Parameters:**
+- `` (): The ERC20 token contract address
+
+
+
+---
+
+### removePaymentToken
+
+```solidity
+function removePaymentToken(address token) external nonpayable
+```
+
+
+
+**Parameters:**
+- `` (): The ERC20 token contract address
 
 
 
@@ -187,6 +248,28 @@ event PaymentCancelled(uint256 txId, address recipient, uint256 amount, address 
 
 ```solidity
 event EthReceived(address from, uint256 amount)
+```
+
+
+
+
+---
+
+### PaymentRecipientWhitelistUpdated
+
+```solidity
+event PaymentRecipientWhitelistUpdated(address recipient, bool whitelisted)
+```
+
+
+
+
+---
+
+### PaymentTokenWhitelistUpdated
+
+```solidity
+event PaymentTokenWhitelistUpdated(address token, bool whitelisted)
 ```
 
 
