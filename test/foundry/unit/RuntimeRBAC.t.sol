@@ -45,7 +45,7 @@ contract RuntimeRBACTest is CommonBase {
         
         // Verify role doesn't exist yet
         vm.expectRevert();
-        accountBlox.getAuthorizedWallets(roleHash);
+        testAccount.getAuthorizedWallets(roleHash);
     }
 
     function test_GetFunctionSchema_RegisteredFunction() public {
@@ -54,7 +54,7 @@ contract RuntimeRBACTest is CommonBase {
         
         // This may or may not be registered depending on initialization
         // We test the function exists and handles both cases
-        try accountBlox.getFunctionSchema(selector) returns (EngineBlox.FunctionSchema memory schema) {
+        try testAccount.getFunctionSchema(selector) returns (EngineBlox.FunctionSchema memory schema) {
             // Function schema exists - verify it's valid
             assertGt(bytes(schema.functionSignature).length, 0);
             assertEq(schema.functionSelector, selector);
@@ -69,7 +69,7 @@ contract RuntimeRBACTest is CommonBase {
         bytes4 invalidSelector = bytes4(0x12345678);
         vm.prank(owner); // getFunctionSchema requires caller to have any role
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.ResourceNotFound.selector, bytes32(invalidSelector)));
-        accountBlox.getFunctionSchema(invalidSelector);
+        testAccount.getFunctionSchema(invalidSelector);
     }
 
     function test_GetWalletsInRole_RequiresRole() public {
@@ -77,7 +77,7 @@ contract RuntimeRBACTest is CommonBase {
         
         // Should work if caller has a role
         vm.prank(owner);
-        address[] memory wallets = accountBlox.getAuthorizedWallets(roleHash);
+        address[] memory wallets = testAccount.getAuthorizedWallets(roleHash);
         assertGt(wallets.length, 0);
     }
 
@@ -86,7 +86,7 @@ contract RuntimeRBACTest is CommonBase {
         
         vm.prank(attacker);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.NoPermission.selector, attacker));
-        accountBlox.getAuthorizedWallets(roleHash);
+        testAccount.getAuthorizedWallets(roleHash);
     }
 
     function test_GetWalletsInRole_Revert_RoleNotFound() public {
@@ -94,18 +94,18 @@ contract RuntimeRBACTest is CommonBase {
         
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.ResourceNotFound.selector, nonExistentRole));
-        accountBlox.getAuthorizedWallets(nonExistentRole);
+        testAccount.getAuthorizedWallets(nonExistentRole);
     }
 
     // ============ INTERFACE SUPPORT TESTS ============
 
     function test_SupportsInterface_IRuntimeRBAC() public {
         bytes4 interfaceId = type(IRuntimeRBAC).interfaceId;
-        assertTrue(accountBlox.supportsInterface(interfaceId));
+        assertTrue(testAccount.supportsInterface(interfaceId));
     }
 
     function test_SupportsInterface_ERC165() public {
-        assertTrue(accountBlox.supportsInterface(0x01ffc9a7));
+        assertTrue(testAccount.supportsInterface(0x01ffc9a7));
     }
 
     // ============ PROTECTED ROLES TESTS ============
@@ -115,12 +115,12 @@ contract RuntimeRBACTest is CommonBase {
         // This is tested through the state machine's role management
         // The actual protection is in EngineBlox library
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(OWNER_ROLE, owner));
+        assertTrue(testAccount.hasRole(OWNER_ROLE, owner));
         
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(BROADCASTER_ROLE, broadcaster));
+        assertTrue(testAccount.hasRole(BROADCASTER_ROLE, broadcaster));
         
         vm.prank(owner);
-        assertTrue(accountBlox.hasRole(RECOVERY_ROLE, recovery));
+        assertTrue(testAccount.hasRole(RECOVERY_ROLE, recovery));
     }
 }

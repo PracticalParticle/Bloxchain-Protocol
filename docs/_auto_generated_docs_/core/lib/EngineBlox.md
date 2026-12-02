@@ -215,15 +215,22 @@ Approves a pending transaction immediately using a meta-transaction.
 function requestAndApprove(struct EngineBlox.SecureOperationState self, struct EngineBlox.MetaTransaction metaTx) public nonpayable returns (struct EngineBlox.TxRecord)
 ```
 
-Requests and immediately approves a transaction.
+Requests and immediately approves a transaction (one-shot meta-transaction).
 
 **Parameters:**
 - `` (): The SecureOperationState to modify.
 - `` (): The meta-transaction containing the signature and nonce.
 
 **Returns:**
-- The updated TxRecord.
+- The updated TxRecord (its &#x60;txId&#x60; is the ledger id assigned when the record is created).
 
+**Security:** ORDER: verify signature (&#x60;txId&#x60; must be 0, plus nonce, deadline, signer RBAC) -&gt; consume nonce -&gt;
+        create the record -&gt; execute from storage. No state write and no external call (event forwarder) happen before
+        the signature check. A non-zero signed &#x60;txId&#x60; reverts &#x60;TransactionIdMismatch(0, txId)&#x60;.
+        Calldata &#x60;txRecord.releaseTime&#x60;, &#x60;status&#x60;, &#x60;message&#x60; and &#x60;resultHash&#x60; are ignored; the record is built from
+        the signed &#x60;params&#x60; and &#x60;payment&#x60; only.
+Two different authorized signers who sign the same intent each produce their own execution.
+        To invalidate an outstanding signature: deadline expiry, consume the signer nonce, or revoke the role.
 
 ---
 
@@ -515,6 +522,8 @@ function addTargetToWhitelist(struct EngineBlox.SecureOperationState self, bytes
 ```
 
 Adds a target address to the whitelist for a function selector.
+The native-selector check compares `uint32` casts of the `bytes4` values; equality is the same as
+     `bytes4 == bytes4`, with a smaller compiled form under the current optimizer.
 
 **Parameters:**
 - `` (): The SecureOperationState to modify.
@@ -552,6 +561,8 @@ Validates that the target address is whitelisted for the given function selector
      Reverts if `target` is the zero address (`validateNotZeroAddress`) first.
      Reverts if `functionSelector` is not registered in `supportedFunctionsSet` (no silent skip).
      Internal contract calls (`target == address(this)`) are always allowed once the selector is registered.
+     `NATIVE_TRANSFER_SELECTOR` destinations are open once the selector is registered: the destination is a
+     payee, not a call target, so it is not whitelist-gated (any rows left under that key are ignored).
 
 **Parameters:**
 - `` (): The SecureOperationState to check.
@@ -867,7 +878,7 @@ Recovers the signer from the EIP-712 digest and signature. Uses standard EIP-712
      Integrators have two equivalent options:
      - Use typed-data signing (eth_signTypedData_v4 / signTypedData) with:
          - primaryType: MetaTransaction
-         - domain: { name: "Bloxchain", version: "1.0.0", chainId, verifyingContract }
+         - domain: { name: "Bloxchain", version: VERSION ("1.1.0"), chainId, verifyingContract }
          - types: MetaTransaction, MetaTxRecord, TxParams, MetaTxParams, PaymentDetails
        In this case the wallet computes the same digest as generateMessageHash and signs it.
      - Sign the digest returned by generateMessageHash as a raw hash—e.g.
@@ -893,7 +904,7 @@ Recovers the signer from the EIP-712 digest and signature. Uses standard EIP-712
 function generateUnsignedForNewMetaTx(struct EngineBlox.SecureOperationState self, struct EngineBlox.TxParams txParams, struct EngineBlox.MetaTxParams metaTxParams) public view returns (struct EngineBlox.MetaTransaction)
 ```
 
-Creates a meta-transaction for a new operation
+Creates an unsigned meta-transaction for a new (request-and-approve) operation.
 
 
 
@@ -1360,7 +1371,9 @@ event TransactionEvent(uint256 txId, bytes4 functionHash, enum EngineBlox.TxStat
 event TxExecutionResult(uint256 txId, bytes result)
 ```
 
-Emitted only on terminal execution (COMPLETED/FAILED). Full execution returndata (`result` may be empty). Verify against `TxRecord.resultHash` from the same tx: `result.length == 0` implies `resultHash == bytes32(0)`; otherwise `keccak256(result) == resultHash` (see `_executionResultHash`).
+Emitted only on terminal execution (COMPLETED/FAILED). Full execution returndata (`result` may be empty).
+     Verify against `TxRecord.resultHash` from the same tx: `result.length == 0` implies `resultHash == bytes32(0)`;
+     otherwise `keccak256(result) == resultHash` (see `_executionResultHash`).
 
 
 ---

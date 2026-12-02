@@ -81,7 +81,7 @@ class BaseGuardControllerTest {
         
         // Initialize contract address and ABI
         this.contractAddress = null; // Will be set during initialization
-        this.contractABI = this.loadABI('AccountBlox'); // AccountBlox is the concrete implementation
+        this.contractABI = this.loadABI('TestAccount'); // TestAccount is the concrete implementation
         
         // Initialize test wallets - will be populated during initialization
         this.wallets = {};
@@ -100,7 +100,7 @@ class BaseGuardControllerTest {
         
         this.roleWallets = {};
         
-        // Constants for RuntimeRBAC (AccountBlox includes RuntimeRBAC)
+        // Constants for RuntimeRBAC (TestAccount includes RuntimeRBAC)
         this.ROLE_CONFIG_BATCH_META_SELECTOR = this.web3.utils.keccak256(
             'roleConfigBatchRequestAndApprove(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))'
         ).slice(0, 10); // First 4 bytes
@@ -229,14 +229,14 @@ class BaseGuardControllerTest {
         console.log('🤖 AUTO MODE: Fetching contract addresses and Ganache accounts...');
         
         try {
-            // Prefer deployed-addresses.json so AccountBlox and BasicERC20 stay in sync (same minter); use development for remote dev
+            // Prefer deployed-addresses.json so TestAccount and BasicERC20 stay in sync (same minter); use development for remote dev
             const networkName = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
-            this.contractAddress = this.getAccountBloxFromDeployedAddresses(networkName);
+            this.contractAddress = this.getTestAccountFromDeployedAddresses(networkName);
             if (!this.contractAddress) {
-                this.contractAddress = await this.getContractAddressFromArtifacts('AccountBlox');
+                this.contractAddress = await this.getContractAddressFromArtifacts('TestAccount');
             }
             if (!this.contractAddress) {
-                throw new Error(`Could not find AccountBlox (deployed-addresses.json["${networkName}"] or Truffle artifacts)`);
+                throw new Error(`Could not find TestAccount (deployed-addresses.json["${networkName}"] or Truffle artifacts)`);
             }
             
             console.log(`📋 Contract Address: ${this.contractAddress}`);
@@ -257,10 +257,10 @@ class BaseGuardControllerTest {
         
         try {
             const networkName = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
-            this.contractAddress = process.env.ACCOUNTBLOX_ADDRESS || this.getAccountBloxFromDeployedAddresses(networkName);
+            this.contractAddress = process.env.TESTACCOUNT_ADDRESS || this.getTestAccountFromDeployedAddresses(networkName);
             
             if (!this.contractAddress) {
-                throw new Error('ACCOUNTBLOX_ADDRESS not set and AccountBlox not found in deployed-addresses.json');
+                throw new Error('TESTACCOUNT_ADDRESS not set and TestAccount not found in deployed-addresses.json');
             }
             
             console.log(`📋 Contract Address: ${this.contractAddress}`);
@@ -288,21 +288,21 @@ class BaseGuardControllerTest {
     }
 
     /**
-     * Get AccountBlox address from deployed-addresses.json for the given network key.
-     * Use this so AccountBlox and BasicERC20 (which also uses deployed-addresses.json[network])
-     * stay in sync (BasicERC20.minter === AccountBlox when deployed in same run).
+     * Get TestAccount address from deployed-addresses.json for the given network key.
+     * Use this so TestAccount and BasicERC20 (which also uses deployed-addresses.json[network])
+     * stay in sync (BasicERC20.minter === TestAccount when deployed in same run).
      * @param {string} networkName - e.g. 'development'
-     * @returns {string|null} AccountBlox address or null if not found
+     * @returns {string|null} TestAccount address or null if not found
      */
-    getAccountBloxFromDeployedAddresses(networkName) {
+    getTestAccountFromDeployedAddresses(networkName) {
         try {
             const addressesPath = path.join(__dirname, '../../../deployed-addresses.json');
             if (!fs.existsSync(addressesPath)) return null;
             const addresses = JSON.parse(fs.readFileSync(addressesPath, 'utf8'));
-            const entry = addresses[networkName]?.AccountBlox;
+            const entry = addresses[networkName]?.TestAccount;
             const addr = entry?.address || entry;
             if (addr) {
-                console.log(`📋 Found AccountBlox at ${addr} from deployed-addresses.json (network: ${networkName})`);
+                console.log(`📋 Found TestAccount at ${addr} from deployed-addresses.json (network: ${networkName})`);
                 return addr;
             }
             return null;
@@ -1365,7 +1365,7 @@ class BaseGuardControllerTest {
      */
     async createEthTransferMetaTx(target, value, signerAddress) {
         try {
-            // handlerContract MUST be address(this) on the verifying contract (AccountBlox).
+            // handlerContract MUST be address(this) on the verifying contract (TestAccount).
             // Recipient of the native transfer is txRecord.params.target, not MetaTxParams.handlerContract.
             const metaParams = await this._callCreateMetaTxParamsRaw(
                 this.contractAddress,
@@ -1417,7 +1417,7 @@ class BaseGuardControllerTest {
     async executeEthTransfer(recipient, value, signerPrivateKey, broadcasterWallet) {
         try {
             const signerAddress = this.web3.eth.accounts.privateKeyToAccount(signerPrivateKey).address;
-            // Native transfer callee is `target` (recipient); MetaTxParams.handlerContract is always AccountBlox.
+            // Native transfer callee is `target` (recipient); MetaTxParams.handlerContract is always TestAccount.
             const target = recipient;
 
             // Create unsigned meta-transaction
@@ -1661,6 +1661,62 @@ class BaseGuardControllerTest {
     }
 
     /**
+     * Remove target from whitelist using GuardController batch config
+     * @param {string} functionSelector - Function selector (hex string)
+     * @param {string} target - Target address to remove
+     * @param {string} signerPrivateKey - Private key of the signer (owner)
+     * @param {Object} broadcasterWallet - Wallet object for broadcaster
+     * @returns {Promise<Object>} Transaction receipt
+     */
+    async removeTargetFromWhitelist(functionSelector, target, signerPrivateKey, broadcasterWallet) {
+        const action = this.encodeGuardConfigAction(
+            this.GuardConfigActionType.REMOVE_TARGET_FROM_WHITELIST,
+            {
+                functionSelector,
+                target
+            }
+        );
+        return await this.executeGuardConfigBatch([action], signerPrivateKey, broadcasterWallet);
+    }
+
+    /**
+     * Raw execution returndata for a ledger txId from `TxExecutionResult(uint256,bytes)`.
+     * Prefer this over `TxRecord.resultHash` when asserting revert selectors.
+     * @param {Object} receipt
+     * @param {string|number|bigint} txId
+     * @returns {string} hex bytes (may be `0x`)
+     */
+    extractExecutionResultFromReceipt(receipt, txId) {
+        if (!receipt || !receipt.logs || receipt.logs.length === 0) {
+            return '0x';
+        }
+        const eventSignature = this.web3.utils.keccak256('TxExecutionResult(uint256,bytes)');
+        const wantId = BigInt(txId).toString();
+        for (const log of receipt.logs) {
+            if (!log.topics || log.topics[0] !== eventSignature || !log.topics[1]) {
+                continue;
+            }
+            try {
+                const logTxId = BigInt(log.topics[1]).toString();
+                if (logTxId !== wantId) {
+                    continue;
+                }
+                if (!log.data || log.data === '0x' || log.data.length <= 2) {
+                    return '0x';
+                }
+                const data = log.data.startsWith('0x') ? log.data.slice(2) : log.data;
+                // ABI: offset (32) + length (32) + bytes
+                const resultLen = parseInt(data.slice(64, 128), 16) * 2;
+                const resultBytes = data.slice(128, 128 + resultLen);
+                return resultLen > 0 ? `0x${resultBytes}` : '0x';
+            } catch (e) {
+                // continue
+            }
+        }
+        return '0x';
+    }
+
+    /**
      * Get contract ETH balance
      * @returns {Promise<string>} Balance in wei
      */
@@ -1838,11 +1894,11 @@ class BaseGuardControllerTest {
     }
 
     /**
-     * Ensure NATIVE_TRANSFER selector is fully configured on the current AccountBlox instance:
+     * Ensure NATIVE_TRANSFER selector is fully configured on the current TestAccount instance:
      * - Function schema registered for "__bloxchain_native_transfer__()" / "NATIVE_TRANSFER"
      * - OWNER_ROLE has SIGN_META_REQUEST_AND_APPROVE permission (sign only)
      * - BROADCASTER_ROLE has EXECUTE_META_REQUEST_AND_APPROVE permission (execute only)
-     * - Contract address whitelisted as a valid target for the selector
+     * Native-transfer destinations need no whitelist entry (open; ADD is refused).
      *
      * IMPORTANT: On @Branch, EngineBlox enforces that a single role must not contain both
      * SIGN_* and EXECUTE_* meta-tx permissions for the same selector (ConflictingMetaTxPermissions).
@@ -1915,27 +1971,54 @@ class BaseGuardControllerTest {
             );
         }
 
-        // 4) Ensure contract address is whitelisted as a valid target for NATIVE_TRANSFER_SELECTOR
-        const contractWhitelisted = await this.isTargetWhitelistedForSelector(nativeSelector, this.contractAddress);
-        if (!contractWhitelisted) {
-            const ownerPrivateKey = this.getRoleWallet('owner');
-            const broadcasterWallet = this.getRoleWalletObject('broadcaster');
+        // No whitelist step: native-transfer destinations are open in EngineBlox and
+        // ADD under NATIVE_TRANSFER_SELECTOR reverts NotSupported.
+    }
 
-            console.log('  🔧 ensureNativeTransferSchemaAndPermissions: whitelisting contract address for NATIVE_TRANSFER_SELECTOR...');
-            try {
-                await this.addTargetToWhitelist(
-                    nativeSelector,
-                    this.contractAddress,
-                    ownerPrivateKey,
-                    broadcasterWallet
-                );
-            } catch (error) {
-                const msg = (error && error.message) ? String(error.message) : '';
-                if (!msg.includes('ItemAlreadyExists') && !msg.includes('already whitelisted')) {
-                    throw error;
-                }
-            }
+    /**
+     * Assert that ADD under NATIVE_TRANSFER_SELECTOR is refused: the guard config batch
+     * must end FAILED (6) with NotSupported, and no whitelist row may be written.
+     * @param {string} target - Destination the ADD tries to list
+     */
+    async assertNativeDestinationAddRefused(target, signerPrivateKey, broadcasterWallet) {
+        console.log('  📝 ADD native destination (expected: NotSupported)...');
+        const receipt = await this.addTargetToWhitelist(
+            this.NATIVE_TRANSFER_SELECTOR,
+            target,
+            signerPrivateKey,
+            broadcasterWallet
+        );
+        const txId = this.extractTxIdFromReceipt(receipt);
+        if (!txId) {
+            this.assertTest(
+                false,
+                'ADD under NATIVE_TRANSFER_SELECTOR: could not resolve transaction ID from receipt; cannot prove batch refusal'
+            );
+            return;
         }
+        const txRecord = await this.callContractMethod(this.contract.methods.getTransaction(txId));
+        const status = Number(txRecord && txRecord.status !== undefined ? txRecord.status : -1);
+        // Raw revert bytes live on TxExecutionResult — TxRecord.resultHash is only keccak256(returndata).
+        let result = this.extractExecutionResultFromReceipt(receipt, txId);
+        if (Buffer.isBuffer(result) || Array.isArray(result)) {
+            result = '0x' + Buffer.from(result).toString('hex');
+        }
+        if (typeof result !== 'string') {
+            result = '0x';
+        }
+        const errorSelector = result.length >= 10 ? result.slice(0, 10).toLowerCase() : '';
+        const notSupported = this.web3.utils.keccak256('NotSupported()').slice(0, 10).toLowerCase();
+        this.assertTest(
+            status === this.TxStatus.FAILED,
+            `ADD under NATIVE_TRANSFER_SELECTOR must fail the batch (expected status 6, actual: ${status})`
+        );
+        this.assertTest(
+            errorSelector === notSupported,
+            `ADD under NATIVE_TRANSFER_SELECTOR must revert NotSupported (expected: ${notSupported}, actual: ${errorSelector || 'none'})`
+        );
+        const listed = await this.isTargetWhitelistedForSelector(this.NATIVE_TRANSFER_SELECTOR, target);
+        this.assertTest(!listed, `Refused ADD must not write a NATIVE_TRANSFER_SELECTOR row (listed: ${listed})`);
+        console.log('  ✅ ADD under NATIVE_TRANSFER_SELECTOR refused (NotSupported)');
     }
 
     /**

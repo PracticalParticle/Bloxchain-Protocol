@@ -24,20 +24,20 @@ contract TransactionInvariantsTest is CommonBase {
         secureOwnableExecutionSelectors[2] = UPDATE_RECOVERY_SELECTOR;
         secureOwnableExecutionSelectors[3] = UPDATE_TIMELOCK_SELECTOR;
         excludeSelector(
-            StdInvariant.FuzzSelector({ addr: address(accountBlox), selectors: secureOwnableExecutionSelectors })
+            StdInvariant.FuzzSelector({ addr: address(testAccount), selectors: secureOwnableExecutionSelectors })
         );
     }
 
     function invariant_TransactionStatusConsistency() public {
         // getTransactionHistory requires fromTxId < toTxId; need at least 2 tx ids for a valid range
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         
         if (pending.length >= 2) {
             uint256 toTxId = pending[pending.length - 1];
             if (toTxId > 1) {
                 vm.prank(owner);
-                EngineBlox.TxRecord[] memory history = accountBlox.getTransactionHistory(1, toTxId);
+                EngineBlox.TxRecord[] memory history = testAccount.getTransactionHistory(1, toTxId);
                 
                 for (uint256 i = 0; i < history.length; i++) {
                     EngineBlox.TxStatus status = history[i].status;
@@ -59,11 +59,11 @@ contract TransactionInvariantsTest is CommonBase {
 
     function invariant_ReleaseTimeValidation() public {
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         
         for (uint256 i = 0; i < pending.length; i++) {
             vm.prank(owner);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(pending[i]);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(pending[i]);
             // Release time should be validly set (greater than zero)
             // Note: Pending transactions can have releaseTime <= block.timestamp when timelock has elapsed
             // but transaction hasn't been approved/cancelled yet
@@ -76,7 +76,7 @@ contract TransactionInvariantsTest is CommonBase {
 
     function invariant_MetaTransactionNonceMonotonic() public {
         vm.prank(owner);
-        uint256 currentNonce = accountBlox.getSignerNonce(owner);
+        uint256 currentNonce = testAccount.getSignerNonce(owner);
         
         // Nonce should be non-decreasing across all state transitions
         // This invariant is checked across multiple calls via the ghost variable
@@ -89,13 +89,13 @@ contract TransactionInvariantsTest is CommonBase {
     function invariant_PaymentValidation() public {
         // getTransactionHistory requires fromTxId < toTxId; need at least 2 tx ids for a valid range
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         
         if (pending.length >= 2) {
             uint256 toTxId = pending[pending.length - 1];
             if (toTxId > 1) {
                 vm.prank(owner);
-                EngineBlox.TxRecord[] memory history = accountBlox.getTransactionHistory(1, toTxId);
+                EngineBlox.TxRecord[] memory history = testAccount.getTransactionHistory(1, toTxId);
                 
                 for (uint256 i = 0; i < history.length; i++) {
                     EngineBlox.PaymentDetails memory payment = history[i].payment;

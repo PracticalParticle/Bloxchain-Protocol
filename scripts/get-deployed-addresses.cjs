@@ -182,7 +182,7 @@ function displayEnvironmentConfig(addresses) {
       RUNTIME_RBAC_DEFINITIONS_ADDRESS: process.env.RUNTIME_RBAC_DEFINITIONS_ADDRESS || 'Not set'
     },
     guardianContracts: {
-      ACCOUNTBLOX_ADDRESS: process.env.ACCOUNTBLOX_ADDRESS || 'Not set'
+      TESTACCOUNT_ADDRESS: process.env.TESTACCOUNT_ADDRESS || 'Not set'
     },
     exampleContracts: {
       SIMPLE_VAULT_ADDRESS: process.env.SIMPLE_VAULT_ADDRESS || 'Not set',
@@ -230,7 +230,7 @@ function displayEnvironmentConfig(addresses) {
     
     if (latestContracts) {
       const verifications = [
-        { env: 'ACCOUNTBLOX_ADDRESS', artifact: latestContracts.AccountBlox },
+        { env: 'TESTACCOUNT_ADDRESS', artifact: latestContracts.TestAccount },
         { env: 'SIMPLE_VAULT_ADDRESS', artifact: latestContracts.SimpleVault },
         { env: 'SIMPLE_RWA20_ADDRESS', artifact: latestContracts.SimpleRWA20 }
       ];
@@ -251,7 +251,7 @@ function displayEnvironmentConfig(addresses) {
   console.log('```javascript');
   console.log('require(\'dotenv\').config();');
   console.log('');
-  console.log('const accountBloxAddress = process.env.ACCOUNTBLOX_ADDRESS;');
+  console.log('const testAccountAddress = process.env.TESTACCOUNT_ADDRESS;');
   console.log('const vaultAddress = process.env.SIMPLE_VAULT_ADDRESS;');
   console.log('// etc...');
   console.log('```');

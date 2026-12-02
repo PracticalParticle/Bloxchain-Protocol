@@ -14,7 +14,7 @@ abstract contract Account is GuardController, RuntimeRBAC, SecureOwnable {
 }
 ```
 
-Concrete implementations inherit from `Account` and add application‑specific logic while reusing the shared state machine and security model. The production path is **`BasicAccount`**. `AccountBlox` under `contracts/examples/` is a teaching sample only (lab / not for live value).
+Concrete implementations inherit from `Account` and add application‑specific logic while reusing the shared state machine and security model. The production path is **`BasicAccount`**. `TestAccount` under `contracts/examples/` is a teaching sample only (lab / not for live value).
 
 ---
 
@@ -134,27 +134,22 @@ runtime. The CreateX catalog declares the pair in `official-deployed-addresses.j
 `getOfficialBasicMint(network)` returns those addresses on all 10 live networks and 6 testnets, and never
 falls back to CopyBlox.
 
-The experimental **CopyBlox** / **AccountBlox** pair (Sepolia) is for **developer / test**
-fast loops and open cloning (mint for another entity, caller-chosen recovery, 1-second
-AccountBlox floor). It is **not** for production and outside the Nethermind core audit.
-Wire ABIs from `@bloxchain/sdk` (`accountBloxAbi` / `@bloxchain/sdk/abi/CopyBlox.abi.json`;
-no CopyBlox client) against `networks.sepolia.developerTools` addresses; bytecode lives in
-this repository, not in `@bloxchain/contracts` artifacts. See
-[Getting Started §10](./getting-started.md#10-experimental-copyblox--accountblox-on-sepolia)
-for accepted risks (index ≠ custody; recovery is powerful).
+The `CopyBlox` factory and `TestAccount` template under `contracts/examples/` are teaching
+samples (open cloning for any owner, 1-second floor). They have no official deployment and are
+outside the Nethermind core audit; compile and deploy your own copy for lab work
+([Getting Started §10](./getting-started.md#10-example-contracts-self-deploy)).
 
-### Official mint and the Sepolia experiment
+### The official mint
 
-| | Official mint | Experimental (Sepolia only) |
-|---|---|---|
-| Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked | `AccountBlox`, 1-second timelock floor |
-| Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones the one `BasicAccount` fixed in its constructor | `CopyBlox`, the open factory: a bare `BaseStateMachine` that clones any blox |
-| Mint | Permissionless **self-owner** mint: the sender must be `initialOwner`, as a **direct EOA call** (M-1). New address: `cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)`. Deterministic address: `cloneBloxDeterministic(..., index, salt)` (`CREATE2`) with `predictClone(deployer, initialOwner, index, salt)` | Permissionless, new address each call (`CREATE`), for any owner |
-| Finding the accounts of an owner | `predictClone` over `index = 0, 1, 2, …` + `isClone`, or `BloxCloned` logs | `clonesOf(owner)` (log fallback on older deployments) |
-| Governance on the factory | None: no owner, roles, timelock or whitelist. Another account is another mint from the same factory | None |
+| | Official mint |
+|---|---|
+| Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked |
+| Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones the one `BasicAccount` fixed in its constructor |
+| Mint | Permissionless **self-owner** mint: the sender must be `initialOwner`, as a **direct EOA call** (M-1). New address: `cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)`. Deterministic address: `cloneBloxDeterministic(..., index, salt)` (`CREATE2`) with `predictClone(deployer, initialOwner, index, salt)` |
+| Finding the accounts of an owner | `predictClone` over `index = 0, 1, 2, …` + `isClone`, or `BloxCloned` logs |
+| Governance on the factory | None: no owner, roles, timelock or whitelist. Another account is another mint from the same factory |
 
-Both factories send the clone with gas limit `16777216` (the EIP-7825 cap). Measured for the
-official pair: `cloneBlox` 16,137,707 gas used, `cloneBloxDeterministic` 16,140,930 gas used,
+Send the clone with gas limit `16777216` (the EIP-7825 cap). Measured: `cloneBlox` 16,137,707 gas used, `cloneBloxDeterministic` 16,140,930 gas used,
 factory runtime 1,960 bytes.
 
 **Known limitation: gas (M-1).** Gas *used* is not the limit a sender needs. `initialize`
@@ -175,7 +170,7 @@ predicted addresses differ per chain. See
 on both mints unless `initialOwner == msg.sender`: you mint your own account, and you may still
 name helper wallets as broadcaster and recovery. Minting for another owner (a relayer or a
 sponsor naming a third party as owner) stays possible with other factories such as the
-experimental CopyBlox. The official factory closes that path on purpose. CopyBlox’s open
+`CopyBlox` example. The official factory closes that path on purpose. CopyBlox’s open
 `cloneBlox` (no caller-is-owner check, caller-chosen recovery) is a **documented lab
 trade-off**, not a defect relative to BasicFactory — do not fund clones from the owner index
 alone, and do not use CopyBlox in production.
@@ -194,14 +189,14 @@ was minted by **that** factory, by either path. A clone at the same address on a
 is a claim about that chain's factory; check `isClone` there. It is not a property of the bytecode, and other deployment
 paths for the same implementation remain possible. The CreateX catalog declares the pair in `official-deployed-addresses.json`. The
 Nethermind core audit (NM_0828) covers `contracts/core/`. `BasicAccount` and `BasicFactory` sit outside that report. See
-[Getting Started, official mint and the Sepolia experiment](./getting-started.md#9-official-mint-and-the-sepolia-experiment).
+[Getting Started, the official mint](./getting-started.md#9-the-official-mint-basicfactory--basicaccount).
 
 ### Recognising one: the shape gate
 
 An account and a factory are both `BaseStateMachine`s, so ERC-165 `IBaseStateMachine` does
 **not** distinguish them. Gate on all four of:
 
-| Check | An account | CopyBlox (Sepolia experiment) | BasicFactory |
+| Check | An account | CopyBlox (example factory) | BasicFactory |
 |---|---|---|---|
 | `getCode` non-empty | yes | yes | yes |
 | `owner()` answers | yes | **reverts** while uninitialized | **no such function** |
@@ -212,7 +207,7 @@ An account and a factory are both `BaseStateMachine`s, so ERC-165 `IBaseStateMac
 `RuntimeRBAC`, `GuardController`, composed by `Account`) answer it, and a bare
 `BaseStateMachine` such as CopyBlox does not. The pinned `BasicFactory` is not a state
 machine at all and has no `owner()`, so the gate stops it at the owner check. The SDK ships
-this as `isAccountBlox` / `inspectAccountBlox` (rejection `no-owner`), and `assertOwnedAccount`
+this as `isAccount` / `inspectAccount` (rejection `no-owner`), and `assertOwnedAccount`
 adds the owner match you need before adopting an address a user named.
 
 ---

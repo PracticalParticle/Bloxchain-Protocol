@@ -2,13 +2,14 @@
  * Interactive script: create a new wallet (clone) via CopyBlox.
  * Uses the deployer key from .env.deployment. Prompts for:
  *   - Network (default from DEPLOY_NETWORK_NAME or sepolia)
- *   - Choice: basic wallet (AccountBlox clone) or custom blox (user provides implementation address)
+ *   - Choice: basic wallet (TestAccount clone) or custom blox (user provides implementation address)
  *   - Initialization: initialOwner, broadcaster, recovery, timeLockPeriodSec
  * Then calls CopyBlox.cloneBlox(...) and prints the new clone address.
  *
  * Lab helper. The supported integrator command is `npm run create-account`
  * (scripts/deployment/create-account.js), which mints through BasicFactory.
  * This file still clones through a CopyBlox address recorded in deployed-addresses.json.
+ * That address is your own self-deployed copy; CopyBlox has no official deployment.
  *
  * Usage (from repo root):
  *   node scripts/deployment/create-wallet-copyblox.js
@@ -61,7 +62,7 @@ async function main() {
 
   console.log("\n🪙 Create a new wallet with CopyBlox\n");
   console.log("This script uses your .env.deployment deployer key to call CopyBlox.cloneBlox().");
-  console.log("You can deploy a basic wallet (AccountBlox) or clone any other compatible blox.\n");
+  console.log("You can deploy a basic wallet (TestAccount) or clone any other compatible blox.\n");
 
   if (!process.env.DEPLOY_PRIVATE_KEY || !process.env.DEPLOY_RPC_URL) {
     console.error("Missing DEPLOY_PRIVATE_KEY or DEPLOY_RPC_URL in .env.deployment.");
@@ -76,10 +77,10 @@ async function main() {
   }
   const addressesByNetwork = JSON.parse(fs.readFileSync(ADDRESSES_FILE, "utf8"));
   const networkList = Object.keys(addressesByNetwork).filter(
-    (n) => addressesByNetwork[n].CopyBlox?.address && addressesByNetwork[n].AccountBlox?.address
+    (n) => addressesByNetwork[n].CopyBlox?.address && addressesByNetwork[n].TestAccount?.address
   );
   if (networkList.length === 0) {
-    console.error("No network in deployed-addresses.json has both CopyBlox and AccountBlox. Deploy them first.");
+    console.error("No network in deployed-addresses.json has both CopyBlox and TestAccount. Deploy them first.");
     if (rl) rl.close();
     process.exit(1);
   }
@@ -94,15 +95,15 @@ async function main() {
     console.log(`Using network: ${network}`);
   }
   const copyBloxAddress = addressesByNetwork[network].CopyBlox?.address;
-  const accountBloxAddress = addressesByNetwork[network].AccountBlox?.address;
-  if (!copyBloxAddress || !accountBloxAddress) {
-    console.error(`Network "${network}" is missing CopyBlox or AccountBlox in deployed-addresses.json.`);
+  const testAccountAddress = addressesByNetwork[network].TestAccount?.address;
+  if (!copyBloxAddress || !testAccountAddress) {
+    console.error(`Network "${network}" is missing CopyBlox or TestAccount in deployed-addresses.json.`);
     if (rl) rl.close();
     process.exit(1);
   }
 
   console.log("\nChoose what to clone:");
-  console.log("  1) Basic wallet (AccountBlox) – recommended for getting started");
+  console.log("  1) Basic wallet (TestAccount) – recommended for getting started");
   console.log("  2) Custom blox (you provide the implementation contract address)");
   const choice = await ask("Enter 1 or 2", "1");
   let bloxAddress;
@@ -114,8 +115,8 @@ async function main() {
       process.exit(1);
     }
   } else {
-    bloxAddress = accountBloxAddress;
-    console.log(`Using AccountBlox: ${bloxAddress}`);
+    bloxAddress = testAccountAddress;
+    console.log(`Using TestAccount: ${bloxAddress}`);
   }
 
   const chainId = parseInt(process.env.DEPLOY_CHAIN_ID || "11155111", 10);

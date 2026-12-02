@@ -37,7 +37,7 @@ npx tsx --tsconfig scripts/sanity-sdk/tsconfig.json scripts/sanity-sdk/run-all-t
 ## Test Structure
 
 ### Core Tests (Required)
-- **public-surface**: Public integrator surface (SPEC-2026-0117) -- ABI subpath exports,
+- **public-surface**: Public integrator surface -- ABI subpath exports,
   EIP-712 constants, `readAs` sender, error unwrap and signer classification, deadline
   duration, inner transaction status. **Offline**: no RPC, no deployed contracts, no
   `.env`. Runs first because it is fast and fails loudly if the package's own exports
@@ -66,7 +66,7 @@ Connection uses **only `.env`** (same as `scripts/sanity`): no RPC override from
 
 ## Contract Configuration
 
-All sanity tests use a **single account contract** (AccountBlox). Set `ACCOUNTBLOX_ADDRESS` in `.env` for manual mode; in auto mode the address is read from Truffle artifacts.
+All sanity tests use a **single account contract** (TestAccount). Set `TESTACCOUNT_ADDRESS` in `.env` for manual mode; in auto mode the address is read from Truffle artifacts.
 
 ## Individual Test Suites
 

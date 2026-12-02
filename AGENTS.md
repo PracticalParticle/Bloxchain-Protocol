@@ -32,7 +32,7 @@ Key paths you should care about:
   - `security/SecureOwnable.sol` – owner / broadcaster / recovery roles, timelock configuration.
   - `access/RuntimeRBAC.sol` – dynamic, non‑protected roles and function permissions, batch config.
   - `execution/GuardController.sol` – guarded execution, time‑lock workflows, target whitelists.
-  - `pattern/Account.sol` – abstract pattern that **combines all three components**; basis for account‑style contracts (e.g. `AccountBlox`).
+  - `pattern/Account.sol` – abstract pattern that **combines all three components**; basis for account‑style contracts (e.g. `TestAccount`).
   - `lib/utils/SharedValidation.sol` – common validation helpers and custom errors.
   - `*/lib/definitions/*.sol` – definition libraries with function schemas, operation types, and default permissions.
 
@@ -121,6 +121,7 @@ Agents **must not**:
 - Hard‑code private keys, RPC URLs, or production contract addresses in source; use envs, `official-deployed-addresses.json` (published, official networks) or `deployed-addresses.json` (local, git‑ignored).
 - Change CI / security enforcement to “work around” tests or linters (e.g. disabling checks, lowering coverage, skipping Slither/Semgrep).
 - Remove or weaken timelock, RBAC, or whitelist checks to “simplify” flows.
+- **Ship Centers / internal jargon on public surfaces.** This repo is public. Do **not** put `SPEC-*` / `INIT-*` / `EXP-*` IDs, remint **Wave A/B/C**, finding labels **F1–F4**, `@practicalparticle/*`, or sibling product/Centers repo names into integrator-facing files (`official-deployed-addresses.json`, `README.md`, `docs/**`, `sdk/typescript` sources and README, `package/official-deployed-addresses.json`). Keep that metal in DevCenter / BizCenter / WorkerOS. Before every commit: `npm run lint:public-jargon` (also runs via husky pre-commit and `npm run validate:official-addresses`).
 
 If an operation requires touching live deployments or production infra, stop and request explicit instructions.
 

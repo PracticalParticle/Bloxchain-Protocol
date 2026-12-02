@@ -38,7 +38,7 @@ class BaseRuntimeRBACTest {
         
         // Initialize contract address and ABI
         this.contractAddress = null; // Will be set during initialization
-        this.contractABI = this.loadABI('AccountBlox'); // AccountBlox is the single account contract (includes RuntimeRBAC)
+        this.contractABI = this.loadABI('TestAccount'); // TestAccount is the single account contract (includes RuntimeRBAC)
         
         // Initialize test wallets - will be populated during initialization
         this.wallets = {};
@@ -127,15 +127,15 @@ class BaseRuntimeRBACTest {
         return JSON.parse(fs.readFileSync(abiPath, 'utf8'));
     }
 
-    getAccountBloxFromDeployedAddresses(networkName) {
+    getTestAccountFromDeployedAddresses(networkName) {
         try {
             const addressesPath = path.join(__dirname, '../../../deployed-addresses.json');
             if (!fs.existsSync(addressesPath)) return null;
             const addresses = JSON.parse(fs.readFileSync(addressesPath, 'utf8'));
-            const entry = addresses[networkName]?.AccountBlox;
+            const entry = addresses[networkName]?.TestAccount;
             const addr = entry?.address || entry;
             if (addr) {
-                console.log(`📋 Found AccountBlox at ${addr} from deployed-addresses.json (network: ${networkName})`);
+                console.log(`📋 Found TestAccount at ${addr} from deployed-addresses.json (network: ${networkName})`);
                 return addr;
             }
             return null;
@@ -149,13 +149,13 @@ class BaseRuntimeRBACTest {
         
         try {
             const networkName = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
-            this.contractAddress = this.getAccountBloxFromDeployedAddresses(networkName);
+            this.contractAddress = this.getTestAccountFromDeployedAddresses(networkName);
             if (!this.contractAddress) {
-                this.contractAddress = await this.getContractAddressFromArtifacts('AccountBlox');
+                this.contractAddress = await this.getContractAddressFromArtifacts('TestAccount');
             }
             
             if (!this.contractAddress) {
-                throw new Error(`Could not find AccountBlox (deployed-addresses.json["${networkName}"] or Truffle artifacts)`);
+                throw new Error(`Could not find TestAccount (deployed-addresses.json["${networkName}"] or Truffle artifacts)`);
             }
             
             console.log(`📋 Contract Address: ${this.contractAddress}`);
@@ -176,10 +176,10 @@ class BaseRuntimeRBACTest {
         
         try {
             const networkName = process.env.NETWORK_NAME || process.env.GUARDIAN_NETWORK || 'remote_evm';
-            this.contractAddress = process.env.ACCOUNTBLOX_ADDRESS || this.getAccountBloxFromDeployedAddresses(networkName);
+            this.contractAddress = process.env.TESTACCOUNT_ADDRESS || this.getTestAccountFromDeployedAddresses(networkName);
             
             if (!this.contractAddress) {
-                throw new Error('ACCOUNTBLOX_ADDRESS not set and AccountBlox not found in deployed-addresses.json');
+                throw new Error('TESTACCOUNT_ADDRESS not set and TestAccount not found in deployed-addresses.json');
             }
             
             console.log(`📋 Contract Address: ${this.contractAddress}`);

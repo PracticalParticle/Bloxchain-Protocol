@@ -1,0 +1,166 @@
+# Signal-only contribution policy (SPEC-2026-0197; CONTRIBUTING.md "Contribution Policy").
+#
+# Feedback via Issues and Discussions. Particle builds and merges. Fork freely
+# under MPL. Unsolicited PRs are closed.
+#
+# Comments on and closes pull requests opened from forks unless exempt:
+#   (a) head repository is this repository (team branches, Dependabot,
+#       Release Please) -- the job does not run at all;
+#   (b) the PR carries the `maintainer-invited` label;
+#   (c) the PR author is a member of the repository-owning organization
+#       (PracticalParticle): event author_association MEMBER/OWNER first, then
+#       the org members API (see "Org membership check" in CONTRIBUTING.md).
+#
+# pull_request_target is required so the token can comment on and close fork
+# PRs (a pull_request token from a fork is read-only). This workflow runs in
+# the context of the default branch, so the live copy must exist on `main`.
+# Once it is on `main`, it enforces the signal-only policy for fork PRs
+# targeting protected integration branches such as `dev` and `main`.
+#
+# SECURITY: this workflow must never check out, build, or execute pull request
+# code. It only reads event metadata and calls the GitHub REST API. Untrusted
+# values reach the script through env vars, never through ${{ }} in `run:`.
+#
+# Not a required status check. Does not change DCO, Particle CI, Release
+# Please, or require-dev-to-main.
+name: Close unsolicited fork PRs
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: close-unsolicited-fork-prs-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Signal-only / unsolicited fork PR gate
+    runs-on: ubuntu-latest
+    # (a) Same-repo heads are always exempt; skip the job entirely.
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment and close unless exempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Optional: fine-grained token with organization "Members: read" so
+          # private org memberships are visible. Falls back to GITHUB_TOKEN,
+          # which only sees public memberships.
+          ORG_MEMBERS_READ_TOKEN: ${{ secrets.ORG_MEMBERS_READ_TOKEN }}
+          GITHUB_API: ${{ github.api_url }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          ORG: ${{ github.repository_owner }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          INVITE_LABEL: maintainer-invited
+          MARKER: "<!-- bloxchain-signal-only-autoclose -->"
+        run: |
+          set -euo pipefail
+
+          # Re-read live state: labels may have changed since the event was
+          # queued, and a PR that is no longer open needs no action.
+          pr_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}")
+          state=$(jq -r '.state' <<<"${pr_json}")
+          if [ "${state}" != "open" ]; then
+            echo "PR #${PR_NUMBER} is ${state}; nothing to do."
+            exit 0
+          fi
+
+          # (b) Maintainer override.
+          if jq -e --arg l "${INVITE_LABEL}" 'any(.labels[]; .name == $l)' <<<"${pr_json}" >/dev/null; then
+            echo "Exempt: PR #${PR_NUMBER} has label '${INVITE_LABEL}'."
+            exit 0
+          fi
+
+          # (c) Org member author.
+          case "${AUTHOR_ASSOCIATION}" in
+            MEMBER|OWNER)
+              echo "Exempt: author '${AUTHOR}' has author_association=${AUTHOR_ASSOCIATION}."
+              exit 0
+              ;;
+          esac
+
+          token="${ORG_MEMBERS_READ_TOKEN:-${GH_TOKEN}}"
+          if [ -z "${ORG_MEMBERS_READ_TOKEN:-}" ]; then
+            echo "::notice::ORG_MEMBERS_READ_TOKEN not set; org membership API sees public memberships only."
+          fi
+          member_status_once() {
+            curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${token}" \
+              -H "Accept: application/vnd.github+json" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "${GITHUB_API}/orgs/${ORG}/${1}/${AUTHOR}" 2>/dev/null || true
+          }
+          member_status() {
+            path="${1}"
+            attempt=1
+            while [ "${attempt}" -le 3 ]; do
+              code=$(member_status_once "${path}")
+              case "${code}" in
+                204|302|404)
+                  echo "${code}"
+                  return 0
+                  ;;
+              esac
+              echo "::warning::Org membership check for '${AUTHOR}' via ${path} returned HTTP ${code} (attempt ${attempt}/3)." >&2
+              if [ "${attempt}" -lt 3 ]; then
+                sleep 2
+              fi
+              attempt=$((attempt + 1))
+            done
+            echo "${code}"
+          }
+          code=$(member_status members)
+          if [ "${code}" = "302" ]; then
+            # Requester cannot see private membership; check public membership.
+            code=$(member_status public_members)
+          fi
+          case "${code}" in
+            204)
+              echo "Exempt: '${AUTHOR}' is a member of ${ORG}."
+              exit 0
+              ;;
+            404) echo "'${AUTHOR}' is not a visible member of ${ORG}." ;;
+            *) echo "::warning::Org membership check for '${AUTHOR}' remained unknown after retries (HTTP ${code}); leaving PR open and taking no action." ; exit 0 ;;
+          esac
+
+          # Not exempt: comment once, then close.
+          existing=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.body | contains("<!-- bloxchain-signal-only-autoclose -->")) | .id')
+          existing="${existing%%$'\n'*}"
+
+          if [ -z "${existing}" ]; then
+            body_file="${RUNNER_TEMP:-/tmp}/signal-only-close-${PR_NUMBER}.md"
+            repo_url="${SERVER_URL}/${REPO}"
+            cat > "${body_file}" <<EOF
+          ${MARKER}
+          Thanks for your interest in Bloxchain Protocol.
+
+          **Feedback via Issues and Discussions. Particle builds and merges. Fork freely under MPL. Unsolicited PRs are closed.**
+
+          Pull requests in this repository are opened by the Particle CS team or by invitation, so every change that lands has a clear provenance and an owner who answers for it in audits and releases. This pull request was closed automatically. That is not a judgment of the change, and there is no commitment to review or merge it.
+
+          If the idea behind it is worth pursuing, please bring it to us here:
+
+          - **Bug or concrete, actionable request:** open an issue: ${repo_url}/issues
+          - **Question, idea, or design proposal:** start a discussion: ${repo_url}/discussions
+          - **Security vulnerability:** do not post it publicly. Follow [SECURITY.md](${repo_url}/blob/HEAD/SECURITY.md) and email security@particlecs.com.
+
+          Policy details: [CONTRIBUTING.md](${repo_url}/blob/HEAD/CONTRIBUTING.md#contribution-policy). You remain free to fork and use the code under [MPL-2.0](${repo_url}/blob/HEAD/LICENSE).
+
+          If a maintainer invited this pull request, link the invitation in a comment; a maintainer can add the \`${INVITE_LABEL}\` label and reopen it.
+          EOF
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -F "body=@${body_file}" >/dev/null
+            echo "Posted signal-only comment on PR #${PR_NUMBER}."
+          else
+            echo "Signal-only comment already present (id ${existing}); not commenting again."
+          fi
+
+          gh api -X PATCH "repos/${REPO}/pulls/${PR_NUMBER}" -f state=closed >/dev/null
+          echo "Closed unsolicited fork PR #${PR_NUMBER} from '${AUTHOR}'."

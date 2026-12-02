@@ -1,11 +1,24 @@
+<!--
+Pull requests here are opened by the Particle CS team, or by invitation (label `maintainer-invited`).
+Unsolicited pull requests from forks are closed automatically.
+Feedback: Issues (bugs, actionable requests) or Discussions (questions, ideas).
+Security: SECURITY.md -> security@particlecs.com only.
+Policy: CONTRIBUTING.md#contribution-policy
+-->
+
 ## Description
 
-<!-- What does this PR change, and why? Link related issue(s) if any. -->
+<!-- What does this PR change, and why? Link the issue, discussion, or SPEC it implements. -->
+
+## Origin
+
+- [ ] Team PR: same-repo branch, or I am a PracticalParticle org member whose membership is visible to the fork gate (`author_association`, public org membership, or `ORG_MEMBERS_READ_TOKEN`)
+- [ ] Invited PR: a maintainer invited this patch here: <!-- link to the issue or discussion -->
 
 ## Scope
 
-- [ ] This PR does **not** modify any file under `contracts/core/`
-- [ ] If this PR touches smart contracts, it is limited to `contracts/examples/` or other non-core paths
+- [ ] This PR does **not** modify any file under `contracts/core/` (or it is a team PR and the core change follows [contracts/core/AUDIT.md](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/HEAD/contracts/core/AUDIT.md))
+- [ ] If this PR touches smart contracts, it is limited to `contracts/examples/` or other non-core paths (or it is a team PR and any `contracts/core/` change follows [contracts/core/AUDIT.md](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/HEAD/contracts/core/AUDIT.md))
 - [ ] This is **not** a security vulnerability report (those go to [SECURITY.md](/SECURITY.md) → security@particlecs.com)
 
 ## Type of change

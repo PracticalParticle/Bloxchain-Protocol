@@ -28,7 +28,7 @@ contract CommonBase is Test {
     address public user5;
 
     // Deployed contracts (Account pattern: SecureOwnable + RuntimeRBAC + GuardController)
-    AccountPatternTest public accountBlox;
+    AccountPatternTest public testAccount;
 
     // Mock contracts
     MockERC20 public mockERC20;
@@ -87,10 +87,10 @@ contract CommonBase is Test {
         mockEventForwarder = new MockEventForwarder();
         metaTxSigner = new MetaTxSigner();
 
-        // Deploy and initialize (AccountPatternTest mirrors AccountBlox: direct-deploy + initialize)
-        accountBlox = new AccountPatternTest();
+        // Deploy and initialize (AccountPatternTest mirrors TestAccount: direct-deploy + initialize)
+        testAccount = new AccountPatternTest();
         vm.prank(owner);
-        accountBlox.initialize(
+        testAccount.initialize(
             owner,
             broadcaster,
             recovery,

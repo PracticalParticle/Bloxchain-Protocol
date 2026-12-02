@@ -34,7 +34,6 @@
  * never as "not configured". Build the reader with a wallet client whose account holds a role on the target
  * account (see `docs/runtime-rbac.md`).
  *
- * @see SPEC-2026-0119 R1
  */
 
 import type { Address, Hex } from 'viem';
@@ -49,7 +48,7 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
  * The reads `flowReadiness` needs. Structural on purpose: any object exposing these three reads works.
  *
  * {@link ../contracts/core/GuardController.js | GuardController} satisfies this interface as-is. A reader
- * built on the `AccountBlox` ABI (which carries all three functions) does too.
+ * built on the `TestAccount` ABI (which carries all three functions) does too.
  */
 export interface FlowReadinessReader {
   /** Reads the function schema for a selector. Reverts `ResourceNotFound` when the selector is unregistered. */

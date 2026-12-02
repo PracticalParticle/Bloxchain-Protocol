@@ -26,7 +26,7 @@ contract GuardControllerTest is CommonBase {
     function test_GetAllowedTargets_ReturnsWhitelistedTargets() public {
         // Initially empty whitelist
         vm.prank(owner);
-        address[] memory targets = accountBlox.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
+        address[] memory targets = testAccount.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
         assertEq(targets.length, 0);
     }
 
@@ -34,7 +34,7 @@ contract GuardControllerTest is CommonBase {
         // Should require any role for privacy protection
         vm.prank(attacker);
         vm.expectRevert();
-        accountBlox.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
+        testAccount.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
     }
 
     function test_GuardConfigBatchExecutionParams_AddTargetToWhitelist() public {
@@ -91,7 +91,7 @@ contract GuardControllerTest is CommonBase {
     function test_EmptyWhitelist_DeniesAllExecutions() public {
         // No targets whitelisted
         vm.prank(owner);
-        address[] memory targets = accountBlox.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
+        address[] memory targets = testAccount.getFunctionWhitelistTargets(TEST_FUNCTION_SELECTOR);
         assertEq(targets.length, 0);
 
         // Execution should fail due to whitelist check
@@ -109,7 +109,7 @@ contract GuardControllerTest is CommonBase {
         vm.prank(owner);
         // May fail with NoPermission if owner doesn't have permission, or TargetNotWhitelisted if whitelist check happens first
         vm.expectRevert();
-        accountBlox.executeWithTimeLock(
+        testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             TEST_FUNCTION_SELECTOR,
@@ -130,7 +130,7 @@ contract GuardControllerTest is CommonBase {
         // Attempt to create execution request - will fail without whitelist or permissions
         vm.prank(owner);
         vm.expectRevert(); // Will fail due to whitelist or permission check
-        accountBlox.executeWithTimeLock(
+        testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             TEST_FUNCTION_SELECTOR,
@@ -157,7 +157,7 @@ contract GuardControllerTest is CommonBase {
         // Attempt to create execution request - will fail without whitelist or permissions
         vm.prank(owner);
         vm.expectRevert(); // Will fail due to whitelist or permission check
-        accountBlox.executeWithTimeLock(
+        testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             TEST_FUNCTION_SELECTOR,
@@ -176,10 +176,10 @@ contract GuardControllerTest is CommonBase {
 
     function test_SupportsInterface_IGuardController() public {
         bytes4 interfaceId = type(IGuardController).interfaceId;
-        assertTrue(accountBlox.supportsInterface(interfaceId));
+        assertTrue(testAccount.supportsInterface(interfaceId));
     }
 
     function test_SupportsInterface_ERC165() public {
-        assertTrue(accountBlox.supportsInterface(0x01ffc9a7));
+        assertTrue(testAccount.supportsInterface(0x01ffc9a7));
     }
 }

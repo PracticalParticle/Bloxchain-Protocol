@@ -262,7 +262,7 @@ function _setHook(bytes4 functionSelector, address hook) internal nonpayable
 ```
 
 Sets the hook contract for a function selector (internal; no access control).
-     Extensions (e.g. HookManager) may expose an external setHook with owner check.
+     Extensions may expose an external setHook with owner check.
 
 **Parameters:**
 - `` (): The function selector
@@ -585,6 +585,22 @@ Returns the supported functions list
 
 **Returns:**
 - The supported functions list
+
+
+---
+
+### protocolVersion
+
+```solidity
+function protocolVersion() public pure returns (string)
+```
+
+Returns the EngineBlox protocol version this contract is compiled and linked against.
+     It equals the EIP-712 domain `version` used for this contract's meta-transactions.
+
+
+**Returns:**
+- The protocol version string (e.g. &#x60;&quot;1.1.0&quot;&#x60;)
 
 
 ---

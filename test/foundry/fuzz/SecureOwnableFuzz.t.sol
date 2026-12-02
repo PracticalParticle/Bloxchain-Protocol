@@ -57,16 +57,16 @@ contract SecureOwnableFuzzTest is CommonBase {
         vm.assume(newBroadcaster != recovery);
 
         vm.prank(owner);
-        uint256 txId = accountBlox.updateBroadcasterRequest(newBroadcaster, broadcaster);
+        uint256 txId = testAccount.updateBroadcasterRequest(newBroadcaster, broadcaster);
         vm.prank(owner);
-        EngineBlox.TxRecord memory requestTx = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory requestTx = testAccount.getTransaction(txId);
 
         advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.prank(owner);
-        accountBlox.updateBroadcasterDelayedApproval(txId);
+        testAccount.updateBroadcasterDelayedApproval(txId);
 
-        address[] memory broadcasters = accountBlox.getBroadcasters();
+        address[] memory broadcasters = testAccount.getBroadcasters();
         assertEq(broadcasters[0], newBroadcaster);
     }
 
@@ -76,15 +76,15 @@ contract SecureOwnableFuzzTest is CommonBase {
         vm.assume(newBroadcaster != broadcaster);
 
         vm.prank(owner);
-        uint256 brTxId = accountBlox.updateBroadcasterRequest(newBroadcaster, broadcaster);
+        uint256 brTxId = testAccount.updateBroadcasterRequest(newBroadcaster, broadcaster);
 
         vm.prank(recovery);
-        uint256 ownTxId = accountBlox.transferOwnershipRequest();
+        uint256 ownTxId = testAccount.transferOwnershipRequest();
 
         vm.prank(owner);
-        EngineBlox.TxRecord memory brTx = accountBlox.getTransaction(brTxId);
+        EngineBlox.TxRecord memory brTx = testAccount.getTransaction(brTxId);
         vm.prank(owner);
-        EngineBlox.TxRecord memory ownTx = accountBlox.getTransaction(ownTxId);
+        EngineBlox.TxRecord memory ownTx = testAccount.getTransaction(ownTxId);
 
         assertEq(uint8(brTx.status), uint8(EngineBlox.TxStatus.PENDING));
         assertEq(uint8(ownTx.status), uint8(EngineBlox.TxStatus.PENDING));
@@ -122,11 +122,11 @@ contract SecureOwnableFuzzTest is CommonBase {
         vm.assume(maxGasPrice < type(uint256).max / 2);
 
         // Create meta-tx params
-        address handlerContract = address(accountBlox);
+        address handlerContract = address(testAccount);
         bytes4 handlerSelector = bytes4(keccak256("testHandler()"));
         EngineBlox.TxAction action = EngineBlox.TxAction.EXECUTE_META_APPROVE;
 
-        EngineBlox.MetaTxParams memory params = accountBlox.createMetaTxParams(
+        EngineBlox.MetaTxParams memory params = testAccount.createMetaTxParams(
             handlerContract,
             handlerSelector,
             action,

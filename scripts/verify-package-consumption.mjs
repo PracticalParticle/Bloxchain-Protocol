@@ -150,7 +150,7 @@ check('manifest records BasicFactory sha256', /^[0-9a-f]{64}$/.test(manifest.con
 check('manifest records the compiler', typeof manifest.compiler.solc === 'string', \`\${manifest.compiler.solc}, viaIR=\${manifest.compiler.viaIR}, optimizer=\${manifest.compiler.runs}\`);
 check('EngineBlox artifact resolves', Array.isArray(engine.abi) && engine.bytecode.startsWith('0x'));
 check('manifest does not publish CopyBlox', manifest.contracts.CopyBlox === undefined);
-check('manifest does not publish AccountBlox', manifest.contracts.AccountBlox === undefined);
+check('manifest does not publish TestAccount', manifest.contracts.TestAccount === undefined);
 
 // R2: format /2 shared catalog + network list.
 check('official addresses format /2', official._format === 'bloxchain-official-addresses/2');
@@ -162,19 +162,26 @@ check(
   ['SecureOwnableDefinitions', 'RuntimeRBACDefinitions', 'GuardControllerDefinitions'].every((c) => isAddress(catalog[c]?.address))
 );
 const gas = catalog.BasicFactory?.gas ?? {};
+// Dual regime (SPEC-2026-0202): observed < sendWithGasLimit <= maxTxGas (raised on Glamsterdam; 2^24 on capped nets).
 check(
   'catalog clone gas envelope',
-  typeof gas.maxTxGas === 'number' && Number.isFinite(gas.cloneBloxObserved) && gas.cloneBloxObserved <= gas.maxTxGas,
-  \`\${gas.cloneBloxObserved} <= \${gas.maxTxGas}\`
+  typeof gas.sendWithGasLimit === 'number' &&
+    typeof gas.maxTxGas === 'number' &&
+    Number.isFinite(gas.cloneBloxObserved) &&
+    gas.cloneBloxObserved < gas.sendWithGasLimit &&
+    gas.sendWithGasLimit <= gas.maxTxGas,
+  \`\${gas.cloneBloxObserved} < send \${gas.sendWithGasLimit} <= maxTxGas \${gas.maxTxGas}\`
+);
+const knownCatalogIds = new Set(
+  [official.catalog?.id, ...Object.keys(official.archivedCatalogs ?? {})].filter(Boolean),
 );
 const declared = Object.entries(official.networks).filter(([, n]) => n.status === 'official');
 check('at least one official network', declared.length > 0, declared.map(([k, n]) => \`\${k} (\${n.chainId})\`).join(', '));
 for (const [name, network] of declared) {
-  check(\`\${name}: references createx catalog\`, network.catalog === official.catalog?.id, network.catalog);
+  check(\`\${name}: references createx catalog\`, knownCatalogIds.has(network.catalog), network.catalog);
 }
-const sepoliaTools = official.networks?.sepolia?.developerTools ?? official.networks?.sepolia?.legacy;
-check('Sepolia developerTools CopyBlox', isAddress(sepoliaTools?.CopyBlox?.address), sepoliaTools?.CopyBlox?.address);
-check('Sepolia developerTools AccountBlox', isAddress(sepoliaTools?.AccountBlox?.address), sepoliaTools?.AccountBlox?.address);
+const withTools = Object.entries(official.networks).filter(([, n]) => n.developerTools !== undefined || n.legacy !== undefined);
+check('no developerTools overlay (examples are never catalogued)', withTools.length === 0, withTools.map(([k]) => k).join(', ') || 'none');
 
 // No lab or local chain may reach npm through this file.
 const localChains = Object.entries(official.networks).filter(([, n]) => [1337, 31337].includes(n.chainId));

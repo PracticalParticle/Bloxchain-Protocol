@@ -3,7 +3,7 @@ pragma solidity 0.8.35;
 
 import "forge-std/Test.sol";
 import "../../../contracts/examples/applications/CopyBlox/CopyBlox.sol";
-import "../../../contracts/examples/templates/AccountBlox.sol";
+import "../../../contracts/examples/templates/TestAccount.sol";
 import "../../../contracts/core/base/interface/IBaseStateMachine.sol";
 import "../../../contracts/core/security/interface/ISecureOwnable.sol";
 import "../../../contracts/core/lib/utils/SharedValidation.sol";
@@ -16,7 +16,7 @@ import "../../../contracts/core/lib/utils/SharedValidation.sol";
  *        created for that initialOwner argument, not only the latest one;
  *      - the shape gate an integrator must use holds on real contracts: a clone reads as
  *        an account and the factory itself does not;
- *      - `cloneBlox` against the AccountBlox template stays under the EIP-7825 per-tx cap.
+ *      - `cloneBlox` against the TestAccount template stays under the EIP-7825 per-tx cap.
  *
  * CopyBlox is left uninitialized here on purpose: that is how the official factories are
  * deployed, and `cloneBlox` does not require initialization (reentrancy protection is
@@ -27,7 +27,7 @@ contract CopyBloxCloneIndexTest is Test {
     uint256 internal constant MAX_TX_GAS = 16_777_216;
 
     CopyBlox internal factory;
-    AccountBlox internal template;
+    TestAccount internal template;
 
     address internal alice;
     address internal bob;
@@ -43,7 +43,7 @@ contract CopyBloxCloneIndexTest is Test {
         recovery = address(0xBEC0);
 
         factory = new CopyBlox();
-        template = new AccountBlox();
+        template = new TestAccount();
         // The template is initialized so the implementation cannot be taken over; a clone
         // copies runtime code, not storage, so an initialized template is a valid source.
         template.initialize(address(this), broadcaster, recovery, TIMELOCK, address(0));
@@ -102,7 +102,7 @@ contract CopyBloxCloneIndexTest is Test {
     ///      re-keyed on transfer, so consumers must still read `owner()`.
     function test_ClonesOf_KeyedByInitialOwner() public {
         address cloneAddress = _clone(alice);
-        assertEq(AccountBlox(payable(cloneAddress)).owner(), alice, "clone owner is alice");
+        assertEq(TestAccount(payable(cloneAddress)).owner(), alice, "clone owner is alice");
         assertEq(factory.clonesOf(alice)[0], cloneAddress, "indexed under alice");
     }
 
@@ -126,7 +126,7 @@ contract CopyBloxCloneIndexTest is Test {
 
     /// @dev AC3 (second half): a clone reads as an account after clone+init.
     function test_CloneReadsAsAnAccount() public {
-        AccountBlox account = AccountBlox(payable(_clone(alice)));
+        TestAccount account = TestAccount(payable(_clone(alice)));
         assertGt(address(account).code.length, 0, "clone has code");
         assertEq(account.owner(), alice, "owner()");
         assertTrue(account.initialized(), "initialized()");
@@ -148,7 +148,7 @@ contract CopyBloxCloneIndexTest is Test {
         uint256 before = gasleft();
         _clone(alice);
         uint256 used = before - gasleft();
-        emit log_named_uint("cloneBlox gas (AccountBlox template)", used);
+        emit log_named_uint("cloneBlox gas (TestAccount template)", used);
         emit log_named_uint("EIP-7825 per-tx cap", MAX_TX_GAS);
         assertLt(used, MAX_TX_GAS, "cloneBlox must fit under the EIP-7825 per-tx cap");
     }
@@ -258,7 +258,7 @@ contract CopyBloxCloneIndexTest is Test {
  */
 contract CopyBloxCloneIndexHandler {
     CopyBlox internal immutable factory;
-    AccountBlox internal immutable template;
+    TestAccount internal immutable template;
     address internal immutable broadcaster;
     address internal immutable recovery;
     uint256 internal constant TIMELOCK = 3600;
@@ -269,7 +269,7 @@ contract CopyBloxCloneIndexHandler {
 
     constructor(
         CopyBlox factory_,
-        AccountBlox template_,
+        TestAccount template_,
         address broadcaster_,
         address recovery_
     ) {
@@ -307,7 +307,7 @@ contract CopyBloxCloneIndexHandler {
  */
 contract CopyBloxCloneIndexInvariantTest is Test {
     CopyBlox internal factory;
-    AccountBlox internal template;
+    TestAccount internal template;
     CopyBloxCloneIndexHandler internal handler;
 
     address internal broadcaster;
@@ -319,7 +319,7 @@ contract CopyBloxCloneIndexInvariantTest is Test {
         recovery = address(0xBEC0);
 
         factory = new CopyBlox();
-        template = new AccountBlox();
+        template = new TestAccount();
         template.initialize(address(this), broadcaster, recovery, TIMELOCK, address(0));
 
         handler = new CopyBloxCloneIndexHandler(factory, template, broadcaster, recovery);

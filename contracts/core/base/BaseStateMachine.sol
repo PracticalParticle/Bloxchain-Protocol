@@ -295,7 +295,7 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
 
     /**
      * @dev Sets the hook contract for a function selector (internal; no access control).
-     *      Extensions (e.g. HookManager) may expose an external setHook with owner check.
+     *      Extensions may expose an external setHook with owner check.
      * @param functionSelector The function selector
      * @param hook The hook contract address (must not be zero)
      */
@@ -584,6 +584,15 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
     function getSupportedFunctions() public view returns (bytes4[] memory) {
         _validateAnyRole();
         return _secureState.getSupportedFunctions();
+    }
+
+    /**
+     * @dev Returns `EngineBlox.VERSION` (EIP-712 domain version for this account's meta-transactions).
+     *      Compile-time constant in this wrapper — not part of `IBaseStateMachine`.
+     * @return The protocol version string
+     */
+    function protocolVersion() public pure returns (string memory) {
+        return EngineBlox.VERSION;
     }
 
     /**

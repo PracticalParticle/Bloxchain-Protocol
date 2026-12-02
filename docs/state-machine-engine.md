@@ -154,7 +154,7 @@ Public request entrypoints take a **handler selector** (`bytes4 handlerSelector`
 
 ### 5. **Request and approve (one-step meta-tx)**
 
-`requestAndApprove(SecureOperationState, MetaTransaction metaTx)` — validates `SIGN_META_REQUEST_AND_APPROVE`, execution + **`metaTx.params.handlerSelector`** permissions, attached payment policy, then runs `_txRequest` from fields in `metaTx.txRecord` (the new record’s `txId` is `self.txCounter + 1` at creation, matching `createTxRecord`). It assigns `metaTx.txRecord` to that returned `TxRecord` and calls `_txApprovalWithMetaTx` so execution proceeds in the same transaction. Like other meta approvals, **timelock is not enforced** on this combined path.
+`requestAndApprove(SecureOperationState, MetaTransaction metaTx)` — validates `SIGN_META_REQUEST_AND_APPROVE`, execution + **`metaTx.params.handlerSelector`** permissions, and attached payment policy. Verifies the EIP-712 signature with signed **`txRecord.txId == 0`** (a non-zero signed id reverts `TransactionIdMismatch`), consumes the signer nonce, then `_txRequest` (ledger id assigned at creation) and `_executeFromStorage`. Timelock is **not** enforced. Read the ledger id from the returned record or `TransactionEvent`, not from the signed preview.
 
 ### 6. **Cancellation**
 

@@ -1,6 +1,7 @@
 import { Address, PublicClient, Hex, decodeAbiParameters } from 'viem';
 import { MetaTransaction, TxRecord, PaymentDetails, TxParams } from '../interfaces/lib.index.js';
-import { TxStatus } from '../types/lib.index.js';
+import { TxAction, TxStatus } from '../types/lib.index.js';
+import { resolveProtocolVersion, usesRequestAndApproveZeroTxId } from './metaTx/protocolVersion.js';
 
 export class ContractValidations {
   constructor(
@@ -10,9 +11,11 @@ export class ContractValidations {
   /**
    * @notice Validates a meta transaction's parameters
    * @param metaTx The meta transaction to validate
+   * @param options.protocolVersion EIP-712 domain version of `metaTx.params.handlerContract`. Only consulted for
+   *        request-and-approve; resolved on-chain (`protocolVersion()`, missing → `1.0.0`) when omitted.
    * @throws Error if any validation fails
    */
-  async validateMetaTransaction(metaTx: MetaTransaction): Promise<void> {    
+  async validateMetaTransaction(metaTx: MetaTransaction, options: { protocolVersion?: string } = {}): Promise<void> {    
     // Validate signature
     // 65 bytes signature when converted to hex string becomes 132 characters (0x + 130)
     if (!metaTx.signature || metaTx.signature.length !== 132) {
@@ -53,18 +56,29 @@ export class ContractValidations {
     }
 
     // Validate transaction record
-    await this.validateTxRecord(metaTx.txRecord);
+    const isRequestAndApprove = Number(metaTx.params.action) === TxAction.SIGN_META_REQUEST_AND_APPROVE;
+    const zeroTxId = isRequestAndApprove
+      && usesRequestAndApproveZeroTxId(
+        options.protocolVersion ?? await resolveProtocolVersion(this.client, metaTx.params.handlerContract)
+      );
+    await this.validateTxRecord(metaTx.txRecord, zeroTxId);
   }
 
   /**
    * @notice Validates a transaction record's parameters
    * @param txRecord The transaction record to validate
+   * @param requestAndApproveZeroTxId True for request-and-approve on protocol `1.1.0+`, where the signed `txId`
+   *        must be `0`. Every other meta-transaction signs a real, positive `txId`.
    * @throws Error if any validation fails
    * @private
    */
-  private async validateTxRecord(txRecord: TxRecord): Promise<void> {
-    // Validate txId
-    if (txRecord.txId <= 0) {
+  private async validateTxRecord(txRecord: TxRecord, requestAndApproveZeroTxId = false): Promise<void> {
+    // Validate txId: 0 for request-and-approve on 1.1.0+, a real id everywhere else
+    if (requestAndApproveZeroTxId) {
+      if (BigInt(txRecord.txId) !== 0n) {
+        throw new Error("Request-and-approve on protocol 1.1.0+ must sign txId 0 (assigned on submit)");
+      }
+    } else if (txRecord.txId <= 0) {
       throw new Error("Invalid transaction ID");
     }
 

@@ -9,18 +9,21 @@ These numbers are **not** required to match.
 | Layer | Where | Example | Bumped when |
 |-------|--------|---------|-------------|
 | **A. On-chain protocol** | `contracts/core/lib/EngineBlox.sol` → `VERSION`; mirrored in `sdk/typescript/lib/EngineBlox.tsx` | `"1.0.0"` | EIP-712 / meta-tx domain break, incompatible EngineBlox semantics |
-| **B. npm `@bloxchain/contracts`** | `package/package.json` | `1.0.0`, `1.0.1`, `1.1.0` | Publishable Solidity artifact changes (ABI, packaged sources) |
-| **C. npm `@bloxchain/sdk`** | `sdk/typescript/package.json` | `1.0.0`, `1.0.1`, `1.2.0` | TypeScript SDK fixes and features |
+| **B. npm `@bloxchain/contracts`** | `package/package.json` | `1.0.0`, `1.2.0`, `1.4.0` | Publishable Solidity artifact changes (ABI, packaged sources) |
+| **C. npm `@bloxchain/sdk`** | `sdk/typescript/package.json` | `1.0.0`, `1.2.0`, `1.4.0` | TypeScript SDK fixes and features |
 
-**Example:** npm `@bloxchain/sdk@1.0.5` does **not** mean on-chain `EngineBlox.VERSION` became `1.0.5`. Protocol bumps are rare and manual.
+**Example:** npm `@bloxchain/sdk@1.4.0` does **not** mean on-chain `EngineBlox.VERSION` became `1.4.0`. Protocol bumps are rare and manual. Exact npm patch/minor numbers in the example column are illustrative; check npm `latest` / GitHub tags for the current release.
 
 ## Compatibility matrix
 
 | On-chain `VERSION` | `@bloxchain/contracts` | `@bloxchain/sdk` | Notes |
 |--------------------|-------------------------|------------------|--------|
-| `1.0.0` | `1.0.x` | `1.0.x` – `1.x.x` | SDK declares peer `@bloxchain/contracts` `^1.0.0` |
+| `1.0.0` | `1.x.x` | `1.x.x` | SDK declares peer `@bloxchain/contracts` `^1.0.0`. Prefer npm `latest` on major 1; pin both packages to the same concrete version in lockfiles. Request-and-approve signs the predicted `txCounter + 1`. No `protocolVersion()` selector. |
+| `1.1.0` | next `1.x` release after remint | next `1.x` release after remint | Request-and-approve signs `txId = 0`; ledger id assigned when the record is created. Accounts expose `protocolVersion()`. New EngineBlox + BasicAccount + BasicFactory (new CreateX addresses); existing clones stay `1.0.0`. SDK resolves the domain per account and supports both rows. |
 
-Update this table when **A** or supported **B/C** ranges change.
+**CreateX address catalog (with `1.1.0` on-chain):** the published current catalog id is **`createx-v1.1.0`** in [`official-deployed-addresses.json`](../official-deployed-addresses.json). Prior catalog **`createx-v1`** is kept under `archivedCatalogs` for history only — it is not the default integrator surface. Addresses are identical across networks that declare the same catalog id; they differ between catalog versions. See [README — Official CreateX catalog](../README.md#official-createx-catalog).
+
+Update this table when **A** or the supported major line for **B/C** changes (for example a future `2.x`).
 
 ## npm packages
 
@@ -91,6 +94,10 @@ Same change set should update the SDK mirror, this matrix, and a note in [CHANGE
 - Documentation-only changes
 
 EIP-712 today uses `keccak256(bytes(VERSION))`. Treat a `VERSION` string change as a **wallet/signature migration** for clients.
+
+### Mixed fleets (`protocolVersion()`)
+
+Clones are immutable: an account keeps the EngineBlox it is linked against. On `1.1.0`, `BaseStateMachine.protocolVersion()` returns the compiled `EngineBlox.VERSION`. Accounts that do not implement that selector use domain version `1.0.0` (treat **missing selector / revert / empty string as `1.0.0`**). The SDK resolves the EIP-712 domain version per account (`resolveProtocolVersion`, used by `MetaTransactionSigner`), never from the static `EngineBlox.VERSION` alone. `EngineBlox.LEGACY_VERSION` (`1.0.0`) is available for building domain `1.0.0` typed data. `protocolVersion` is not part of `IBaseStateMachine`, so ERC-165 interface ids stay the same across generations that share that interface.
 
 ## Release automation (Release Please)
 

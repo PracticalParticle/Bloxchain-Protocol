@@ -1,9 +1,10 @@
 // promote-official-addresses.cjs
-// Fill process for official-deployed-addresses.json (SPEC-2026-0118 R2 / SPEC-2026-0137).
+// Fill process for official-deployed-addresses.json.
 //
 // Format /2: the CreateX six-pack lives once under catalog.contracts. Promoting a network
 // either (a) seeds the shared catalog from deployed-addresses.json on first declare, or
 // (b) asserts the source addresses match the catalog and adds the network row.
+// Notes written into the official file must stay jargon-free (see check-public-jargon.cjs).
 //
 //   node scripts/promote-official-addresses.cjs --network sepolia --chain-id 11155111
 //       ... prints the diff it would apply, writes nothing
@@ -27,7 +28,9 @@ const ROOT_DIR = path.join(__dirname, '..');
 const OFFICIAL_FILE = path.join(ROOT_DIR, 'official-deployed-addresses.json');
 
 const FORMAT_V2 = 'bloxchain-official-addresses/2';
-const CATALOG_ID = 'createx-v1';
+/** Current official CreateX remint. Prior createx-v1 is archived, not replaced in place. */
+const CATALOG_ID = 'createx-v1.1.0';
+const CATALOG_LABEL = 'CreateX same-address catalog v1.1.0';
 
 const CATALOG_PROMOTABLE = {
   EngineBlox: { kind: 'library', linkTime: true },
@@ -39,6 +42,8 @@ const CATALOG_PROMOTABLE = {
 };
 
 const LOCAL_CHAINS = new Set([1337, 31337]);
+/** EIP-7825 per-tx cap — shared catalog BasicFactory.gas default. */
+const EIP7825_MAX_TX_GAS = 16_777_216;
 
 function argValue(flag, fallback = null) {
   const index = process.argv.indexOf(flag);
@@ -132,17 +137,45 @@ function main() {
   if (!official.catalog) {
     official.catalog = {
       id: CATALOG_ID,
-      label: 'CreateX same-address catalog v1',
-      spec: 'SPEC-2026-0137',
-      notes: 'Official Platform mint is BasicFactory → BasicAccount.',
+      label: CATALOG_LABEL,
+      deployer: '0xa8088ad31bcd1459d12ae6355119d3f4bf37d751',
+      notes: 'Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0.',
       contracts: {},
     };
+  }
+  const changes = [];
+  // Remint cutover: keep createx-v1 (or any prior current) under archivedCatalogs; seed a fresh current catalog.
+  if (official.catalog.id && official.catalog.id !== CATALOG_ID) {
+    const priorId = official.catalog.id;
+    if (!official.archivedCatalogs || typeof official.archivedCatalogs !== 'object') {
+      official.archivedCatalogs = {};
+    }
+    if (official.archivedCatalogs[priorId]) {
+      fail(
+        `cannot archive ${priorId}: archivedCatalogs.${priorId} already exists. Resolve the dual-catalog file by hand.`,
+      );
+    }
+    official.archivedCatalogs[priorId] = {
+      ...official.catalog,
+      status: 'archived',
+      archivedAt: new Date().toISOString().slice(0, 10),
+      notes: `${official.catalog.notes || ''} Archived when declaring ${CATALOG_ID}.`.trim(),
+    };
+    changes.push(`archivedCatalogs.${priorId}: archived prior current catalog`);
+    official.catalog = {
+      id: CATALOG_ID,
+      label: CATALOG_LABEL,
+      deployer: '0xa8088ad31bcd1459d12ae6355119d3f4bf37d751',
+      notes:
+        'Official Platform mint is BasicFactory → BasicAccount. Engine VERSION 1.1.0. Prior createx-v1 lives under archivedCatalogs.',
+      contracts: {},
+    };
+    changes.push(`catalog.id: ${priorId} -> ${CATALOG_ID}`);
   }
   if (official.catalog.id !== CATALOG_ID) {
     fail(`catalog.id must be ${CATALOG_ID} (got ${JSON.stringify(official.catalog.id)})`);
   }
 
-  const changes = [];
   const catalogContracts = official.catalog.contracts ?? (official.catalog.contracts = {});
 
   // Seed or verify shared catalog.
@@ -166,13 +199,16 @@ function main() {
         ];
       }
       if (name === 'BasicFactory') {
+        // Shared catalog stays at the EIP-7825 cap. Raised-tx-gas figures go on the
+        // network overlay below — never seed catalog.maxTxGas from a Glamsterdam mint or
+        // validateFactoryGas fails on the shared row.
         catalogContracts[name].cloneTarget = 'BasicAccount';
         catalogContracts[name].gas = {
           cloneBloxObserved: null,
-          sendWithGasLimit: 16777216,
-          maxTxGas: 16777216,
+          sendWithGasLimit: EIP7825_MAX_TX_GAS,
+          maxTxGas: EIP7825_MAX_TX_GAS,
           notes:
-            'Fill cloneBloxObserved from a real receipt. Public networks cap a single transaction at 2^24 (EIP-7825) where applicable.',
+            'EIP-7825 cap-era catalog default (2^24). Raised-tx-gas nets set networks.<name>.gas.BasicFactory.',
         };
       }
       changes.push(`catalog.${name}: ${address}`);
@@ -183,25 +219,51 @@ function main() {
     }
   }
 
-  const target = existing ?? {
-    chainId,
-    status: 'official',
-    catalog: CATALOG_ID,
-    explorer: explorer ?? null,
-    declaredIn: declaredIn,
-    mirroredAt: new Date().toISOString().slice(0, 10),
-    notes: note ?? 'CreateX same-address catalog.',
-  };
+  const mintGas = sourceNetwork.BasicFactory?.gas || sourceNetwork.BasicFactory?.sanityMint || {};
+  const observedGas =
+    mintGas.cloneBloxDeterministicObserved ??
+    mintGas.gasUsed ??
+    sourceNetwork.BasicFactory?.sanityMint?.gasUsed ??
+    null;
+  // Raised overlay requires an explicit send limit from the deploy source — never invent
+  // one from observedGas alone.
+  const explicitSent =
+    mintGas.sentWithGasLimit ?? sourceNetwork.BasicFactory?.sanityMint?.sentWithGasLimit ?? null;
+  const observedImpliesRaised =
+    typeof observedGas === 'number' && observedGas >= EIP7825_MAX_TX_GAS;
+  const explicitRaised =
+    typeof explicitSent === 'number' &&
+    Number.isSafeInteger(explicitSent) &&
+    explicitSent > EIP7825_MAX_TX_GAS;
+
+  if (observedImpliesRaised && !explicitRaised) {
+    fail(
+      `${networkName}: BasicFactory observed gas (${observedGas}) is at/above EIP-7825 2^24, ` +
+        `but sentWithGasLimit is missing or still capped (${JSON.stringify(explicitSent)}). ` +
+        `Set an explicit raised sentWithGasLimit in the deploy source before promoting a ` +
+        `raised-gas network overlay.`
+    );
+  }
+
+  // Shallow-copy so dry-run cannot mutate the in-memory networks row before --declare.
+  const target = existing
+    ? { ...existing }
+    : {
+        chainId,
+        status: 'official',
+        catalog: CATALOG_ID,
+        explorer: explorer ?? null,
+        declaredIn: declaredIn,
+        mirroredAt: new Date().toISOString().slice(0, 10),
+        notes: note ?? 'CreateX same-address catalog.',
+      };
   if (explorer) target.explorer = explorer;
   if (note) target.notes = note;
-  target.catalog = CATALOG_ID;
   if (!existing) {
     changes.push(`networks.${networkName}: add chain ${chainId}`);
   } else {
     if (existing.status !== 'official') {
       target.status = 'official';
-      target.declaredIn = declaredIn;
-      target.mirroredAt = new Date().toISOString().slice(0, 10);
       changes.push(`networks.${networkName}: status -> official`);
     }
     if (existing.catalog !== CATALOG_ID) {
@@ -209,6 +271,34 @@ function main() {
         `networks.${networkName}: catalog ${JSON.stringify(existing.catalog)} -> ${CATALOG_ID}`
       );
     }
+  }
+  target.catalog = CATALOG_ID;
+  target.declaredIn = declaredIn;
+  target.mirroredAt = new Date().toISOString().slice(0, 10);
+  if (!target.notes) target.notes = note ?? `CreateX catalog ${CATALOG_ID}.`;
+
+  if (explicitRaised) {
+    const sendWithGasLimit = explicitSent;
+    if (typeof observedGas === 'number' && !(observedGas < sendWithGasLimit)) {
+      fail(
+        `${networkName}: BasicFactory sentWithGasLimit (${sendWithGasLimit}) must be strictly ` +
+          `greater than observed gas (${observedGas}) for a raised-gas overlay.`
+      );
+    }
+    const maxTxGas = Math.max(sendWithGasLimit, EIP7825_MAX_TX_GAS);
+    target.gas = {
+      ...(target.gas && typeof target.gas === 'object' ? target.gas : {}),
+      BasicFactory: {
+        cloneBloxObserved: typeof observedGas === 'number' ? observedGas : null,
+        sendWithGasLimit,
+        maxTxGas,
+        notes:
+          'Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap.',
+      },
+    };
+    changes.push(
+      `networks.${networkName}.gas.BasicFactory: send ${sendWithGasLimit} / maxTxGas ${maxTxGas}`
+    );
   }
 
   // Strip any accidental per-network copies of catalog contracts.

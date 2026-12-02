@@ -156,13 +156,9 @@ contract PaymentTestHelper is BaseStateMachine {
             EngineBlox.addFunctionToRole(state, ownerRoleHash, nativeTransferPermission);
         }
         
-        // Ensure whitelist entry exists even if schema already exists
-        // Note: address(this) is always allowed, but we add it explicitly for clarity
-        EnumerableSet.AddressSet storage whitelist = state.functionTargetWhitelist[nativeTransferSelector];
-        if (!whitelist.contains(address(this))) {
-            EngineBlox.addTargetToWhitelist(state, nativeTransferSelector, address(this));
-        }
-        
+        // No whitelist entry: native-transfer destinations are open and ADD under
+        // NATIVE_TRANSFER_SELECTOR reverts NotSupported.
+
         // Register requestTransaction function schema if not already registered
         // Handler selectors must include self-reference (requestTransaction.selector) 
         // and can also include the execution selector (NATIVE_TRANSFER_SELECTOR)
@@ -413,6 +409,16 @@ contract PaymentTestHelper is BaseStateMachine {
         // Add target to whitelist using EngineBlox library function
         EngineBlox.SecureOperationState storage state = _getSecureState();
         EngineBlox.addTargetToWhitelist(state, selector, target);
+    }
+
+    /**
+     * @notice Writes a whitelist row directly into storage, bypassing `EngineBlox.addTargetToWhitelist`
+     * @dev Test-only: simulates rows written before ADD under `NATIVE_TRANSFER_SELECTOR` was refused
+     *      (stale rows that `removeTargetFromWhitelist` must still clear).
+     */
+    function seedWhitelistRowForTesting(address target, bytes4 selector) external {
+        require(msg.sender == owner(), "Only owner can seed whitelist for testing");
+        EnumerableSet.add(_getSecureState().functionTargetWhitelist[selector], target);
     }
 
     /**

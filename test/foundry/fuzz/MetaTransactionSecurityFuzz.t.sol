@@ -44,8 +44,8 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
         });
 
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -62,9 +62,9 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
                 block.timestamp
             )
         );
-        accountBlox.generateUnsignedMetaTransactionForNew(
+        testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -89,8 +89,8 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
         });
 
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -98,9 +98,9 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -113,13 +113,13 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
         bytes memory signature = metaTxSigner.signMetaTransaction(
             metaTx,
             signerPrivateKey,
-            address(accountBlox)
+            address(testAccount)
         );
         metaTx.signature = signature;
 
         // Tamper nonce so validateNonce(provided, expected) reverts InvalidNonce (checked before signature)
         vm.prank(owner);
-        uint256 expectedNonce = accountBlox.getSignerNonce(owner);
+        uint256 expectedNonce = testAccount.getSignerNonce(owner);
         metaTx.params.nonce = expectedNonce + 1;
 
         vm.prank(broadcaster);
@@ -130,7 +130,7 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
                 expectedNonce
             )
         );
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -151,8 +151,8 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
 
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -169,9 +169,9 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
                 block.chainid
             )
         );
-        accountBlox.generateUnsignedMetaTransactionForNew(
+        testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -214,7 +214,7 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
                 uint256(65)
             )
         );
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -236,8 +236,8 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
 
         // Create meta-transaction signed by unauthorized address
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -245,9 +245,9 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
             unauthorizedSigner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             unauthorizedSigner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -269,7 +269,7 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
                 unauthorizedSigner
             )
         );
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -294,7 +294,7 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
 
         // Execute first transaction
         vm.prank(broadcaster);
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx1);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx1);
 
         // Replay the same meta-tx (same nonce already used) - must revert with InvalidNonce
         vm.prank(broadcaster);
@@ -305,7 +305,7 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
                 metaTx1.params.nonce + 1
             )
         );
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx1);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx1);
     }
 
     /**
@@ -317,8 +317,8 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
         // Create meta-transaction parameters
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -327,9 +327,9 @@ contract MetaTransactionSecurityFuzzTest is CommonBase {
         );
 
         // Generate unsigned meta-transaction
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0, // value
             0, // gasLimit
             ROLE_CONFIG_BATCH_OPERATION_TYPE,

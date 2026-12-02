@@ -3,20 +3,20 @@ import { PublicClient } from 'viem';
 /**
  * Transaction gas ceilings and the measured envelope for account provisioning.
  *
- * SPEC-2026-0118 R4. The numbers here are measured, not estimated: `cloneBlox` against
- * the `AccountBlox` template is close enough to the public per-transaction cap that the
- * difference between "estimate" and "cap" is the difference between an account and a
- * half-made one.
+ * The numbers here are measured, not estimated: `cloneBlox` against the `TestAccount`
+ * template is close enough to the public per-transaction cap that the difference between
+ * "estimate" and "cap" is the difference between an account and a half-made one.
  *
- * **Official mint, known limitation (M-1, SPEC-2026-0139 / 0140).** `BasicFactory` →
- * `BasicAccount` *uses* about 16.14M gas but must be *sent* with about 16.67M available,
- * because `initialize` receives only 63/64 of the gas at each nested call (EIP-150). Under the
- * {@link MAX_TX_GAS} cap (EIP-7825, Osaka) that is about 108k of limit headroom, which only a **direct EOA** call
+ * **Official mint, known limitation (M-1).** `BasicFactory` → `BasicAccount` *uses* about
+ * 16.14M gas but must be *sent* with about 16.67M available, because `initialize` receives
+ * only 63/64 of the gas at each nested call (EIP-150). Under the {@link MAX_TX_GAS} cap
+ * (EIP-7825, Osaka) that is about 108k of limit headroom, which only a **direct EOA** call
  * to the factory has. One contract frame in front of it (Safe or another smart-contract wallet,
  * a forwarder, a multicall) needs about 16.94M, and ERC-4337 about 17.21M: over the cap, so
  * those callers are unsupported on cap-enforcing networks. Never derive a send limit from gas
- * used. Glamsterdam is expected to relieve this on networks where it is live; until then it is
- * not fixed.
+ * used. Where Glamsterdam (or other raised-tx-gas) is live, a **network gas overlay** raises
+ * `sendWithGasLimit` / `maxTxGas` above `2^24`; the shared catalog row stays at the EIP-7825
+ * cap. Cap-era nets keep that envelope.
  */
 
 /**
@@ -33,14 +33,14 @@ export const MAX_TX_GAS = 16_777_216n;
 /**
  * Measured gas envelope for obtaining a governed account.
  *
- * `cloneOfAccountBlox` is the observed `gasUsed` for the experimental `CopyBlox.cloneBlox` against
- * the `AccountBlox` template on Sepolia. Gas used is not the limit a sender needs (see M-1
+ * `cloneOfTestAccount` is the observed `gasUsed` for the example `CopyBlox.cloneBlox` against
+ * the `TestAccount` template on Sepolia. Gas used is not the limit a sender needs (see M-1
  * above), so treat the clone as a fixed-cost operation sent at `cloneSendGasLimit`,
  * never as something to pad by a percentage from an estimate.
  */
 export const GAS_ENVELOPE = {
-  /** Observed `gasUsed` for an experimental CopyBlox clone + initialize (AccountBlox). Gas used, not a send limit. */
-  cloneOfAccountBlox: 16_183_550n,
+  /** Observed `gasUsed` for a CopyBlox example clone + initialize (TestAccount). Gas used, not a send limit. */
+  cloneOfTestAccount: 16_183_550n,
   /** Send a clone (either factory) with this explicit limit: the cap itself, not an estimate. */
   cloneSendGasLimit: MAX_TX_GAS,
   /**
@@ -105,7 +105,7 @@ export function assertUnderMaxTxGas(gas: bigint, label = 'transaction', cap = MA
  * node clamped it. Treat it the same as being over the cap.
  *
  * Prefer {@link assertUnderMaxTxGas} alone for generic `IBaseStateMachine` templates whose
- * clone cost is not the measured AccountBlox envelope. Pass an explicit `floor` (for
+ * clone cost is not the measured TestAccount envelope. Pass an explicit `floor` (for
  * example {@link GAS_ENVELOPE.cloneGasFloor}) only when pricing that measured path.
  *
  * @param estimate Gas the estimator returned
@@ -130,11 +130,11 @@ export function assertGasEnvelope(
 }
 
 /**
- * Cap-only check for a clone gas estimate, with an optional AccountBlox-measured floor.
+ * Cap-only check for a clone gas estimate, with an optional TestAccount-measured floor.
  *
  * When `floor` is omitted, only the EIP-7825 per-transaction cap is enforced — correct for
  * arbitrary `IBaseStateMachine` templates. Pass {@link GAS_ENVELOPE.cloneGasFloor} (or
- * another measured floor) when the template is the official AccountBlox shape.
+ * another measured floor) when the template is the official TestAccount shape.
  */
 export function assertCloneGasEstimate(
   estimate: bigint,

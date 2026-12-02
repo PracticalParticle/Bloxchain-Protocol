@@ -1,0 +1,53 @@
+name: Actionable request
+description: Concrete, actionable request (docs, SDK, examples, or scoped Protocol change) — not open brainstorming
+title: "[Request]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for a **specific** ask Particle can accept or decline. For questions, ideas, or design talk, use [Discussions](https://github.com/PracticalParticle/Bloxchain-Protocol/discussions) instead.
+
+        Filing does not obligate implementation. Unsolicited PRs are closed; see [CONTRIBUTING.md](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/CONTRIBUTING.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Protocol (contracts/core)
+        - SDK (@bloxchain/sdk)
+        - Docs
+        - Examples
+        - Platform experience (feedback only — no Platform source here)
+        - Tooling / CI
+        - Other / unsure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard, missing, or wrong today?
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Concrete request
+      description: What should change? Be specific enough to scope.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches you tried or rejected (optional).
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links, versions, screenshots (optional).
+    validations:
+      required: false

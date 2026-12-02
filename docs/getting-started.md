@@ -30,9 +30,10 @@ declares the official factory. You do not need to clone or compile this reposito
 | `@bloxchain/sdk` | Typed wrappers (including the official `BasicFactory` client), every ABI (`BasicFactory`, `BasicAccount`, …), encoders, meta-transaction signing, the account shape gate |
 | `@bloxchain/contracts` | `artifacts/*.json` (ABI **and** bytecode, link references, compiler settings) for BasicAccount, BasicFactory, EngineBlox and definition libraries; `official-deployed-addresses.json`; Solidity under `core/`, `account/`, and `factory/` |
 
-The **official mint is `BasicFactory` → `BasicAccount`**. Sepolia `CopyBlox` /
-`AccountBlox` are teaching samples under `contracts/examples/` (lab only; not in the npm package). See
-[Provisioning an account](#-provisioning-an-account-from-npm-alone) and [§10](#10-experimental-copyblox--accountblox-on-sepolia).
+The **official mint is `BasicFactory` → `BasicAccount`**. `CopyBlox` and `TestAccount` are
+teaching samples under `contracts/examples/`: not in the npm package and not in the official
+address catalog. See [Provisioning an account](#-provisioning-an-account-from-npm-alone) and
+[§10](#10-example-contracts-self-deploy).
 
 ```typescript
 // Official mint ABIs ship with the SDK
@@ -85,8 +86,7 @@ const walletClient = createWalletClient({
 ### 3. **Connect to an Account-Based Contract**
 
 Point the wrappers at an account you own: a `BasicAccount` clone minted through the official
-`BasicFactory` (see [Provisioning an account](#-provisioning-an-account-from-npm-alone)), or a
-experimental `AccountBlox` clone on Sepolia. Gate the address with `assertOwnedAccount`
+`BasicFactory` (see [Provisioning an account](#-provisioning-an-account-from-npm-alone)). Gate the address with `assertOwnedAccount`
 first. Never operate a template or implementation address as an account.
 
 ```typescript
@@ -157,8 +157,7 @@ wallet that sends the mint itself** and pays for it (a direct EOA call: see
 > **Declaration status.** The CreateX catalog (`bloxchain-official-addresses/2`) declares one
 > shared `BasicFactory` / `BasicAccount` address book for 10 live networks and 6 testnets, listed in
 > [`official-deployed-addresses.json`](../official-deployed-addresses.json). Use
-> `getOfficialBasicMint(network)`. Leave the Sepolia experimental CopyBlox row for experiments
-> ([§10](#10-experimental-copyblox--accountblox-on-sepolia)).
+> `getOfficialBasicMint(network)`.
 
 Working reference for the locks and idempotency rules below:
 **`scripts/sanity-sdk/provision-account.ts`** (`npm run provision:account`). It is idempotent and
@@ -239,7 +238,7 @@ const runtimeRBAC = new RuntimeRBAC(publicClient, walletClient, account, chain);
 const guardController = new GuardController(publicClient, walletClient, account, chain);
 ```
 
-`BasicAccount` differs from the experimental `AccountBlox` template in its rules, not its surface:
+`BasicAccount` differs from the `TestAccount` example template in its rules, not its surface:
 the timelock is bounded to 1 day through 90 days, and the implementation's own initializer is
 locked so the pinned implementation cannot be claimed.
 
@@ -270,8 +269,7 @@ An owner can hold **more than one** account. `BasicFactory` has no on-chain `clo
   because public providers refuse wide ranges.
 
 Taking "the latest `BloxCloned` log" strands every earlier account the owner holds, including
-ones with balances or pending time-locked transfers. (Experimental CopyBlox may expose
-`clonesOf(owner)` — see [§10](#10-experimental-copyblox--accountblox-on-sepolia).)
+ones with balances or pending time-locked transfers.
 
 ### 4. The shape gate: never adopt an address unchecked
 
@@ -279,10 +277,10 @@ Before you point a session, a signing policy or a user's passbook at an address,
 that it is actually an account **and** that the caller owns it:
 
 ```typescript
-import { isAccountBlox, inspectAccountBlox, assertOwnedAccount } from '@bloxchain/sdk';
+import { isAccount, inspectAccount, assertOwnedAccount } from '@bloxchain/sdk';
 
-await isAccountBlox(publicClient, candidate);                    // boolean
-await inspectAccountBlox(publicClient, candidate);               // which check failed, and why
+await isAccount(publicClient, candidate);                    // boolean
+await inspectAccount(publicClient, candidate);               // which check failed, and why
 await assertOwnedAccount(publicClient, candidate, ownerAddress); // throws unless owned
 ```
 
@@ -294,10 +292,11 @@ every part earns its place. Measured against four real contracts:
 | An account clone | 20,853 B | the owner | `true` | `true` | `true` |
 | An EOA | none | reverts | reverts | reverts | reverts |
 | A plain ERC-20 | 2,771 B | reverts | reverts | `false` | `false` |
-| **Experimental CopyBlox** | 11,684 B | reverts | `false` | **`true`** | **`false`** |
+| **`CopyBlox` example factory** | 11,684 B | reverts | `false` | **`true`** | **`false`** |
 
-CopyBlox answers `IBaseStateMachine` because it **is** one. A gate built on that check
-alone loads that factory as if it were an account. `BasicFactory` is not a state machine: it
+The `CopyBlox` example (an open factory under `contracts/examples/`) answers
+`IBaseStateMachine` because it **is** one. A gate built on that check alone loads that factory
+as if it were an account. `BasicFactory` is not a state machine: it
 answers ERC-165 `IEventForwarder`, has no `owner()`, and never answers `ISecureOwnable`, so the
 gate rejects it at the owner check.
 
@@ -327,27 +326,41 @@ ask for more than `2^24`:
   implies) is correct as gas *used*, not as the limit a sender needs.
 - **A network whose block or per-transaction gas limit is below about 16.7M** cannot mint even
   directly.
-- **Expected relief: Glamsterdam.** The limitation is expected to ease on networks where the
-  Glamsterdam upgrade is live. It is **not fixed** until then; treat EOA-direct as the only
-  supported mint on every cap-enforcing network.
+- **Dual regime.** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only (M-1). The
+  shared catalog `BasicFactory.gas` stays at that cap. Where Glamsterdam (or other
+  raised-tx-gas) is live, a **network overlay** raises `networks.<name>.gas.BasicFactory`
+  `sendWithGasLimit` / `maxTxGas` (e.g. Sepolia 100M). Always pass
+  `basicFactorySendGasLimit(network)` into `BasicFactory`; pre-flight simulation uses that same
+  gas. Do not hard-code Sepolia.
 
 The factory and implementation have no settings, so changing this means a new implementation
 or factory. This is a known limitation of the BasicAccount + BasicFactory stack (M-1).
 
-General gas rules for the mint, in order of importance (where EIP-7825 applies):
+General gas rules for the mint, in order of importance (both regimes):
 
-1. **Send an explicit gas limit at the cap**, not an estimate. The SDK wrappers do this by
-   default (`GAS_ENVELOPE.cloneSendGasLimit`). On networks without EIP-7825, use that
-   network's effective transaction gas limit instead of assuming `2^24`.
+1. **Send an explicit gas limit from the catalog**, not an estimate. Pass
+   `basicFactorySendGasLimit(network)` to the `BasicFactory` constructor: `2^24`
+   (`GAS_ENVELOPE.cloneSendGasLimit`) on cap-enforcing networks, the raised
+   `sendWithGasLimit` where the catalog declares one. Without it the wrapper falls back to
+   `2^24`.
 2. **Fail loudly below the floor.** An estimate well under ~15 M means the estimator never
    priced the clone: a public node without a state override answers "insufficient funds"
    rather than a number, and an estimate that comes back exactly *at* the cap was clamped.
    `assertGasEnvelope` treats both as errors.
 3. **Simulation does not size gas.** `simulationMode` proves the call is revert-free and
-   nothing more.
+   nothing more. The wrapper runs the pre-flight at the **same** gas it sends (`options.gas`,
+   else the constructor `sendGasLimit`, else `2^24`), so a raised-gas mint is not
+   false-negatived by a low default `eth_call` gas. The default stays `'strict'`;
+   `'warn-only'` and `'skip'` are escapes, never a per-network default.
 4. **A lab chain that has not implemented EIP-7825 will accept more**, which is how this
-   passes locally and fails on Sepolia. A lab run also hides M-1: a contract caller that
-   works there fails on a cap-enforcing network.
+   passes locally and fails on a cap-enforcing network. A lab run also hides M-1: a contract
+   caller that works there fails on a cap-enforcing network.
+5. **On a raised-gas network, the RPC is part of the path.** Some public gateways cap
+   `eth_call` gas below the mint (the pre-flight reverts even at the catalog gas), and some
+   reject `eth_sendRawTransaction` above their own limit ("Request exceeds defined limit").
+   These are gateway limits, not network limits: keep the catalog `sendWithGasLimit` and use
+   an RPC that accepts it. Where no single RPC does both, give the wrapper a `PublicClient`
+   on an RPC that simulates at that gas and a `WalletClient` on one that accepts the send.
 
 ```typescript
 import { MAX_TX_GAS, GAS_ENVELOPE, assertUnderMaxTxGas } from '@bloxchain/sdk';
@@ -423,23 +436,21 @@ rather than to apply:
   wall clock and the latest block, or the deadline is already past when the transaction
   mines while `eth_call` still passes.
 
-### 9. Official mint and the Sepolia experiment
+### 9. The official mint: BasicFactory → BasicAccount
 
-Integrators mint with **BasicFactory → BasicAccount**. Sepolia also carries an experimental
-**CopyBlox → AccountBlox** pair for people trying the account pattern with a 1-second time-lock.
-That pair is outside the audited core. Its ABIs are available from `@bloxchain/sdk`;
-its bytecode is not in `@bloxchain/contracts` artifacts (no CopyBlox client).
+Integrators mint with **BasicFactory → BasicAccount**. It is the only mint the official address
+catalog declares.
 
-| | Official mint | Experimental (Sepolia only) |
-|---|---|---|
-| Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked | `AccountBlox` (`contracts/examples/templates/`), 1-second timelock floor |
-| Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones **one** implementation, fixed in its constructor | `CopyBlox` (`contracts/examples/applications/`), an open factory: clones any `IBaseStateMachine` |
-| SDK / wiring | `BasicFactory` in `@bloxchain/sdk` | Addresses under `networks.sepolia.developerTools`; ABIs via `@bloxchain/sdk` (`accountBloxAbi` / `abi/CopyBlox.abi.json`); bytecode not in `@bloxchain/contracts` artifacts; no CopyBlox client |
-| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. On networks that enforce the EIP-7825 gas cap, the mint must also be a **direct EOA** call to the factory (M-1); contract wallets and nested frames are unsupported there | Anyone, for any owner (lab trust model; not production) |
-| What may be minted | Only the blox pinned at construction (`BasicAccount`) | Any blox the caller names |
-| How the address is chosen | New address each call (`cloneBlox`), or a deterministic address (`cloneBloxDeterministic`, `CREATE2`) with `predictClone` | New address each call (`CREATE`) |
-| Governance on the factory | None: no owner, no roles, no timelock, no whitelist. Another account is another mint from the same factory | None |
-| License | MPL-2.0 | MIT examples |
+| | Official mint |
+|---|---|
+| Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked |
+| Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones **one** implementation, fixed in its constructor |
+| SDK / wiring | `BasicFactory` in `@bloxchain/sdk`; addresses from `getOfficialBasicMint(network)` |
+| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. On networks that enforce the EIP-7825 gas cap, the mint must also be a **direct EOA** call to the factory (M-1); contract wallets and nested frames are unsupported there |
+| What may be minted | Only the blox pinned at construction (`BasicAccount`) |
+| How the address is chosen | New address each call (`cloneBlox`), or a deterministic address (`cloneBloxDeterministic`, `CREATE2`) with `predictClone` |
+| Governance on the factory | None: no owner, no roles, no timelock, no whitelist. Another account is another mint from the same factory |
+| License | MPL-2.0 |
 
 `BasicFactory.cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)` clones
 `implementation()` and runs `initialize` on the clone in the same transaction (clone, register,
@@ -515,7 +526,7 @@ const tx = await factory.cloneBloxDeterministic(
 
 The factory vets the pin **once, in its constructor**: the implementation must answer ERC-165
 `IBaseStateMachine`. A failed call or a false answer reverts the deployment, including an
-address without code. `AccountBlox`, `CopyBlox`, and `BasicAccount` all pass, because each is
+address without code. `TestAccount`, `CopyBlox`, and `BasicAccount` all pass, because each is
 a blox. This is not a bytecode proof. Neither mint repeats the check. The clone's own
 `initialize` still enforces that pin's rules, so a `BasicAccount` clone keeps the 1-day to
 90-day timelock. The factory is not an account: it answers ERC-165
@@ -533,52 +544,13 @@ in `official-deployed-addresses.json` (format `/2`). The SDK ships their ABIs. R
 pair with `getOfficialBasicMint`. The Nethermind core audit (NM_0828) covers `contracts/core/`.
 `BasicAccount` and `BasicFactory` sit outside that report.
 
-### 10. Experimental: CopyBlox + AccountBlox on Sepolia
+### 10. Example contracts (self-deploy)
 
-All of `contracts/examples/` (templates, applications, integrations) are **teaching samples** —
-not ready products and **not** for live networks. See [`contracts/examples/README.md`](../contracts/examples/README.md).
-
-`CopyBlox` and `AccountBlox` are the Sepolia-published pair for **developer / test loops**.
-They are **not** for production. Production mint is **BasicFactory → BasicAccount**.
-
-- **AccountBlox** — Account-pattern template with a **1-second** time-lock floor.
-- **CopyBlox** — open factory that clones any `IBaseStateMachine` for any owner (not pinned),
-  with caller-chosen recovery and timelock. That openness is intentional so a developer can
-  mint a clone for another entity during lab work; BasicFactory deliberately closes that path.
-
-**BasicAccount** uses a 1-day floor. **BasicFactory** clones BasicAccount only (self-owner mint).
-These examples are **not** in `@bloxchain/contracts` artifacts (no lab bytecode on npm), are outside
-the Nethermind core audit, and must not be treated as a production provisioning surface. ABIs are
-available from `@bloxchain/sdk` (`accountBloxAbi` for AccountBlox; raw `@bloxchain/sdk/abi/CopyBlox.abi.json`
-for CopyBlox — there is no CopyBlox client). Resolve Sepolia addresses from
-`networks.sepolia.developerTools` in `official-deployed-addresses.json`. From a Protocol checkout,
-`npm run create-account` offers this path when `CREATE_ACCOUNT_EXPERIMENTAL=1` and the network is
-Sepolia (uses local `abi/`). The guided menu does not.
-
-**Known risks (accepted, not a bug to “fix” into self-owner mint):**
-
-- Anyone may call `cloneBlox` and set `initialOwner`, `broadcaster`, `recovery`, and timelock.
-- `clonesOf` / `BloxCloned` index creation for an owner argument — they are **not** proof of
-  custody. Verify `owner()` and recovery on-chain before funding a clone.
-- Recovery on SecureOwnable clones can drive ownership transfer; only set trusted recovery.
-- The 1-second AccountBlox floor is for fast loops, not production delay assumptions.
-
-```typescript
-import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
-import { resolveOfficialNetwork, getOfficialAddress } from '@bloxchain/sdk';
-import { accountBloxAbi } from '@bloxchain/sdk/abi';
-import copyBloxAbi from '@bloxchain/sdk/abi/CopyBlox.abi.json' with { type: 'json' };
-
-const network = resolveOfficialNetwork(official, 11155111);
-const copyBlox = getOfficialAddress(network, 'CopyBlox');
-const accountBlox = getOfficialAddress(network, 'AccountBlox');
-// Use accountBloxAbi / copyBloxAbi with viem against those addresses.
-// Bytecode for these examples is not in @bloxchain/contracts artifacts.
-```
-
-`official-deployed-addresses.json` records which CopyBlox deployments carry the on-chain owner
-index (`supports.clonesOf`; the Sepolia one does not). An AccountBlox clone via CopyBlox used
-~16.18M gas on Sepolia; send it with gas limit `16777216`.
+Everything under `contracts/examples/` (including the `TestAccount` template with a 1-second
+time-lock floor and the open `CopyBlox` factory) is a **teaching sample**: not a product, not in
+`@bloxchain/contracts`, not in the official address catalog, outside the core audit, and not for
+live value. If you need one for local or lab work, compile it from this repository and deploy
+your own copy. See [`contracts/examples/README.md`](../contracts/examples/README.md).
 
 ---
 
@@ -669,7 +641,7 @@ To avoid “forgot to call `initialize`” or wrong ordering when spinning up ma
 - **`Clones.clone`** (EIP‑1167, or `cloneDeterministic` for the CREATE2 mint) then **`call`s** `initialize` on the new clone.
 - If initialization **reverts**, the whole transaction **reverts**—you do not end up with a live, uninitialized clone from that path.
 
-For your **own** blox types, the example **`CopyBlox`** (`contracts/examples/applications/CopyBlox/CopyBlox.sol`) is a **lab reference** for an open factory that clones any `IBaseStateMachine` and initializes it atomically (including mint-for-another-owner). Argument order differs by call: `initialize` / `_initializeBaseStateMachine` take `initialOwner`, `broadcaster`, `recovery`, `timeLockPeriodSec`, and `eventForwarder`; `CopyBlox.cloneBlox` takes `bloxAddress`, then `initialOwner`, `broadcaster`, `recovery`, and `timeLockPeriodSec`, and sets `eventForwarder` to the CopyBlox address internally. Always follow the concrete contract’s initializer signature. Do **not** deploy CopyBlox itself for production users; prefer a pinned factory in the style of **BasicFactory**, or your own factory with the trust model you need. The published CopyBlox address is the Sepolia experiment in [§10](#10-experimental-copyblox--accountblox-on-sepolia).
+For your **own** blox types, the example **`CopyBlox`** (`contracts/examples/applications/CopyBlox/CopyBlox.sol`) is a **lab reference** for an open factory that clones any `IBaseStateMachine` and initializes it atomically (including mint-for-another-owner). Argument order differs by call: `initialize` / `_initializeBaseStateMachine` take `initialOwner`, `broadcaster`, `recovery`, `timeLockPeriodSec`, and `eventForwarder`; `CopyBlox.cloneBlox` takes `bloxAddress`, then `initialOwner`, `broadcaster`, `recovery`, and `timeLockPeriodSec`, and sets `eventForwarder` to the CopyBlox address internally. Always follow the concrete contract’s initializer signature. Do **not** deploy CopyBlox itself for production users; prefer a pinned factory in the style of **BasicFactory**, or your own factory with the trust model you need. CopyBlox is not published at any official address; compile and deploy your own copy for lab work ([§10](#10-example-contracts-self-deploy)).
 
 ### **2. Proxy deploy runbook (atomic `initialize`)**
 

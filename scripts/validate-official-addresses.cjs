@@ -27,6 +27,8 @@ const CATALOG_REQUIRED = [
 ];
 
 const KINDS = new Set(['library', 'definition-library', 'template', 'factory']);
+// Teaching samples under contracts/examples/: never catalogued (SPEC-2026-0196).
+const EXAMPLE_CONTRACTS = new Set(['CopyBlox', 'TestAccount', 'AccountBlox']);
 const STATUSES = new Set(['official', 'pending-declaration', 'deprecated']);
 
 const errors = [];
@@ -55,7 +57,10 @@ function isIsoDate(value) {
 
 function validateFactoryGas(where, row, contractName) {
   if (!row.gas || typeof row.gas.maxTxGas !== 'number') {
-    error(where, `a factory row must declare gas.maxTxGas (EIP-7825 per-tx cap for the network)`);
+    error(
+      where,
+      `a factory row must declare gas.maxTxGas (network per-tx rejection ceiling: EIP-7825 2^24 on capped nets, or the raised catalog envelope where Glamsterdam / live raised-tx-gas applies)`
+    );
     return;
   }
   const { cloneBloxObserved, sendWithGasLimit, maxTxGas } = row.gas;
@@ -75,25 +80,19 @@ function validateFactoryGas(where, row, contractName) {
       `gas.cloneBloxObserved must be a positive safe integer or null (got ${JSON.stringify(cloneBloxObserved)})`
     );
   } else if (isPositiveSafeInteger(maxTxGas) && !(cloneBloxObserved < maxTxGas)) {
-    // Polygon DET can exceed 2^24 on that chain; warn rather than fail when observed >= max.
-    if (contractName === 'BasicFactory' && cloneBloxObserved >= maxTxGas) {
-      warn(
-        where,
-        `gas.cloneBloxObserved (${cloneBloxObserved}) is not strictly less than gas.maxTxGas (${maxTxGas}); some L2s need a higher send limit than the EIP-7825 L1 cap.`
-      );
-    } else {
-      error(
-        where,
-        `gas.cloneBloxObserved (${cloneBloxObserved}) must be strictly less than gas.maxTxGas (${maxTxGas})`
-      );
-    }
+    error(
+      where,
+      `gas.cloneBloxObserved (${cloneBloxObserved}) must be strictly less than gas.maxTxGas (${maxTxGas})`
+    );
   }
   if (!isPositiveSafeInteger(sendWithGasLimit)) {
     error(
       where,
       `gas.sendWithGasLimit must be a positive safe integer (got ${JSON.stringify(sendWithGasLimit)})`
     );
-  } else if (isPositiveSafeInteger(maxTxGas) && sendWithGasLimit > maxTxGas && contractName !== 'BasicFactory') {
+  } else if (isPositiveSafeInteger(maxTxGas) && sendWithGasLimit > maxTxGas) {
+    // Dual regime (SPEC-2026-0202): send envelope must not exceed the declared ceiling
+    // (2^24 on Osaka-capped nets; raised maxTxGas on Glamsterdam / live raised-tx-gas nets).
     error(where, `gas.sendWithGasLimit (${sendWithGasLimit}) exceeds gas.maxTxGas (${maxTxGas})`);
   }
 }
@@ -106,6 +105,15 @@ function validateContract(where, contractName, row) {
 
   if (!KINDS.has(row.kind)) {
     error(where, `kind must be one of ${[...KINDS].join(', ')} (got ${JSON.stringify(row.kind)})`);
+  }
+
+  // Reject examples before the pending early-return so a null-address example row
+  // cannot hide behind pending-declaration (SPEC-2026-0196).
+  if (EXAMPLE_CONTRACTS.has(contractName)) {
+    error(
+      where,
+      `${contractName} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
+    );
   }
 
   const pending = row.status === 'pending-declaration' || row.address === null;
@@ -133,16 +141,6 @@ function validateContract(where, contractName, row) {
 
   if (row.artifact !== undefined && typeof row.artifact !== 'string') {
     error(where, 'artifact must be a path string when present');
-  }
-
-  if (contractName === 'CopyBlox') {
-    if (!row.supports || typeof row.supports.clonesOf !== 'boolean') {
-      error(
-        where,
-        'a CopyBlox factory row must declare supports.clonesOf (false for factories deployed before the owner index)'
-      );
-    }
-    validateFactoryGas(where, row, contractName);
   }
 
   if (contractName === 'BasicAccount') {
@@ -204,10 +202,73 @@ function validateCatalog(data) {
   return { pending };
 }
 
-function validateNetworkV2(networkName, network, catalogId, catalogContracts, seenChainIds) {
+function validateArchivedCatalogs(data) {
+  const pendingByCatalog = {};
+  if (data.archivedCatalogs === undefined) return pendingByCatalog;
+  if (!data.archivedCatalogs || typeof data.archivedCatalogs !== 'object') {
+    error('archivedCatalogs', 'must be an object when present');
+    return pendingByCatalog;
+  }
+  for (const [id, archived] of Object.entries(data.archivedCatalogs)) {
+    if (!archived || typeof archived !== 'object') {
+      error(`archivedCatalogs.${id}`, 'must be an object');
+      continue;
+    }
+    if (archived.id && archived.id !== id) {
+      error(`archivedCatalogs.${id}`, `id must match key (got ${JSON.stringify(archived.id)})`);
+    }
+    if (data.catalog && data.catalog.id === id) {
+      error(`archivedCatalogs.${id}`, 'must not reuse the current catalog.id');
+    }
+    if (!archived.contracts || typeof archived.contracts !== 'object') {
+      error(`archivedCatalogs.${id}.contracts`, 'must be an object');
+      pendingByCatalog[id] = CATALOG_REQUIRED.slice();
+      continue;
+    }
+    const pending = [];
+    for (const name of CATALOG_REQUIRED) {
+      if (!(name in archived.contracts)) {
+        error(`archivedCatalogs.${id}.contracts`, `missing required contract row: ${name}`);
+        pending.push(name);
+        continue;
+      }
+      const { declared } = validateContract(
+        `archivedCatalogs.${id}.contracts.${name}`,
+        name,
+        archived.contracts[name]
+      );
+      if (!declared) pending.push(name);
+    }
+    for (const name of Object.keys(archived.contracts)) {
+      if (!CATALOG_REQUIRED.includes(name)) {
+        validateContract(`archivedCatalogs.${id}.contracts.${name}`, name, archived.contracts[name]);
+      }
+    }
+    pendingByCatalog[id] = pending;
+  }
+  return pendingByCatalog;
+}
+
+function resolveCatalogForNetwork(data, networkCatalogId) {
+  if (data.catalog && data.catalog.id === networkCatalogId) {
+    return { id: data.catalog.id, contracts: data.catalog.contracts };
+  }
+  if (
+    data.archivedCatalogs &&
+    typeof data.archivedCatalogs === 'object' &&
+    Object.hasOwn(data.archivedCatalogs, networkCatalogId)
+  ) {
+    const archived = data.archivedCatalogs[networkCatalogId];
+    if (archived && typeof archived === 'object') {
+      return { id: networkCatalogId, contracts: archived.contracts };
+    }
+  }
+  return null;
+}
+
+function validateNetworkV2(networkName, network, data, seenChainIds) {
   const where = `networks.${networkName}`;
-  const catalogRows =
-    catalogContracts && typeof catalogContracts === 'object' ? catalogContracts : {};
+  const currentCatalogId = data.catalog && data.catalog.id;
 
   if (!network || typeof network !== 'object') {
     error(where, 'must be an object');
@@ -238,11 +299,18 @@ function validateNetworkV2(networkName, network, catalogId, catalogContracts, se
     error(where, 'an official network must record declaredIn (where a human declared it)');
   }
 
-  if (network.catalog !== catalogId) {
-    error(where, `catalog must be "${catalogId}" (got ${JSON.stringify(network.catalog)})`);
+  const resolved = resolveCatalogForNetwork(data, network.catalog);
+  if (!resolved) {
+    error(
+      where,
+      `catalog ${JSON.stringify(network.catalog)} must be current catalog.id (${JSON.stringify(currentCatalogId)}) or a key under archivedCatalogs`,
+    );
   }
+  const catalogRows =
+    resolved && resolved.contracts && typeof resolved.contracts === 'object' ? resolved.contracts : {};
 
-  // Networks must not repeat the shared six-pack under contracts.
+  // Networks must not repeat the shared six-pack under contracts, and must not
+  // catalogue example contracts (same policy as developerTools removal).
   if (network.contracts && typeof network.contracts === 'object') {
     for (const name of CATALOG_REQUIRED) {
       if (name in network.contracts) {
@@ -252,30 +320,37 @@ function validateNetworkV2(networkName, network, catalogId, catalogContracts, se
         );
       }
     }
+    for (const name of Object.keys(network.contracts)) {
+      if (EXAMPLE_CONTRACTS.has(name)) {
+        error(
+          `${where}.contracts.${name}`,
+          `${name} is an example under contracts/examples/ and is never catalogued; developers self-deploy it`
+        );
+      }
+    }
   }
 
   if (network.legacy) {
-    error(where, 'legacy is not part of this format; use developerTools');
+    error(where, 'legacy is not part of this format');
   }
 
-  const tools = network.developerTools;
-  if (tools && typeof tools === 'object') {
-    for (const [name, row] of Object.entries(tools)) {
-      validateContract(`${where}.developerTools.${name}`, name, row);
-    }
+  if (network.developerTools !== undefined) {
+    error(
+      `${where}.developerTools`,
+      'developerTools was removed (SPEC-2026-0196); example contracts are never catalogued'
+    );
   }
 
   if (network.gas && typeof network.gas === 'object') {
     const knownKeys = new Set([
       ...Object.keys(catalogRows),
-      ...Object.keys(network.developerTools ?? {}),
       ...Object.keys(network.contracts ?? {}),
     ]);
     for (const [name, overlay] of Object.entries(network.gas)) {
       if (!knownKeys.has(name)) {
         error(
           `${where}.gas.${name}`,
-          'unknown contract key; must match catalog.contracts, developerTools, or network.contracts'
+          'unknown contract key; must match catalog.contracts or network.contracts'
         );
         continue;
       }
@@ -322,25 +397,15 @@ function main() {
   const seenChainIds = new Map();
   const pendingByNetwork = {};
   let catalogPending = [];
+  let archivedPendingByCatalog = {};
 
   if (format === EXPECTED_FORMAT) {
     const result = validateCatalog(data);
     catalogPending = result.pending;
-    const catalogId = data.catalog && data.catalog.id;
-
-    const catalogContracts =
-      data.catalog && data.catalog.contracts && typeof data.catalog.contracts === 'object'
-        ? data.catalog.contracts
-        : {};
+    archivedPendingByCatalog = validateArchivedCatalogs(data);
     for (const [networkName, network] of Object.entries(data.networks)) {
       if (onlyNetwork && networkName !== onlyNetwork) continue;
-      const { pending } = validateNetworkV2(
-        networkName,
-        network,
-        catalogId,
-        catalogContracts,
-        seenChainIds
-      );
+      const { pending } = validateNetworkV2(networkName, network, data, seenChainIds);
       pendingByNetwork[networkName] = pending;
     }
   }
@@ -361,28 +426,54 @@ function main() {
       );
     } else if (network.status !== 'official') {
       error(`networks.${requireOfficial}`, `status is ${network.status}, expected official`);
-    } else if (format === EXPECTED_FORMAT && catalogPending.length > 0) {
-      error('catalog', `still has pending rows: ${catalogPending.join(', ')}`);
-    } else if ((pendingByNetwork[requireOfficial] ?? []).length > 0) {
-      error(
-        `networks.${requireOfficial}`,
-        `still has pending rows: ${pendingByNetwork[requireOfficial].join(', ')}`
-      );
+    } else if (format === EXPECTED_FORMAT) {
+      const resolved = resolveCatalogForNetwork(data, network.catalog);
+      const resolvedPending =
+        resolved && data.catalog && resolved.id === data.catalog.id
+          ? catalogPending
+          : archivedPendingByCatalog[network.catalog] ?? [];
+      if (resolvedPending.length > 0) {
+        error(
+          `catalog ${JSON.stringify(network.catalog)}`,
+          `still has pending rows: ${resolvedPending.join(', ')}`
+        );
+      }
+      if ((pendingByNetwork[requireOfficial] ?? []).length > 0) {
+        error(
+          `networks.${requireOfficial}`,
+          `still has pending rows: ${pendingByNetwork[requireOfficial].join(', ')}`
+        );
+      }
     }
   }
 
   if (format === EXPECTED_FORMAT) {
+    const catalogId = (data.catalog && data.catalog.id) || 'catalog';
     if (catalogPending.length === 0) {
-      console.log(`✅ catalog createx-v1: all ${CATALOG_REQUIRED.length} contracts declared (shared addresses)`);
+      console.log(`✅ catalog ${catalogId}: all ${CATALOG_REQUIRED.length} contracts declared (shared addresses)`);
     } else {
       console.log(
-        `⏳ catalog: ${CATALOG_REQUIRED.length - catalogPending.length}/${CATALOG_REQUIRED.length} declared, pending: ${catalogPending.join(', ')}`
+        `⏳ catalog ${catalogId}: ${CATALOG_REQUIRED.length - catalogPending.length}/${CATALOG_REQUIRED.length} declared, pending: ${catalogPending.join(', ')}`
       );
     }
-    console.log(`✅ networks: ${Object.keys(pendingByNetwork).length} supported chain(s) reference the shared catalog`);
+    const archivedCount =
+      data.archivedCatalogs && typeof data.archivedCatalogs === 'object'
+        ? Object.keys(data.archivedCatalogs).length
+        : 0;
+    if (archivedCount > 0) {
+      console.log(`✅ archivedCatalogs: ${archivedCount} historical catalog(s)`);
+      for (const [id, pending] of Object.entries(archivedPendingByCatalog)) {
+        if (pending.length > 0) {
+          console.log(
+            `⏳ archivedCatalogs.${id}: ${CATALOG_REQUIRED.length - pending.length}/${CATALOG_REQUIRED.length} declared, pending: ${pending.join(', ')}`
+          );
+        }
+      }
+    }
+    console.log(`✅ networks: ${Object.keys(pendingByNetwork).length} supported chain(s) reference a known catalog`);
     for (const networkName of Object.keys(pendingByNetwork)) {
       const network = data.networks[networkName];
-      console.log(`   · ${networkName} (chain ${network.chainId})`);
+      console.log(`   · ${networkName} (chain ${network.chainId}, catalog ${network.catalog})`);
     }
   }
 

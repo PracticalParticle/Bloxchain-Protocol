@@ -45,7 +45,8 @@
     "extract-abi": "node scripts/extract-abi.cjs",
     "build:artifacts": "npm run compile:foundry && node scripts/build-artifacts.cjs",
     "check:artifacts": "node scripts/build-artifacts.cjs --check",
-    "validate:official-addresses": "node scripts/validate-official-addresses.cjs",
+    "lint:public-jargon": "node scripts/check-public-jargon.cjs",
+    "validate:official-addresses": "npm run lint:public-jargon && node scripts/validate-official-addresses.cjs",
     "verify:package-consumption": "node scripts/verify-package-consumption.mjs",
     "promote:official-addresses": "node scripts/promote-official-addresses.cjs",
     "generate:sanity-env": "npx tsx scripts/generate-remote-evm-env.ts",
@@ -77,12 +78,15 @@
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
-    "@types/node": "26.6.6",
-    "dotenv": "18.0.9",
-    "hardhat": "3.21.2",
+    "@types/node": "26.6.11",
+    "dotenv": "18.0.10",
+    "hardhat": "3.22.0",
     "husky": "9.1.7",
     "release-please": "17.11.2",
     "typescript": "7.0.2",
-    "viem": "2.57.14"
+    "viem": "2.58.7"
+  },
+  "overrides": {
+    "minimatch": "11.0.9"
   }
 }

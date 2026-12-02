@@ -81,7 +81,7 @@ forge test --match-test "testFuzz_BatchOperationAtomicity" -vv
    - Multiple initialization prevention
    - Uninitialized state exploitation prevention
 
-8. **ComprehensiveHookSystemFuzz.t.sol** - 2 tests ✅
+8. ~~ComprehensiveHookSystemFuzz.t.sol~~ — removed (hooks → Inventory)
    - Unauthorized hook setting prevention
 
 9. **ComprehensiveEventForwardingFuzz.t.sol** - 2 tests ✅
@@ -423,7 +423,7 @@ Most tests should **PASS** as the codebase has strong security protections:
 Many tests use try-catch to handle `NoPermission` errors gracefully, as these indicate security is working correctly:
 
 ```solidity
-try accountBlox.executeWithTimeLock(...) returns (TxRecord memory txRecord) {
+try testAccount.executeWithTimeLock(...) returns (TxRecord memory txRecord) {
     // Test logic when permission exists
 } catch (bytes memory reason) {
     bytes4 errorSelector = bytes4(reason);

@@ -9,7 +9,6 @@ import "../../../contracts/core/execution/interface/IGuardController.sol";
 import "../../../contracts/core/execution/lib/definitions/GuardControllerDefinitions.sol";
 import "../../../contracts/core/lib/utils/SharedValidation.sol";
 import "../../../contracts/core/lib/EngineBlox.sol";
-import "../../../contracts/standards/hooks/IOnActionHook.sol";
 import "../helpers/MockContracts.sol";
 import "../helpers/TestHelpers.sol";
 
@@ -22,7 +21,7 @@ import "../helpers/TestHelpers.sol";
  * - Function removal gas exhaustion
  * - Batch operation gas exhaustion
  * - Transaction history query gas exhaustion
- * - Hook execution gas exhaustion
+ * - Hook count limit constants (`MAX_HOOKS_PER_SELECTOR`)
  * - Handler validation gas exhaustion
  * - View function gas exhaustion
  * 
@@ -43,23 +42,23 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         actions[0] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST;
         _registerFunction("execute()", "TEST_OPERATION", actions);
         
-        // Whitelist mockTarget for execute() selector on accountBlox
+        // Whitelist mockTarget for execute() selector on testAccount
         bytes4 executeSelector = bytes4(keccak256("execute()"));
         _whitelistTarget(address(mockTarget), executeSelector);
         
-        // Whitelist accountBlox itself for role config batch operations
-        // When accountBlox.generateUnsignedMetaTransactionForNew is called with accountBlox as target,
-        // it checks if accountBlox is whitelisted on accountBlox's own whitelist
-        // Since accountBlox extends BaseStateMachine, we can use EngineBlox library functions directly
+        // Whitelist testAccount itself for role config batch operations
+        // When testAccount.generateUnsignedMetaTransactionForNew is called with testAccount as target,
+        // it checks if testAccount is whitelisted on testAccount's own whitelist
+        // Since testAccount extends BaseStateMachine, we can use EngineBlox library functions directly
         // But we need to do this through a transaction since addTargetToWhitelist requires permissions
-        // Actually, since target == address(this) for accountBlox, internal calls should be allowed
+        // Actually, since target == address(this) for testAccount, internal calls should be allowed
         // The issue might be that the target check happens before the address(this) check
-        // Let's whitelist accountBlox on itself using a direct call if possible
-        // For now, we'll skip this and see if using accountBlox directly fixes it
+        // Let's whitelist testAccount on itself using a direct call if possible
+        // For now, we'll skip this and see if using testAccount directly fixes it
     }
     
     /**
-     * @dev Helper to whitelist a target for a function selector on accountBlox
+     * @dev Helper to whitelist a target for a function selector on testAccount
      */
     function _whitelistTarget(address target, bytes4 selector) internal {
         IGuardController.GuardConfigAction[] memory actions = new IGuardController.GuardConfigAction[](1);
@@ -70,8 +69,8 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
         
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -79,9 +78,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -96,12 +95,12 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         metaTx.signature = abi.encodePacked(r, s, v);
         
         vm.prank(broadcaster);
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
     
     /**
      * @dev Helper to whitelist a target for a function selector on an RBAC contract that also has GuardController.
-     * accountBlox has both; we whitelist on accountBlox.
+     * testAccount has both; we whitelist on testAccount.
      */
     function _whitelistTargetForRBACContract(address target, bytes4 selector) internal {
         _whitelistTarget(target, selector);
@@ -171,7 +170,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         uint256 gasBefore = gasleft();
         vm.prank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             testSelector,
@@ -181,7 +180,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         ) returns (uint256 txId) {
             uint256 gasUsed = gasBefore - gasleft();
             vm.prank(owner);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             // Verify operation completes (permission check passed)
             assertTrue(
                 txRecord.status == EngineBlox.TxStatus.PENDING ||
@@ -250,9 +249,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             );
             
             vm.prank(broadcaster);
-            uint256 _createTxId = accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+            uint256 _createTxId = testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory createTxRecord = accountBlox.getTransaction(_createTxId);
+            EngineBlox.TxRecord memory createTxRecord = testAccount.getTransaction(_createTxId);
             
             // If role creation failed (e.g., MaxRolesExceeded), skip adding wallet
             if (createTxRecord.status == EngineBlox.TxStatus.FAILED) {
@@ -274,9 +273,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             );
             
             vm.prank(broadcaster);
-            uint256 _addTxId = accountBlox.roleConfigBatchRequestAndApprove(addMetaTx);
+            uint256 _addTxId = testAccount.roleConfigBatchRequestAndApprove(addMetaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory addTxRecord = accountBlox.getTransaction(_addTxId);
+            EngineBlox.TxRecord memory addTxRecord = testAccount.getTransaction(_addTxId);
             
             // If wallet addition succeeded, count it
             if (addTxRecord.status == EngineBlox.TxStatus.COMPLETED) {
@@ -290,7 +289,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // getWalletRoles requires caller to have any role, so we call it as owner
         uint256 gasBefore = gasleft();
         vm.prank(owner);
-        bytes32[] memory walletRoles = accountBlox.getWalletRoles(owner);
+        bytes32[] memory walletRoles = testAccount.getWalletRoles(owner);
         uint256 gasUsed = gasBefore - gasleft();
         
         // Verify operation completes
@@ -366,7 +365,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         uint256 gasBefore = gasleft();
         vm.prank(testWallet);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             testSelector,
@@ -376,7 +375,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         ) returns (uint256 txId) {
             uint256 gasUsed = gasBefore - gasleft();
             vm.prank(owner);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             // Verify operation completes
             assertTrue(
                 txRecord.status == EngineBlox.TxStatus.PENDING ||
@@ -452,8 +451,8 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         });
         
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(unregisterActions);
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -461,9 +460,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -479,10 +478,10 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         uint256 gasBefore = gasleft();
         vm.prank(broadcaster);
-        try accountBlox.guardConfigBatchRequestAndApprove(metaTx) returns (uint256 txId) {
+        try testAccount.guardConfigBatchRequestAndApprove(metaTx) returns (uint256 txId) {
             uint256 gasUsed = gasBefore - gasleft();
             vm.prank(owner);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             // May succeed or fail depending on function protection
             if (txRecord.status == EngineBlox.TxStatus.FAILED) {
                 // Protected functions fail with non-empty returndata commitment
@@ -548,9 +547,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // Note: In Foundry tests, gasleft() measurement can be inaccurate for external calls
         // We'll use a simpler approach - just verify the operation completes or fails gracefully
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Verify batch completes or fails gracefully
         assertTrue(
@@ -601,9 +600,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         // Should fail with BatchSizeExceeded error
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
         bytes memory expectedError = abi.encodeWithSelector(
@@ -638,8 +637,8 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         }
         
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -647,9 +646,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -667,9 +666,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // Note: Gas measurement using gasleft() can be inaccurate for external calls in Foundry
         // Gas consumption is measured by Foundry's gas reporting system
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.guardConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Verify batch completes or fails gracefully
         assertTrue(
@@ -708,7 +707,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // Create transactions up to rangeSize
         for (uint i = 0; i < rangeSize; i++) {
             vm.prank(owner);
-            try accountBlox.executeWithTimeLock(
+            try testAccount.executeWithTimeLock(
                 address(mockTarget),
                 0,
                 executeSelector,
@@ -729,7 +728,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         // Measure gas
         uint256 gasBefore = gasleft();
-        try accountBlox.getTransactionHistory(fromTxId, toTxId) returns (EngineBlox.TxRecord[] memory history) {
+        try testAccount.getTransactionHistory(fromTxId, toTxId) returns (EngineBlox.TxRecord[] memory history) {
             uint256 gasUsed = gasBefore - gasleft();
             
             // Verify query completes
@@ -750,37 +749,24 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
      * @dev Test: Hook execution gas consumption with many hooks
      * Attack Vector: GAS-007 - Hook Execution Gas Exhaustion (HIGH)
      * 
-     * Tests hook execution with many hooks per selector, verifying MAX_HOOKS_PER_SELECTOR limit.
-     * Note: HookManager is experimental, so we test the pattern.
-     * In a real implementation, we would set hooks and measure execution.
+     * Documents MAX_HOOKS_PER_SELECTOR (mixin execution coverage is Inventory-side).
      */
     function testFuzz_HookExecutionGasConsumptionWithManyHooks(
         uint8 numberOfHooks
     ) public pure {
-        // Bound to test up to MAX_HOOKS_PER_SELECTOR (50)
         numberOfHooks = uint8(bound(numberOfHooks, 1, EngineBlox.MAX_HOOKS_PER_SELECTOR));
-        
-        // This test documents the expected behavior
-        // Actual hook execution would be tested in HookManager tests
         assertTrue(numberOfHooks >= 1, "Should test with at least one hook");
         assertTrue(numberOfHooks <= EngineBlox.MAX_HOOKS_PER_SELECTOR, "Should respect hook limit");
     }
 
     /**
      * @dev Test: Hook count limit enforcement
-     * 
-     * Verifies that MAX_HOOKS_PER_SELECTOR limit is enforced.
-     * Note: HookManager is experimental, so we document the expected behavior.
+     * Verifies that MAX_HOOKS_PER_SELECTOR exists and values above it are out of range.
      */
     function testFuzz_HookCountLimitEnforced(
         uint8 numberOfHooks
     ) public pure {
-        // Test with hook counts exceeding MAX_HOOKS_PER_SELECTOR (now 100)
-        // Bound to values above the limit (101-255)
         numberOfHooks = uint8(bound(numberOfHooks, EngineBlox.MAX_HOOKS_PER_SELECTOR + 1, 255));
-        
-        // This test verifies the limit constant exists and is reasonable
-        // In production, adding more than MAX_HOOKS_PER_SELECTOR should fail
         assertTrue(EngineBlox.MAX_HOOKS_PER_SELECTOR > 0, "Hook limit should be set");
         assertTrue(numberOfHooks > EngineBlox.MAX_HOOKS_PER_SELECTOR, "Test should exceed limit");
     }
@@ -848,9 +834,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             );
             
             vm.prank(broadcaster);
-            uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+            uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
             
             // Count successfully created roles
             if (txRecord.status == EngineBlox.TxStatus.COMPLETED) {
@@ -864,7 +850,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // getSupportedRoles requires caller to have any role, so we call it as owner
         uint256 gasBefore = gasleft();
         vm.prank(owner);
-        bytes32[] memory roles = accountBlox.getSupportedRoles();
+        bytes32[] memory roles = testAccount.getSupportedRoles();
         uint256 gasUsed = gasBefore - gasleft();
         
         // Verify query completes
@@ -900,7 +886,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         for (uint i = 0; i < numberOfFunctions; i++) {
             string memory signature = string(abi.encodePacked("testFunction", i, "()"));
-            try this._registerFunctionExternal(address(accountBlox), signature, "TEST_OPERATION", actions) {
+            try this._registerFunctionExternal(address(testAccount), signature, "TEST_OPERATION", actions) {
                 // Function registered
             } catch {
                 // May fail if limit reached or other reasons
@@ -912,7 +898,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // getSupportedFunctions requires caller to have any role, so we call it as owner
         uint256 gasBefore = gasleft();
         vm.prank(owner);
-        bytes4[] memory functions = accountBlox.getSupportedFunctions();
+        bytes4[] memory functions = testAccount.getSupportedFunctions();
         uint256 gasUsed = gasBefore - gasleft();
         
         // Verify query completes
@@ -950,7 +936,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             bytes4 selector = bytes4(keccak256(bytes(signature)));
             
             // Register function first
-            try this._registerFunctionExternal(address(accountBlox), signature, "TEST_OPERATION", actions) {
+            try this._registerFunctionExternal(address(testAccount), signature, "TEST_OPERATION", actions) {
                 // Add permission to role
                 _addFunctionPermissionToRole(roleHash, selector);
             } catch {
@@ -961,7 +947,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         // Measure gas for permissions retrieval
         uint256 gasBefore = gasleft();
-        try accountBlox.getActiveRolePermissions(roleHash) returns (EngineBlox.FunctionPermission[] memory permissions) {
+        try testAccount.getActiveRolePermissions(roleHash) returns (EngineBlox.FunctionPermission[] memory permissions) {
             uint256 gasUsed = gasBefore - gasleft();
             
             // Verify query completes
@@ -1011,9 +997,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
         bytes memory expectedError = abi.encodeWithSelector(
@@ -1037,7 +1023,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         uint256 registeredCount = 0;
         for (uint i = 0; i < EngineBlox.MAX_FUNCTIONS; i++) {
             string memory signature = string(abi.encodePacked("testFunction", i, "()"));
-            try this._registerFunctionExternal(address(accountBlox), signature, "TEST_OPERATION", actions) {
+            try this._registerFunctionExternal(address(testAccount), signature, "TEST_OPERATION", actions) {
                 registeredCount++;
             } catch {
                 // May fail for other reasons
@@ -1055,8 +1041,8 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             });
             
             bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(guardActions);
-            EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-                address(accountBlox),
+            EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+                address(testAccount),
                 GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
                 EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
                 1 hours,
@@ -1064,9 +1050,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
                 owner
             );
             
-            EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+            EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
                 owner,
-                address(accountBlox),
+                address(testAccount),
                 0,
                 0,
                 GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -1081,9 +1067,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             metaTx.signature = abi.encodePacked(r, s, v);
             
             vm.prank(broadcaster);
-            uint256 _txId = accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+            uint256 _txId = testAccount.guardConfigBatchRequestAndApprove(metaTx);
             vm.prank(broadcaster);
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
             
             // Should fail with MaxFunctionsExceeded
             assertEq(uint8(txRecord.status), uint8(EngineBlox.TxStatus.FAILED));
@@ -1135,9 +1121,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         // Note: Gas measurement using gasleft() can be inaccurate for external calls in Foundry
         // Gas consumption is measured by Foundry's gas reporting system
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         // Verify operation completes or fails gracefully
         assertTrue(
@@ -1181,9 +1167,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         success = txRecord.status == EngineBlox.TxStatus.COMPLETED;
     }
@@ -1207,9 +1193,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         success = txRecord.status == EngineBlox.TxStatus.COMPLETED;
     }
@@ -1245,9 +1231,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _txId = accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        uint256 _txId = testAccount.roleConfigBatchRequestAndApprove(metaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(_txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(_txId);
         
         success = txRecord.status == EngineBlox.TxStatus.COMPLETED;
     }
@@ -1268,8 +1254,8 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
         
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -1277,9 +1263,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -1294,7 +1280,7 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         metaTx.signature = abi.encodePacked(r, s, v);
         
         vm.prank(broadcaster);
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -1327,8 +1313,8 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
         
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
         
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -1336,9 +1322,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -1357,15 +1343,15 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
 
     /**
      * @dev Helper to create meta-transaction for role config
-     * Note: Uses accountBlox for role config operations.
+     * Note: Uses testAccount for role config operations.
      */
     function _createMetaTxForRoleConfig(
         address signer,
         bytes memory executionParams,
         uint256 deadline
     ) internal view returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -1373,9 +1359,9 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
             signer
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
@@ -1409,92 +1395,3 @@ contract ComprehensiveGasExhaustionFuzzTest is CommonBase {
     }
 }
 
-// ============ HELPER CONTRACTS ============
-
-/**
- * @title GasIntensiveHook
- * @dev Hook contract that consumes significant gas for testing
- * Note: Currently unused but available for future hook testing
- */
-contract GasIntensiveHook is IOnActionHook {
-    function onAction(EngineBlox.TxRecord memory) external pure override {
-        // Consume gas through computation
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        // Prevent unused variable warning
-        require(sum > 0, "Gas consumed");
-    }
-    
-    // Legacy helpers kept for backward compatibility (no longer used by HookManager)
-    function onRequest(
-        EngineBlox.TxRecord memory,
-        address
-    ) external pure {
-        // Consume gas through computation
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onApprove(
-        EngineBlox.TxRecord memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onCancel(
-        EngineBlox.TxRecord memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onMetaApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onMetaCancel(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-    
-    function onRequestAndApprove(
-        EngineBlox.TxRecord memory,
-        EngineBlox.MetaTransaction memory,
-        address
-    ) external pure {
-        uint256 sum = 0;
-        for (uint256 i = 0; i < 1000; i++) {
-            sum += i;
-        }
-        require(sum > 0, "Gas consumed");
-    }
-}

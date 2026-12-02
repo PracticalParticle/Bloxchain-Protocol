@@ -14,7 +14,8 @@ These tests verify that the GuardController SDK correctly implements the secure 
 ### Whitelist Management Tests (`whitelist-tests.ts`)
 
 Tests the complete whitelist management lifecycle:
-1. **Add Target to Whitelist** - Uses `updateTargetWhitelistRequestAndApprove` via meta-transaction
+0. **Native destination ADD refused** - ADD under `NATIVE_TRANSFER_SELECTOR` fails the batch with `NotSupported` (native-transfer destinations are open, not whitelist-gated)
+1. **Add Target to Whitelist** - Uses `updateTargetWhitelistRequestAndApprove` via meta-transaction on a gated selector (`ERC20_TRANSFER_SELECTOR`)
 2. **Verify Target is Whitelisted** - Queries whitelist using `getFunctionWhitelistTargets`
 3. **Query All Allowed Targets** - Tests the query functionality
 4. **Remove Target from Whitelist** - Uses `updateTargetWhitelistRequestAndApprove` with `isAdd=false`
@@ -25,7 +26,7 @@ Tests the complete whitelist management lifecycle:
 ### Prerequisites
 
 1. Contracts must be deployed (run `npm run deploy:truffle`)
-2. AccountBlox contract must be initialized with proper roles
+2. TestAccount contract must be initialized with proper roles
 3. Function schemas must be registered (if testing with custom function selectors)
 
 ### Run All Tests
@@ -49,7 +50,7 @@ The tests support two modes (set via `TEST_MODE` environment variable):
   - Uses Ganache deterministic accounts
   
 - **Manual Mode** (`TEST_MODE=manual`):
-  - Uses `GUARDCONTROLLER_ADDRESS` or `ACCOUNTBLOX_ADDRESS` from environment
+  - Uses `GUARDCONTROLLER_ADDRESS` or `TESTACCOUNT_ADDRESS` from environment
   - Uses `TEST_WALLET_*_PRIVATE_KEY` environment variables
 
 ## Environment Variables
@@ -60,7 +61,7 @@ For manual mode, set these in your `.env` file:
 # Contract Address
 GUARDCONTROLLER_ADDRESS=0x...
 # or
-ACCOUNTBLOX_ADDRESS=0x...
+TESTACCOUNT_ADDRESS=0x...
 
 # Test Wallets (for manual mode)
 TEST_WALLET_1_PRIVATE_KEY=0x...
@@ -146,7 +147,7 @@ const allowedTargets = await guardController.getFunctionWhitelistTargets(
 
 ## Notes
 
-- The tests use `NATIVE_TRANSFER_SELECTOR` as the test function selector
+- Native-transfer destinations are open: ADD under `NATIVE_TRANSFER_SELECTOR` is refused (`NotSupported`). The ADD/REMOVE cycle uses `ERC20_TRANSFER_SELECTOR` (`0xa9059cbb`, IERC20 `transfer`) as the gated key for token contracts.
 - The role must have permission for the function selector before adding targets
-- The whitelist is role-specific and function-selector-specific
-- Empty whitelist means no targets are allowed (explicit deny)
+- The whitelist is function-selector-specific
+- For **gated** selectors, an empty whitelist means no targets are allowed (explicit deny). Registered `NATIVE_TRANSFER_SELECTOR` does not use a destination whitelist.

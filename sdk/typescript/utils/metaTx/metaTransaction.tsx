@@ -15,6 +15,7 @@ import {
 import { TxAction } from '../../types/lib.index.js';
 import BaseStateMachineABI from '../../abi/BaseStateMachine.abi.json' with { type: 'json' };
 import { EngineBlox } from '../../lib/EngineBlox.js';
+import { resolveProtocolVersion } from './protocolVersion.js';
 
 /**
  * EIP-712 signing uses a selective MetaTxRecord (txId, params, payment only) per EngineBlox.sol.
@@ -28,7 +29,12 @@ export const META_TX_DOMAIN_NAME = 'Bloxchain' as const;
 /** EIP-712 `primaryType` for every Bloxchain meta-transaction. */
 export const META_TX_PRIMARY_TYPE = 'MetaTransaction' as const;
 
-/** EIP-712 domain and types matching EngineBlox (selective MetaTxRecord: txId, params, payment only) */
+/**
+ * EIP-712 domain and types matching EngineBlox (selective MetaTxRecord: txId, params, payment only).
+ * `version` defaults to the current mint generation (`EngineBlox.VERSION`). Accounts that do not implement
+ * `protocolVersion()` verify against `1.0.0` — resolve per account with `resolveProtocolVersion` before signing
+ * typed data (`MetaTransactionSigner` does this).
+ */
 export const META_TX_DOMAIN = {
   name: META_TX_DOMAIN_NAME,
   version: EngineBlox.VERSION,
@@ -200,18 +206,22 @@ export interface MetaTxTypedData {
  * @param verifyingContract The account contract that will verify the signature —
  *        the same address the meta-tx is submitted to (`address(this)` on verify)
  * @param chainId Chain id; defaults to `metaTx.params.chainId`
+ * @param domainVersion EIP-712 domain version of `verifyingContract`. Defaults to the current mint generation
+ *        (`EngineBlox.VERSION`). For a mixed fleet, pass `await resolveProtocolVersion(client, verifyingContract)`
+ *        (`1.0.0` when `protocolVersion()` is missing); a wrong version produces a signature the account rejects.
  */
 export function buildMetaTxTypedData(
   metaTx: MetaTransaction,
   verifyingContract: Address,
-  chainId?: bigint | number
+  chainId?: bigint | number,
+  domainVersion: string = EngineBlox.VERSION
 ): MetaTxTypedData {
   return {
     types: META_TX_TYPED_DATA_TYPES_AS_SIGNED as unknown as MetaTxTypedData['types'],
     primaryType: META_TX_PRIMARY_TYPE,
     domain: {
       name: META_TX_DOMAIN_NAME,
-      version: EngineBlox.VERSION,
+      version: domainVersion,
       chainId: Number(chainId ?? metaTx.params.chainId),
       verifyingContract
     },
@@ -286,23 +296,53 @@ export async function metaTxDeadlineFor(
  * 
  * Security: Uses the contract's generateUnsignedForNewMetaTx/generateUnsignedForExistingMetaTx
  * functions to ensure exact EIP-712 compliance with the on-chain implementation.
+ *
+ * Typed-data signing uses the account's own domain version, resolved once via `protocolVersion()`
+ * (missing → `1.0.0`). The `txId` comes from the account's helper: `1.1.0` request-and-approve uses `0`,
+ * `1.0.0` uses the predicted id — no caller change required.
  */
 export class MetaTransactionSigner {
   private client: PublicClient;
   private walletClient?: WalletClient;
   private contractAddress: Address;
   private chain: Chain;
+  private protocolVersion?: string;
 
+  /**
+   * @param protocolVersion Optional pre-resolved EIP-712 domain version of `contractAddress`. When omitted it is
+   *        resolved lazily with {@link resolveProtocolVersion} on first typed-data signature and cached.
+   */
   constructor(
     client: PublicClient,
     walletClient: WalletClient | undefined,
     contractAddress: Address,
-    chain: Chain
+    chain: Chain,
+    protocolVersion?: string
   ) {
     this.client = client;
     this.walletClient = walletClient;
     this.contractAddress = contractAddress;
     this.chain = chain;
+    this.protocolVersion = protocolVersion;
+  }
+
+  /**
+   * @dev EIP-712 domain version of this account: `protocolVersion()` when present (e.g. `1.1.0`), else `1.0.0`.
+   *      Cached per signer instance.
+   */
+  async getProtocolVersion(): Promise<string> {
+    if (this.protocolVersion === undefined) {
+      this.protocolVersion = await resolveProtocolVersion(this.client, this.contractAddress);
+    }
+    return this.protocolVersion;
+  }
+
+  /**
+   * @dev Full typed-data payload for `unsignedMetaTx` with this account's resolved domain version — the exact
+   *      payload {@link signMetaTransactionWithWallet} signs (for remote signers, browser wallets, policy checks).
+   */
+  async buildTypedData(unsignedMetaTx: MetaTransaction): Promise<MetaTxTypedData> {
+    return buildMetaTxTypedData(unsignedMetaTx, this.contractAddress, unsignedMetaTx.params.chainId, await this.getProtocolVersion());
   }
 
   /**
@@ -359,6 +399,7 @@ export class MetaTransactionSigner {
 
     const domain = {
       ...META_TX_DOMAIN,
+      version: await this.getProtocolVersion(),
       chainId: Number(unsignedMetaTx.params.chainId),
       verifyingContract: this.contractAddress
     };

@@ -36,7 +36,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         bool succeeded = false;
         EngineBlox.TxRecord memory txRecord;
         
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             value,
             selector,
@@ -45,7 +45,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
             keccak256("TEST_OPERATION")
         ) returns (uint256 txId) {
             succeeded = true;
-            txRecord = accountBlox.getTransaction(txId);
+            txRecord = testAccount.getTransaction(txId);
         } catch {
             // Expected - may fail without whitelist or permissions
             return; // Skip this fuzz run if setup isn't complete
@@ -61,8 +61,8 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         
         // Step 3: Approve transaction
         vm.prank(owner);
-        accountBlox.approveTimeLockExecution(txRecord.txId);
-        EngineBlox.TxRecord memory approvedTx = accountBlox.getTransaction(txRecord.txId);
+        testAccount.approveTimeLockExecution(txRecord.txId);
+        EngineBlox.TxRecord memory approvedTx = testAccount.getTransaction(txRecord.txId);
         
         // Step 4: Verify final state
         assertTrue(
@@ -72,7 +72,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         
         // Step 5: Verify transaction is no longer pending
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         bool found = false;
         for (uint256 i = 0; i < pending.length; i++) {
             if (pending[i] == txRecord.txId) {
@@ -100,7 +100,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         EngineBlox.TxRecord memory txRecord;
         bool succeeded = false;
         
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             selector,
@@ -109,7 +109,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
             keccak256("TEST_OP")
         ) returns (uint256 txId) {
             succeeded = true;
-            txRecord = accountBlox.getTransaction(txId);
+            txRecord = testAccount.getTransaction(txId);
         } catch {
             // Expected - may fail without whitelist or permissions
             return; // Skip this fuzz run if setup isn't complete
@@ -121,13 +121,13 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         
         // Cancel before timelock expires
         vm.prank(owner);
-        accountBlox.cancelTimeLockExecution(txRecord.txId);
-        EngineBlox.TxRecord memory cancelledTx = accountBlox.getTransaction(txRecord.txId);
+        testAccount.cancelTimeLockExecution(txRecord.txId);
+        EngineBlox.TxRecord memory cancelledTx = testAccount.getTransaction(txRecord.txId);
         assertEq(uint8(cancelledTx.status), uint8(EngineBlox.TxStatus.CANCELLED));
         
         // Verify transaction is no longer pending
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         bool found = false;
         for (uint256 i = 0; i < pending.length; i++) {
             if (pending[i] == txRecord.txId) {
@@ -155,7 +155,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         EngineBlox.TxRecord memory txRecord;
         bool succeeded = false;
         
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             selector,
@@ -164,7 +164,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
             keccak256("TEST_OP")
         ) returns (uint256 newTxId) {
             succeeded = true;
-            txRecord = accountBlox.getTransaction(newTxId);
+            txRecord = testAccount.getTransaction(newTxId);
         } catch {
             // Expected - may fail without whitelist or permissions
             return; // Skip this fuzz run if setup isn't complete
@@ -182,7 +182,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
                 block.timestamp
             )
         );
-        accountBlox.approveTimeLockExecution(txId);
+        testAccount.approveTimeLockExecution(txId);
     }
 
     /**
@@ -201,7 +201,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         for (uint256 i = 0; i < count; i++) {
             vm.prank(owner);
             bool succeeded = false;
-            try accountBlox.executeWithTimeLock(
+            try testAccount.executeWithTimeLock(
                 address(mockTarget),
                 0,
                 bytes4(keccak256("test()")),
@@ -211,7 +211,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
             ) returns (uint256 txId) {
                 succeeded = true;
                 txIds[successCount] = txId;
-                EngineBlox.TxRecord memory rec = accountBlox.getTransaction(txId);
+                EngineBlox.TxRecord memory rec = testAccount.getTransaction(txId);
                 assertEq(uint8(rec.status), uint8(EngineBlox.TxStatus.PENDING));
                 successCount++;
             } catch {
@@ -228,8 +228,8 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         // Approve all successful transactions
         for (uint256 i = 0; i < successCount; i++) {
             vm.prank(owner);
-            accountBlox.approveTimeLockExecution(txIds[i]);
-            EngineBlox.TxRecord memory approved = accountBlox.getTransaction(txIds[i]);
+            testAccount.approveTimeLockExecution(txIds[i]);
+            EngineBlox.TxRecord memory approved = testAccount.getTransaction(txIds[i]);
             assertTrue(
                 uint8(approved.status) == uint8(EngineBlox.TxStatus.COMPLETED) ||
                 uint8(approved.status) == uint8(EngineBlox.TxStatus.FAILED),
@@ -239,7 +239,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         
         // Verify all transactions are no longer pending
         vm.prank(owner);
-        uint256[] memory pending = accountBlox.getPendingTransactions();
+        uint256[] memory pending = testAccount.getPendingTransactions();
         for (uint256 i = 0; i < successCount; i++) {
             bool found = false;
             for (uint256 j = 0; j < pending.length; j++) {
@@ -268,7 +268,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         EngineBlox.TxRecord memory txRecord;
         bool succeeded = false;
         
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(mockTarget),
             0,
             selector,
@@ -277,7 +277,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
             keccak256("TEST_OP")
         ) returns (uint256 txId) {
             succeeded = true;
-            txRecord = accountBlox.getTransaction(txId);
+            txRecord = testAccount.getTransaction(txId);
         } catch {
             // Expected - may fail without whitelist or permissions
             return; // Skip this fuzz run if setup isn't complete
@@ -292,8 +292,8 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         
         // Approve - should transition to COMPLETED or FAILED
         vm.prank(owner);
-        accountBlox.approveTimeLockExecution(txRecord.txId);
-        EngineBlox.TxRecord memory approved = accountBlox.getTransaction(txRecord.txId);
+        testAccount.approveTimeLockExecution(txRecord.txId);
+        EngineBlox.TxRecord memory approved = testAccount.getTransaction(txRecord.txId);
         
         assertTrue(
             uint8(approved.status) == uint8(EngineBlox.TxStatus.COMPLETED) ||
@@ -303,7 +303,7 @@ contract StateMachineWorkflowFuzzTest is CommonBase {
         
         // Verify status cannot change after completion
         vm.prank(owner);
-        EngineBlox.TxRecord memory finalTx = accountBlox.getTransaction(txRecord.txId);
+        EngineBlox.TxRecord memory finalTx = testAccount.getTransaction(txRecord.txId);
         assertEq(uint8(finalTx.status), uint8(approved.status), "Status should remain unchanged");
     }
 }

@@ -72,7 +72,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         _registerFunction("maliciousFunction()", "TEST_OPERATION", actions);
         _registerFunction("alwaysReverts()", "TEST_OPERATION", actions);
 
-        // Register native transfer selector schema for accountBlox and grant owner REQUEST+APPROVE
+        // Register native transfer selector schema for testAccount and grant owner REQUEST+APPROVE
         EngineBlox.TxAction[] memory nativeActions = new EngineBlox.TxAction[](2);
         nativeActions[0] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST;
         nativeActions[1] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_APPROVE;
@@ -97,7 +97,6 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Whitelist common targets for fuzz tests
         _whitelistTarget(address(mockTarget), executeSelector);
         _whitelistTarget(address(reentrancyTarget), maliciousSelector);
-        _whitelistTarget(address(accountBlox), EngineBlox.NATIVE_TRANSFER_SELECTOR);
         _whitelistTarget(address(revertingTarget), alwaysRevertsSelector);
         _whitelistTarget(address(storageWriter), executeSelector);
     }
@@ -137,9 +136,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _createTxId = accountBlox.roleConfigBatchRequestAndApprove(createMetaTx);
+        uint256 _createTxId = testAccount.roleConfigBatchRequestAndApprove(createMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory createResult = accountBlox.getTransaction(_createTxId);
+        EngineBlox.TxRecord memory createResult = testAccount.getTransaction(_createTxId);
         // For these tests we require deterministic authorized context
         require(
             createResult.status == EngineBlox.TxStatus.COMPLETED,
@@ -161,9 +160,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _addWalletTxId = accountBlox.roleConfigBatchRequestAndApprove(addWalletMetaTx);
+        uint256 _addWalletTxId = testAccount.roleConfigBatchRequestAndApprove(addWalletMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory addWalletResult = accountBlox.getTransaction(_addWalletTxId);
+        EngineBlox.TxRecord memory addWalletResult = testAccount.getTransaction(_addWalletTxId);
         require(
             addWalletResult.status == EngineBlox.TxStatus.COMPLETED,
             "test setup: add wallet to role failed"
@@ -193,9 +192,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         );
         
         vm.prank(broadcaster);
-        uint256 _addPermTxId = accountBlox.roleConfigBatchRequestAndApprove(addPermissionMetaTx);
+        uint256 _addPermTxId = testAccount.roleConfigBatchRequestAndApprove(addPermissionMetaTx);
         vm.prank(broadcaster);
-        EngineBlox.TxRecord memory addPermissionResult = accountBlox.getTransaction(_addPermTxId);
+        EngineBlox.TxRecord memory addPermissionResult = testAccount.getTransaction(_addPermTxId);
         require(
             addPermissionResult.status == EngineBlox.TxStatus.COMPLETED,
             "test setup: add function permission failed"
@@ -233,8 +232,8 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes memory executionParams,
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -242,9 +241,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             signer
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
@@ -282,8 +281,8 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
         
         // Create and execute meta-transaction to register function
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -291,9 +290,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -310,7 +309,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         
         // Execute meta-transaction
         vm.prank(broadcaster);
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
     
     /**
@@ -326,8 +325,8 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes memory params = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
         
         // Create and execute meta-transaction to whitelist
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -335,9 +334,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -354,7 +353,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         
         // Execute meta-transaction
         vm.prank(broadcaster);
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
 
     // ============ TRANSACTION STATUS MANIPULATION ============
@@ -373,7 +372,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Request transaction - may fail with NoPermission if setup didn't complete
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -381,21 +380,21 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             // If transaction was created, test the concurrent approval/cancellation
             
             // Advance time past release time
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
             
             // First operation: approve
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
             
             // Get status after approval
-            EngineBlox.TxRecord memory recordAfterApproval = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory recordAfterApproval = testAccount.getTransaction(txId);
             
             // Second operation: cancel (should fail - status is not PENDING anymore)
             // If owner lacks CANCEL permission, we get NoPermission; otherwise TransactionStatusMismatch
-            try accountBlox.cancelTimeLockExecution(txId) {
+            try testAccount.cancelTimeLockExecution(txId) {
                 revert("cancel should have reverted");
             } catch (bytes memory reason) {
                 bytes4 errSel = bytes4(reason);
@@ -440,7 +439,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Request transaction - may fail with NoPermission if setup didn't complete
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -448,11 +447,11 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             uint256 releaseTime = txRecord.releaseTime;
             
             // Advance time but not enough
-            uint256 timeLockPeriod = accountBlox.getTimeLockPeriodSec();
+            uint256 timeLockPeriod = testAccount.getTimeLockPeriodSec();
             uint256 advanceAmount = bound(timeAdvance, 1, timeLockPeriod - 1);
             advanceTime(advanceAmount);
             
@@ -462,7 +461,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
                 releaseTime,
                 block.timestamp
             ));
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
             vm.stopPrank();
         } catch (bytes memory reason) {
             vm.stopPrank();
@@ -485,14 +484,14 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(target, 0, functionSelector, params, 0, operationType) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        try testAccount.executeWithTimeLock(target, 0, functionSelector, params, 0, operationType) returns (uint256 txId) {
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             uint256 requestTime = block.timestamp;
-            uint256 expectedReleaseTime = requestTime + accountBlox.getTimeLockPeriodSec();
+            uint256 expectedReleaseTime = requestTime + testAccount.getTimeLockPeriodSec();
             assertEq(txRecord.releaseTime, expectedReleaseTime, "releaseTime must be requestTime + timeLockPeriod");
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-            accountBlox.approveTimeLockExecution(txId);
-            EngineBlox.TxRecord memory afterRecord = accountBlox.getTransaction(txId);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+            testAccount.approveTimeLockExecution(txId);
+            EngineBlox.TxRecord memory afterRecord = testAccount.getTransaction(txId);
             assertEq(uint8(afterRecord.status), uint8(EngineBlox.TxStatus.COMPLETED), "Approval after releaseTime must succeed");
             vm.stopPrank();
         } catch (bytes memory reason) {
@@ -516,7 +515,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Request transaction - may fail with NoPermission if setup didn't complete
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -524,11 +523,11 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             
             // Advance time and approve (status becomes COMPLETED/FAILED)
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-            accountBlox.approveTimeLockExecution(txId);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+            testAccount.approveTimeLockExecution(txId);
             
             // Attempt to approve again (status is not PENDING) - should fail
             vm.expectRevert(abi.encodeWithSelector(
@@ -536,7 +535,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
                 uint8(EngineBlox.TxStatus.PENDING),
                 uint8(EngineBlox.TxStatus.COMPLETED) // or FAILED
             ));
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
             vm.stopPrank();
         } catch (bytes memory reason) {
             vm.stopPrank();
@@ -560,7 +559,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes memory params
     ) public {
         // Setup reentrancy target
-        reentrancyTarget.setTargetContract(address(accountBlox));
+        reentrancyTarget.setTargetContract(address(testAccount));
         
         // Use whitelisted selector for reentrancy target
         bytes4 functionSelector = bytes4(keccak256("maliciousFunction()"));
@@ -568,7 +567,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Request transaction targeting reentrancy contract
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(reentrancyTarget),
             0,
             functionSelector,
@@ -576,20 +575,20 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             
             // Set target transaction ID for reentrancy attempt
             reentrancyTarget.setTargetTxId(txId);
             
             // Advance time
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
             
             // Approve transaction - reentrancy target will attempt to reenter
             // Reentrancy should fail because status is EXECUTING, not PENDING
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
             
             // Verify transaction completed (reentrancy prevented)
-            EngineBlox.TxRecord memory finalRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory finalRecord = testAccount.getTransaction(txId);
             assertTrue(
                 finalRecord.status == EngineBlox.TxStatus.COMPLETED ||
                 finalRecord.status == EngineBlox.TxStatus.FAILED,
@@ -619,38 +618,38 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         paymentAmount = bound(paymentAmount, 1, 1000 ether);
         
         // Fund contract
-        vm.deal(address(accountBlox), paymentAmount);
+        vm.deal(address(testAccount), paymentAmount);
         
         // Setup malicious payment recipient
-        maliciousRecipient.setTargetContract(address(accountBlox));
+        maliciousRecipient.setTargetContract(address(testAccount));
         
         // Create transaction without payment. This test verifies transaction-level
         // reentrancy protection. For payment-level reentrancy testing, use PayBlox
         // or requestTransactionWithPayment.
         bytes32 operationType = keccak256("NATIVE_TRANSFER");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
-            address(accountBlox),
+        try testAccount.executeWithTimeLock(
+            address(testAccount),
             0,
             EngineBlox.NATIVE_TRANSFER_SELECTOR,
             "",
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             
             // Advance time and approve
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
             
             // Set target transaction for reentrancy
             maliciousRecipient.setTargetTxId(txId);
             
             // Transaction execution should complete despite reentrancy attempt
             // (nonReentrant modifier protects against reentrancy)
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
             
             // Verify transaction completed
-            EngineBlox.TxRecord memory finalRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory finalRecord = testAccount.getTransaction(txId);
             assertTrue(
                 finalRecord.status == EngineBlox.TxStatus.COMPLETED ||
                 finalRecord.status == EngineBlox.TxStatus.FAILED,
@@ -762,7 +761,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
     function testFuzz_TimeLockPeriodManipulationPrevented(
         uint256 newTimeLockPeriod
     ) public {
-        uint256 currentPeriod = accountBlox.getTimeLockPeriodSec();
+        uint256 currentPeriod = testAccount.getTimeLockPeriodSec();
         vm.assume(newTimeLockPeriod != currentPeriod);
         vm.assume(newTimeLockPeriod > 0);
         vm.assume(newTimeLockPeriod < 365 days);
@@ -772,8 +771,8 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes memory executionParams = SecureOwnableDefinitions.updateTimeLockExecutionParams(newTimeLockPeriod);
         
         // Create meta-transaction for time-lock update
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             SecureOwnableDefinitions.UPDATE_TIMELOCK_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -781,9 +780,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             owner
         );
         
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             SecureOwnableDefinitions.TIMELOCK_UPDATE,
@@ -800,10 +799,10 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         
         // Execute meta-transaction (bypasses time-lock as designed)
         vm.prank(broadcaster);
-        accountBlox.updateTimeLockRequestAndApprove(metaTx);
+        testAccount.updateTimeLockRequestAndApprove(metaTx);
         
         // Verify time-lock updated (meta-transaction executes immediately)
-        assertEq(accountBlox.getTimeLockPeriodSec(), newTimeLockPeriod);
+        assertEq(testAccount.getTimeLockPeriodSec(), newTimeLockPeriod);
         
         // Note: Meta-transactions bypass time-lock by design
         // This is intentional - meta-transactions provide immediate execution
@@ -825,7 +824,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         // Request transaction - may fail with NoPermission if setup didn't complete
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -833,9 +832,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             uint256 releaseTime = txRecord.releaseTime;
-            uint256 timeLockPeriod = accountBlox.getTimeLockPeriodSec();
+            uint256 timeLockPeriod = testAccount.getTimeLockPeriodSec();
             
             // Miner can only manipulate ~15 seconds
             uint256 maxManipulation = 15;
@@ -851,7 +850,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             // But time-lock periods should be long enough (24+ hours) to prevent this
             if (block.timestamp >= releaseTime) {
                 // Time-lock appears expired due to manipulation
-                accountBlox.approveTimeLockExecution(txId);
+                testAccount.approveTimeLockExecution(txId);
                 // Should succeed if manipulation was enough
             } else {
                 // Time-lock still not expired
@@ -860,7 +859,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
                     releaseTime,
                     block.timestamp
                 ));
-                accountBlox.approveTimeLockExecution(txId);
+                testAccount.approveTimeLockExecution(txId);
             }
             vm.stopPrank();
         } catch (bytes memory reason) {
@@ -894,7 +893,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -902,14 +901,14 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             gasLimit,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             
             // Advance time
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
             
             // Approve with potentially insufficient gas
-            accountBlox.approveTimeLockExecution(txId);
-            EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+            testAccount.approveTimeLockExecution(txId);
+            EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
             
             // Transaction should either complete or fail gracefully
             assertTrue(
@@ -942,7 +941,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(revertingTarget),
             0,
             functionSelector,
@@ -950,14 +949,14 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+            EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
             
             // Advance time
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
             
             // Approve - target will revert
-            accountBlox.approveTimeLockExecution(txId);
-            EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+            testAccount.approveTimeLockExecution(txId);
+            EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
             
             // Transaction should be marked as FAILED, not revert
             assertEq(uint8(result.status), uint8(EngineBlox.TxStatus.FAILED));
@@ -982,7 +981,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes32 operationType = keccak256("TEST_OPERATION");
         uint256 veryLowGas = 50000; // Target call will receive this; likely OOG for non-trivial target
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             target,
             0,
             functionSelector,
@@ -990,9 +989,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             veryLowGas,
             operationType
         ) returns (uint256 txId) {
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-            accountBlox.approveTimeLockExecution(txId);
-            EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+            testAccount.approveTimeLockExecution(txId);
+            EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
             // Execution should fail (OOG or revert); status must be FAILED, never COMPLETED with wrong state
             assertTrue(
                 result.status == EngineBlox.TxStatus.FAILED || result.status == EngineBlox.TxStatus.COMPLETED,
@@ -1014,9 +1013,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
     function testFuzz_NoDelegatecallToUserControlledTarget() public {
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
-        uint256 timelockBefore = accountBlox.getTimeLockPeriodSec();
+        uint256 timelockBefore = testAccount.getTimeLockPeriodSec();
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(
+        uint256 txId = testAccount.executeWithTimeLock(
             address(storageWriter),
             0,
             functionSelector,
@@ -1024,10 +1023,10 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             500_000,
             operationType
         );
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-        accountBlox.approveTimeLockExecution(txId);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+        testAccount.approveTimeLockExecution(txId);
         vm.stopPrank();
-        assertEq(accountBlox.getTimeLockPeriodSec(), timelockBefore, "Engine state must be unchanged (call not delegatecall)");
+        assertEq(testAccount.getTimeLockPeriodSec(), timelockBefore, "Engine state must be unchanged (call not delegatecall)");
         assertEq(storageWriter.slot0(), bytes32(uint256(0xbad)), "Target storage must have been updated in its own context");
     }
 
@@ -1036,11 +1035,11 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
      * Attack Vector: Missing state updates on error paths (UNEXPLORED_ATTACK_VECTORS.md §3.2)
      */
     function testFuzz_NoPartialStateOnRevert(bytes memory params) public {
-        uint256 balanceBefore = address(accountBlox).balance;
+        uint256 balanceBefore = address(testAccount).balance;
         bytes4 functionSelector = bytes4(keccak256("alwaysReverts()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        try accountBlox.executeWithTimeLock(
+        try testAccount.executeWithTimeLock(
             address(revertingTarget),
             0,
             functionSelector,
@@ -1048,11 +1047,11 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         ) returns (uint256 txId) {
-            advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-            accountBlox.approveTimeLockExecution(txId);
-            EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+            advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+            testAccount.approveTimeLockExecution(txId);
+            EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
             assertEq(uint8(result.status), uint8(EngineBlox.TxStatus.FAILED));
-            assertEq(address(accountBlox).balance, balanceBefore, "Balance must be unchanged when execution fails");
+            assertEq(address(testAccount).balance, balanceBefore, "Balance must be unchanged when execution fails");
             vm.stopPrank();
         } catch (bytes memory reason) {
             vm.stopPrank();
@@ -1073,11 +1072,11 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-        accountBlox.approveTimeLockExecution(txId);
-        EngineBlox.TxRecord memory recordAfterApproval = accountBlox.getTransaction(txId);
-        try accountBlox.cancelTimeLockExecution(txId) {
+        uint256 txId = testAccount.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+        testAccount.approveTimeLockExecution(txId);
+        EngineBlox.TxRecord memory recordAfterApproval = testAccount.getTransaction(txId);
+        try testAccount.cancelTimeLockExecution(txId) {
             revert("cancel should have reverted");
         } catch (bytes memory reason) {
             bytes4 errSel = bytes4(reason);
@@ -1098,16 +1097,16 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        uint256 txId = testAccount.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
         uint256 releaseTime = txRecord.releaseTime;
-        advanceTime(accountBlox.getTimeLockPeriodSec() - 1);
+        advanceTime(testAccount.getTimeLockPeriodSec() - 1);
         vm.expectRevert(abi.encodeWithSelector(
             SharedValidation.BeforeReleaseTime.selector,
             releaseTime,
             block.timestamp
         ));
-        accountBlox.approveTimeLockExecution(txId);
+        testAccount.approveTimeLockExecution(txId);
         vm.stopPrank();
     }
 
@@ -1119,21 +1118,21 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        uint256 txId = testAccount.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
         uint256 releaseTime = txRecord.releaseTime;
-        uint256 timeLockPeriod = accountBlox.getTimeLockPeriodSec();
+        uint256 timeLockPeriod = testAccount.getTimeLockPeriodSec();
         advanceTime(timeLockPeriod - 10);
         vm.warp(block.timestamp + 5);
         if (block.timestamp >= releaseTime) {
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
         } else {
             vm.expectRevert(abi.encodeWithSelector(
                 SharedValidation.BeforeReleaseTime.selector,
                 releaseTime,
                 block.timestamp
             ));
-            accountBlox.approveTimeLockExecution(txId);
+            testAccount.approveTimeLockExecution(txId);
         }
         vm.stopPrank();
     }
@@ -1147,10 +1146,10 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes32 operationType = keccak256("TEST_OPERATION");
         uint256 gasLimit = 500_000;
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(target, 0, functionSelector, "", gasLimit, operationType);
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-        accountBlox.approveTimeLockExecution(txId);
-        EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+        uint256 txId = testAccount.executeWithTimeLock(target, 0, functionSelector, "", gasLimit, operationType);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+        testAccount.approveTimeLockExecution(txId);
+        EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
         assertTrue(
             result.status == EngineBlox.TxStatus.COMPLETED || result.status == EngineBlox.TxStatus.FAILED,
             "Transaction should handle gas limit correctly"
@@ -1166,16 +1165,16 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes4 functionSelector = bytes4(keccak256("execute()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-        accountBlox.approveTimeLockExecution(txId);
-        EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+        uint256 txId = testAccount.executeWithTimeLock(target, 0, functionSelector, "", 0, operationType);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+        testAccount.approveTimeLockExecution(txId);
+        EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
         vm.expectRevert(abi.encodeWithSelector(
             SharedValidation.TransactionStatusMismatch.selector,
             uint8(EngineBlox.TxStatus.PENDING),
             uint8(result.status)
         ));
-        accountBlox.approveTimeLockExecution(txId);
+        testAccount.approveTimeLockExecution(txId);
         vm.stopPrank();
     }
 
@@ -1186,7 +1185,7 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
         bytes4 functionSelector = bytes4(keccak256("alwaysReverts()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(
+        uint256 txId = testAccount.executeWithTimeLock(
             address(revertingTarget),
             0,
             functionSelector,
@@ -1194,9 +1193,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             0,
             operationType
         );
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-        accountBlox.approveTimeLockExecution(txId);
-        EngineBlox.TxRecord memory result = accountBlox.getTransaction(txId);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+        testAccount.approveTimeLockExecution(txId);
+        EngineBlox.TxRecord memory result = testAccount.getTransaction(txId);
         assertEq(uint8(result.status), uint8(EngineBlox.TxStatus.FAILED));
         assertTrue(result.resultHash != bytes32(0), "Result should contain revert reason");
         vm.stopPrank();
@@ -1206,11 +1205,11 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
      * @dev Deterministic: Target reentrancy prevented (authorized context)
      */
     function test_TargetReentrancyPrevented_AuthorizedContext() public {
-        reentrancyTarget.setTargetContract(address(accountBlox));
+        reentrancyTarget.setTargetContract(address(testAccount));
         bytes4 functionSelector = bytes4(keccak256("maliciousFunction()"));
         bytes32 operationType = keccak256("TEST_OPERATION");
         vm.startPrank(owner);
-        uint256 txId = accountBlox.executeWithTimeLock(
+        uint256 txId = testAccount.executeWithTimeLock(
             address(reentrancyTarget),
             0,
             functionSelector,
@@ -1219,9 +1218,9 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
             operationType
         );
         reentrancyTarget.setTargetTxId(txId);
-        advanceTime(accountBlox.getTimeLockPeriodSec() + 1);
-        accountBlox.approveTimeLockExecution(txId);
-        EngineBlox.TxRecord memory finalRecord = accountBlox.getTransaction(txId);
+        advanceTime(testAccount.getTimeLockPeriodSec() + 1);
+        testAccount.approveTimeLockExecution(txId);
+        EngineBlox.TxRecord memory finalRecord = testAccount.getTransaction(txId);
         assertTrue(
             finalRecord.status == EngineBlox.TxStatus.COMPLETED || finalRecord.status == EngineBlox.TxStatus.FAILED,
             "Transaction should complete despite reentrancy attempt"
@@ -1295,10 +1294,10 @@ contract ComprehensiveStateMachineFuzzTest is CommonBase {
     function testFuzz_FunctionSchemaConsistency() public {
         // getSupportedFunctions / getFunctionSchema require caller to have any role;
         // if this environment does not satisfy that, treat NoPermission as an acceptable outcome.
-        try accountBlox.getSupportedFunctions() returns (bytes4[] memory selectors) {
+        try testAccount.getSupportedFunctions() returns (bytes4[] memory selectors) {
             for (uint256 i = 0; i < selectors.length; i++) {
                 bytes4 selector = selectors[i];
-                EngineBlox.FunctionSchema memory schema = accountBlox.getFunctionSchema(selector);
+                EngineBlox.FunctionSchema memory schema = testAccount.getFunctionSchema(selector);
                 assertEq(schema.functionSelector, selector, "Schema selector must match supportedFunctions entry");
             }
         } catch (bytes memory reason) {

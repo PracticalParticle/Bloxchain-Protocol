@@ -17,7 +17,7 @@ import {
 } from 'viem';
 import { TransactionOptions, TransactionResult } from '../../interfaces/base.index.js';
 import { GAS_ENVELOPE, MAX_TX_GAS } from '../../utils/gas.js';
-import { isAccountBlox } from '../../utils/account-gate.js';
+import { isAccount } from '../../utils/account-gate.js';
 import { handleViemError } from '../../utils/viem-error-handler.js';
 import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json' };
 
@@ -26,7 +26,7 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  * @notice Thin TypeScript wrapper for the **official** factory: BasicFactory → BasicAccount.
  *
  * This is the official mint path for `@bloxchain/sdk`.
- * Sepolia CopyBlox / AccountBlox are an experiment outside this package.
+ * The CopyBlox / TestAccount examples are outside this package.
  *
  * `BasicFactory` clones exactly one implementation, fixed
  * in its constructor (a `BasicAccount`), and initializes the clone in the same transaction.
@@ -38,13 +38,12 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   (CREATE2) send with `options.gas` when the caller sets it, otherwise the
  *   `sendGasLimit` passed at construction (`basicFactorySendGasLimit(network)`),
  *   otherwise the EIP-7825 cap (`16777216`).
- * - **Gas, known limitation (M-1):** a mint *uses* about 16.14M gas but needs about 16.67M
- *   *available*, because `initialize` only receives 63/64 of the gas at each nested call. Under
- *   the EIP-7825 cap (Osaka) that leaves about 108k of limit headroom, so only a **direct EOA**
- *   call fits. A contract caller in front of the factory (Safe or another smart-contract wallet,
- *   ERC-4337, a forwarder, a multicall) needs more than `2^24` and fails on cap-enforcing
- *   networks. Never size the send from gas used. Glamsterdam is expected to relieve this where
- *   it is live; it is not fixed until then.
+ * - **Gas (dual regime):** Pass the resolved send limit via
+ *   `basicFactorySendGasLimit(network)` (shared catalog EIP-7825 ~16.7M; network overlay
+ *   `sendWithGasLimit` where Glamsterdam / live raised-tx-gas applies, e.g. Sepolia ~100M).
+ *   Pre-flight `simulateContract` uses the **same** gas as the send. Never size the send
+ *   from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M *available* for
+ *   nested EIP-150, so only a **direct EOA** call fits under `2^24`.
  * - **Self-owner:** the sender must be the owner, so `options.from` must equal
  *   `params.initialOwner`; otherwise the factory reverts `RestrictedOwner(caller, owner)`. The
  *   wrapper checks this before any RPC call and throws. Broadcaster and recovery may still be
@@ -68,7 +67,7 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *
  * The account gate rejects the factory address because it has no `owner()`. Prefer
  * `getOfficialBasicMint(network)` from the shared CreateX catalog in
- * `official-deployed-addresses.json`. The Sepolia CopyBlox row is the experiment.
+ * `official-deployed-addresses.json`.
  */
 
 /** Selectors on the pinned factory. */
@@ -232,10 +231,18 @@ export class BasicFactory {
     }
 
     try {
+      // Resolve send gas before pre-flight so simulateContract and writeContract share one limit
+      // (catalog raised-gas nets / Glamsterdam need ≫ eth_call default).
+      request.gas =
+        options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
+
       const simulationMode = options.simulationMode ?? 'strict';
       if (simulationMode !== 'skip') {
         try {
-          await this.client.simulateContract({ ...request, account: request.account ?? this.walletClient.account });
+          await this.client.simulateContract({
+            ...request,
+            account: request.account ?? this.walletClient.account,
+          });
         } catch (simulateError) {
           if (simulationMode === 'strict') throw simulateError;
           // eslint-disable-next-line no-console
@@ -243,8 +250,6 @@ export class BasicFactory {
         }
       }
 
-      request.gas =
-        options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
       if (options.gasPrice !== undefined && options.gasPrice !== '') {
         const maxFee = BigInt(String(options.gasPrice));
         const oneGwei = parseGwei('1');
@@ -287,7 +292,7 @@ export class BasicFactory {
    * True when this factory minted the address.
    *
    * Lineage of this factory only: other copies of the same implementation (deployed or cloned
-   * by another path) are not `isClone` here. Combine with {@link isAccountBlox} for shape.
+   * by another path) are not `isClone` here. Combine with {@link isAccount} for shape.
    */
   async isClone(cloneAddress: Address): Promise<boolean> {
     return this.read<boolean>('isClone', [cloneAddress]);
@@ -352,8 +357,8 @@ export class BasicFactory {
   /**
    * True when the address is a governed user account. False for this factory.
    */
-  async isAccountBlox(address: string): Promise<boolean> {
-    return isAccountBlox(this.client, address);
+  async isAccount(address: string): Promise<boolean> {
+    return isAccount(this.client, address);
   }
 
   /** The per-transaction gas cap this wrapper sizes clones against (EIP-7825). */

@@ -13,13 +13,13 @@ import { INTERFACE_IDS } from './interface-ids.js';
 /**
  * The shape gate: "is this address an account I can load?"
  *
- * SPEC-2026-0118 R3. An integrator that adopts an address by name (a pasted address, a
- * recovered clone, a value out of a config file) needs a gate that cannot be fooled by
- * the other contracts in the same system. Measured behaviour of four real addresses:
+ * An integrator that adopts an address by name (a pasted address, a recovered clone, a
+ * value out of a config file) needs a gate that cannot be fooled by the other contracts
+ * in the same system. Measured behaviour of four real addresses:
  *
  * | address              | getCode | owner()  | initialized() | IBaseStateMachine | ISecureOwnable |
  * |----------------------|---------|----------|---------------|-------------------|----------------|
- * | an AccountBlox clone | 20,853 B| the owner| true          | true              | true           |
+ * | a TestAccount clone | 20,853 B| the owner| true          | true              | true           |
  * | an EOA               | none    | reverts  | reverts       | reverts           | reverts        |
  * | a plain ERC-20       | 2,771 B | reverts  | reverts       | false             | false          |
  * | the clone factory    | 11,227 B| reverts  | false         | **true**          | false          |
@@ -28,25 +28,25 @@ import { INTERFACE_IDS } from './interface-ids.js';
  * check alone adopts the factory as an account. `owner()` + `initialized()` + ERC-165
  * `ISecureOwnable` is the sharp edge.
  *
- * SPEC-2026-0130. The canonical pinned factory (`BasicFactory`) is not an account: it has
- * no `owner()`, so the gate stops it at `no-owner`.
+ * The canonical pinned factory (`BasicFactory`) is not an account: it has no `owner()`,
+ * so the gate stops it at `no-owner`.
  */
 
 /** Why an address failed the gate. */
-export type AccountBloxRejection =
+export type AccountRejection =
   | 'invalid-address'
   | 'no-code'
   | 'no-owner'
   | 'not-initialized'
   | 'not-secure-ownable';
 
-export interface AccountBloxInspection {
+export interface AccountInspection {
   /** True only when every check passed. */
   isAccount: boolean;
   /** Checksummed address, when the input parsed at all. */
   address: Address | null;
   /** First check that failed, or null when the address is an account. */
-  rejection: AccountBloxRejection | null;
+  rejection: AccountRejection | null;
   /** Human-readable reason, or null when the address is an account. */
   reason: string | null;
   /** What each check saw. A check not reached is left undefined. */
@@ -59,7 +59,7 @@ export interface AccountBloxInspection {
   };
 }
 
-const REJECTION_REASONS: Record<AccountBloxRejection, string> = {
+const REJECTION_REASONS: Record<AccountRejection, string> = {
   'invalid-address': 'not a valid address',
   'no-code': 'no contract code at this address (an EOA, or the wrong network)',
   'no-owner': 'owner() does not answer, so this is not an initialized account',
@@ -133,7 +133,7 @@ const SUPPORTS_INTERFACE_ABI = [
  * Inspect an address against the account gate and report what each check saw.
  *
  * Use this when you need to tell a user *why* an address was refused; use
- * {@link isAccountBlox} when a boolean is enough.
+ * {@link isAccount} when a boolean is enough.
  *
  * The checks run in cost order and stop at the first failure, so a bad address costs one
  * `eth_getCode` rather than five calls.
@@ -141,15 +141,15 @@ const SUPPORTS_INTERFACE_ABI = [
  * @param client Public client on the network the address is supposed to live on
  * @param address Address to inspect
  */
-export async function inspectAccountBlox(
+export async function inspectAccount(
   client: PublicClient,
   address: string
-): Promise<AccountBloxInspection> {
+): Promise<AccountInspection> {
   const reject = (
-    rejection: AccountBloxRejection,
-    checks: AccountBloxInspection['checks'],
+    rejection: AccountRejection,
+    checks: AccountInspection['checks'],
     resolved: Address | null
-  ): AccountBloxInspection => ({
+  ): AccountInspection => ({
     isAccount: false,
     address: resolved,
     rejection,
@@ -208,16 +208,16 @@ export async function inspectAccountBlox(
 }
 
 /**
- * True when the address is a governed account (an initialized `AccountBlox`-shaped
- * contract, including a `BasicAccount` clone), false for an EOA, an unrelated contract, an
- * uninitialized deployment, the official `BasicFactory`, or the experimental CopyBlox factory (no
- * `owner()`).
+ * True when the address is any loadable governed account (an initialized Account-pattern
+ * contract such as a `BasicAccount` clone), false for an EOA, an unrelated contract, an
+ * uninitialized deployment, the official `BasicFactory`, or the `CopyBlox` example factory (no
+ * `owner()`). The gate checks shape, not a specific template.
  *
  * @param client Public client on the network the address is supposed to live on
  * @param address Address to check
  */
-export async function isAccountBlox(client: PublicClient, address: string): Promise<boolean> {
-  return (await inspectAccountBlox(client, address)).isAccount;
+export async function isAccount(client: PublicClient, address: string): Promise<boolean> {
+  return (await inspectAccount(client, address)).isAccount;
 }
 
 export class AccountNotOwnedError extends Error {
@@ -238,13 +238,13 @@ export class AccountNotOwnedError extends Error {
 }
 
 export class NotAnAccountError extends Error {
-  readonly rejection: AccountBloxRejection;
-  readonly inspection: AccountBloxInspection;
+  readonly rejection: AccountRejection;
+  readonly inspection: AccountInspection;
 
-  constructor(inspection: AccountBloxInspection) {
+  constructor(inspection: AccountInspection) {
     super(`${inspection.address ?? 'address'} is not a Bloxchain account: ${inspection.reason}`);
     this.name = 'NotAnAccountError';
-    this.rejection = inspection.rejection as AccountBloxRejection;
+    this.rejection = inspection.rejection as AccountRejection;
     this.inspection = inspection;
   }
 }
@@ -267,7 +267,7 @@ export async function assertOwnedAccount(
   address: string,
   expectedOwner: Address
 ): Promise<Address> {
-  const inspection = await inspectAccountBlox(client, address);
+  const inspection = await inspectAccount(client, address);
   if (!inspection.isAccount || !inspection.address) {
     throw new NotAnAccountError(inspection);
   }

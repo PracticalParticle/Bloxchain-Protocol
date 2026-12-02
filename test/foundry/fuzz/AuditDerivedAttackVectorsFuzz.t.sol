@@ -48,8 +48,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
     function setUp() public override {
         super.setUp();
 
-        vm.deal(address(accountBlox), 100 ether);
-        mockERC20.mint(address(accountBlox), 1_000_000e18);
+        vm.deal(address(testAccount), 100 ether);
+        mockERC20.mint(address(testAccount), 1_000_000e18);
 
         paymentHelper = new PaymentTestHelper();
         vm.prank(owner);
@@ -83,8 +83,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
 
         // Sign for the RBAC batch handler
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR, // signed handler = RBAC batch
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -92,9 +92,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -116,7 +116,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
                 GUARD_CONFIG_BATCH_META_SELECTOR
             )
         );
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -127,8 +127,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         IGuardController.GuardConfigAction[] memory gActions = new IGuardController.GuardConfigAction[](0);
         bytes memory executionParams = GuardControllerDefinitions.guardConfigBatchExecutionParams(gActions);
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -136,9 +136,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -159,7 +159,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
                 ROLE_CONFIG_BATCH_META_SELECTOR
             )
         );
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -171,7 +171,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
      *      still reverts `MetaTxHandlerContractMismatch` when submitted via `roleConfigBatchRequestAndApprove`.
      */
     function testFuzz_Finding1_HandlerContractMismatchRejected(address wrongContract) public {
-        vm.assume(wrongContract != address(accountBlox));
+        vm.assume(wrongContract != address(testAccount));
         vm.assume(wrongContract != address(0));
 
         IRuntimeRBAC.RoleConfigAction[] memory actions = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -182,8 +182,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         });
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
 
-        EngineBlox.MetaTxParams memory metaTxParamsBad = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParamsBad = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -197,12 +197,12 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             abi.encodeWithSelector(
                 SharedValidation.MetaTxHandlerContractMismatch.selector,
                 wrongContract,
-                address(accountBlox)
+                address(testAccount)
             )
         );
-        accountBlox.generateUnsignedMetaTransactionForNew(
+        testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -212,17 +212,17 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         );
 
         // (B) Valid unsigned meta-tx + signature, then tamper params.handlerContract; submit through production wrapper
-        EngineBlox.MetaTxParams memory metaTxParamsGood = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParamsGood = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
             0,
             owner
         );
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -241,10 +241,10 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             abi.encodeWithSelector(
                 SharedValidation.MetaTxHandlerContractMismatch.selector,
                 wrongContract,
-                address(accountBlox)
+                address(testAccount)
             )
         );
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     // =========================================================================
@@ -272,8 +272,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         IRuntimeRBAC.RoleConfigAction[] memory actions = new IRuntimeRBAC.RoleConfigAction[](0);
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -281,9 +281,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -306,7 +306,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidPayment.selector));
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -321,8 +321,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         IGuardController.GuardConfigAction[] memory actions = new IGuardController.GuardConfigAction[](0);
         bytes memory executionParams = GuardControllerDefinitions.guardConfigBatchExecutionParams(actions);
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             GUARD_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -330,9 +330,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
@@ -349,7 +349,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidPayment.selector));
-        accountBlox.guardConfigBatchRequestAndApprove(metaTx);
+        testAccount.guardConfigBatchRequestAndApprove(metaTx);
     }
 
     /**
@@ -362,8 +362,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         IRuntimeRBAC.RoleConfigAction[] memory actions = new IRuntimeRBAC.RoleConfigAction[](0);
         bytes memory executionParams = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions));
 
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -371,9 +371,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             owner
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,
@@ -395,7 +395,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
         vm.prank(broadcaster);
         vm.expectRevert(abi.encodeWithSelector(SharedValidation.InvalidPayment.selector));
-        accountBlox.roleConfigBatchRequestAndApprove(metaTx);
+        testAccount.roleConfigBatchRequestAndApprove(metaTx);
     }
 
     // =========================================================================
@@ -477,16 +477,16 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
      *      arbitrary value.
      */
     function testFuzz_Finding7_OwnershipTransferSnapshotsCurrentRecovery() public {
-        address currentRecovery = accountBlox.getRecovery();
+        address currentRecovery = testAccount.getRecovery();
         assertEq(currentRecovery, recovery);
 
         // transferOwnershipRequest must be called by recovery
         vm.prank(recovery);
-        uint256 txId = accountBlox.transferOwnershipRequest();
+        uint256 txId = testAccount.transferOwnershipRequest();
 
         // Read the stored tx and decode executionParams to verify snapshot
         vm.prank(owner);
-        EngineBlox.TxRecord memory txRecord = accountBlox.getTransaction(txId);
+        EngineBlox.TxRecord memory txRecord = testAccount.getTransaction(txId);
         address snapshotRecovery = abi.decode(txRecord.params.executionParams, (address));
         assertEq(snapshotRecovery, recovery, "Snapshot must equal recovery at request time");
     }
@@ -507,11 +507,11 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
         // Request ownership transfer (creates pending tx — must be called by recovery)
         vm.prank(recovery);
-        accountBlox.transferOwnershipRequest();
+        testAccount.transferOwnershipRequest();
 
         // Build a recovery update meta-tx (should succeed despite pending ownership)
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             SecureOwnableDefinitions.UPDATE_RECOVERY_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
@@ -521,9 +521,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
         bytes memory recoveryExecutionParams = abi.encode(newRecovery);
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             owner,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             SecureOwnableDefinitions.RECOVERY_UPDATE,
@@ -538,8 +538,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
         // Should succeed — recovery rotation is not gated by pending ownership
         vm.prank(broadcaster);
-        accountBlox.updateRecoveryRequestAndApprove(metaTx);
-        assertEq(accountBlox.getRecovery(), newRecovery, "Recovery should be updated");
+        testAccount.updateRecoveryRequestAndApprove(metaTx);
+        assertEq(testAccount.getRecovery(), newRecovery, "Recovery should be updated");
     }
 
     // =========================================================================
@@ -582,11 +582,13 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
 
     /**
      * @dev Finding 14 (cancel path): after delist, cancellation must still succeed (no call to target).
+     *      Native-transfer destinations are open and ADD under NATIVE_TRANSFER_SELECTOR is refused,
+     *      so the row is seeded directly (a stale pre-change row) and then removed.
      */
     function testFuzz_Finding14_PendingTxAfterWhitelistDelist_CancelSucceeds() public {
         // Keep owner as msg.sender for all helper calls (expectRevert can interact poorly with one-shot prank)
         vm.startPrank(owner);
-        paymentHelper.whitelistTargetForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
+        paymentHelper.seedWhitelistRowForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
 
         uint256 txId = paymentHelper.requestTransaction(
             owner,
@@ -607,17 +609,65 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
     }
 
     /**
-     * @dev Finding 14 (approve path): after delist, delayed approval must revert on
-     *      `_validateTargetWhitelist` before any external execution.
+     * @dev Finding 14 (approve path): after delist of a gated key, delayed approval must revert
+     *      before any value leaves the account. Native-transfer destinations are not gated, so the
+     *      gated key here is the attached-payment recipient (`ATTACHED_PAYMENT_RECIPIENT_SELECTOR`).
      */
     function testFuzz_Finding14_PendingTxAfterWhitelistDelist_ApproveReverts() public {
+        address recipient = address(0xCAFE);
         vm.prank(owner);
-        paymentHelper.whitelistTargetForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
+        paymentHelper.whitelistTargetForTesting(recipient, EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR);
+
+        EngineBlox.PaymentDetails memory payment = EngineBlox.PaymentDetails({
+            recipient: recipient,
+            nativeTokenAmount: 1 ether,
+            erc20TokenAddress: address(0),
+            erc20TokenAmount: 0
+        });
+        vm.prank(owner);
+        uint256 txId = paymentHelper.requestTransactionWithPayment(
+            owner,
+            address(paymentHelper),
+            0,
+            100_000,
+            keccak256("NATIVE_TRANSFER"),
+            EngineBlox.NATIVE_TRANSFER_SELECTOR,
+            "",
+            payment
+        );
+
+        vm.prank(owner);
+        paymentHelper.removeTargetFromWhitelistForTesting(recipient, EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR);
+
+        vm.warp(block.timestamp + DEFAULT_TIMELOCK_PERIOD + 1);
+
+        uint256 balanceBefore = address(paymentHelper).balance;
+        vm.startPrank(owner);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SharedValidation.TargetNotWhitelisted.selector,
+                recipient,
+                EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR
+            )
+        );
+        paymentHelper.approveTransaction(txId);
+        vm.stopPrank();
+        assertEq(address(paymentHelper).balance, balanceBefore, "no value left the account");
+    }
+
+    /**
+     * @dev Finding 14 (native path): native-transfer destinations are open, so removing a stale
+     *      NATIVE_TRANSFER_SELECTOR row does not block approval of a pending native tx.
+     */
+    function testFuzz_Finding14_PendingNativeTxAfterStaleRowRemoved_ApproveSucceeds() public {
+        address payee = address(0xBEEF); // plain EOA: empty-calldata native call succeeds
+        vm.prank(owner);
+        paymentHelper.seedWhitelistRowForTesting(payee, EngineBlox.NATIVE_TRANSFER_SELECTOR);
 
         vm.prank(owner);
         uint256 txId = paymentHelper.requestTransaction(
             owner,
-            address(mockTarget),
+            payee,
             0,
             100_000,
             keccak256("NATIVE_TRANSFER"),
@@ -626,19 +676,13 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         );
 
         vm.prank(owner);
-        paymentHelper.removeTargetFromWhitelistForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
+        paymentHelper.removeTargetFromWhitelistForTesting(payee, EngineBlox.NATIVE_TRANSFER_SELECTOR);
 
         vm.warp(block.timestamp + DEFAULT_TIMELOCK_PERIOD + 1);
 
         vm.startPrank(owner);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                SharedValidation.TargetNotWhitelisted.selector,
-                address(mockTarget),
-                EngineBlox.NATIVE_TRANSFER_SELECTOR
-            )
-        );
         paymentHelper.approveTransaction(txId);
+        assertEq(uint8(paymentHelper.getTransaction(txId).status), uint8(EngineBlox.TxStatus.COMPLETED));
         vm.stopPrank();
     }
 
@@ -695,7 +739,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         bytes memory exec1 = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions1));
         EngineBlox.MetaTransaction memory metaTx1 = _createMetaTxForRoleConfig(owner, exec1, 1 hours);
         vm.prank(broadcaster);
-        uint256 txId1 = accountBlox.roleConfigBatchRequestAndApprove(metaTx1);
+        uint256 txId1 = testAccount.roleConfigBatchRequestAndApprove(metaTx1);
 
         // Second tx
         IRuntimeRBAC.RoleConfigAction[] memory actions2 = new IRuntimeRBAC.RoleConfigAction[](1);
@@ -707,7 +751,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         bytes memory exec2 = RuntimeRBACDefinitions.roleConfigBatchExecutionParams(abi.encode(actions2));
         EngineBlox.MetaTransaction memory metaTx2 = _createMetaTxForRoleConfig(owner, exec2, 1 hours);
         vm.prank(broadcaster);
-        uint256 txId2 = accountBlox.roleConfigBatchRequestAndApprove(metaTx2);
+        uint256 txId2 = testAccount.roleConfigBatchRequestAndApprove(metaTx2);
 
         assertEq(txId2, txId1 + 1, "Sequential txIds must differ by exactly 1");
     }
@@ -722,10 +766,7 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
      *      zero gas-limit requests are accepted.
      */
     function testFuzz_Finding29_ZeroGasLimitAcceptedInRequest() public {
-        // Request a transaction with gasLimit = 0
-        vm.prank(owner);
-        paymentHelper.whitelistTargetForTesting(address(mockTarget), EngineBlox.NATIVE_TRANSFER_SELECTOR);
-
+        // Request a transaction with gasLimit = 0 (native destination needs no whitelist entry)
         vm.prank(owner);
         uint256 txId = paymentHelper.requestTransaction(
             owner,
@@ -766,8 +807,8 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
         bytes memory executionParams,
         uint256 deadline
     ) internal returns (EngineBlox.MetaTransaction memory) {
-        EngineBlox.MetaTxParams memory metaTxParams = accountBlox.createMetaTxParams(
-            address(accountBlox),
+        EngineBlox.MetaTxParams memory metaTxParams = testAccount.createMetaTxParams(
+            address(testAccount),
             ROLE_CONFIG_BATCH_META_SELECTOR,
             EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             deadline,
@@ -775,9 +816,9 @@ contract AuditDerivedAttackVectorsFuzzTest is CommonBase {
             signer
         );
 
-        EngineBlox.MetaTransaction memory metaTx = accountBlox.generateUnsignedMetaTransactionForNew(
+        EngineBlox.MetaTransaction memory metaTx = testAccount.generateUnsignedMetaTransactionForNew(
             signer,
-            address(accountBlox),
+            address(testAccount),
             0,
             0,
             ROLE_CONFIG_BATCH_OPERATION_TYPE,

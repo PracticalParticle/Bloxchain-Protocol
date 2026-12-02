@@ -2,7 +2,7 @@
 
 # SimpleVault
 
-
+Teaching sample under contracts/examples/ — not a ready product; do not use on live networks.
 
 
 

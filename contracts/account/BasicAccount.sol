@@ -2,28 +2,26 @@
 pragma solidity 0.8.35;
 
 import "../core/pattern/Account.sol";
+import "../core/lib/EngineBlox.sol";
 import "../core/lib/utils/SharedValidation.sol";
 
 /**
  * @title BasicAccount
- * @dev Canonical account implementation built on the Account pattern
- *      (GuardController + RuntimeRBAC + SecureOwnable).
+ * @dev Canonical account on the Account pattern (GuardController + RuntimeRBAC + SecureOwnable).
  *
- * This is the source intended for a future mainnet declaration. It is the same engine as the
- * `AccountBlox` teaching template under `contracts/examples/templates/`, with production
- * timelock bounds:
- * - `MIN_TIME_LOCK_PERIOD` = 1 day (AccountBlox allows 1 second)
+ * Timelock bounds (enforced on `initialize` and every timelock update):
+ * - `MIN_TIME_LOCK_PERIOD` = 1 day
  * - `MAX_TIME_LOCK_PERIOD` = 90 days
  *
- * Both bounds are enforced on `initialize` and on every timelock update.
+ * Attached payment is not supported. Overrides:
+ * 1. `_requestTransactionWithPayment` reverts (`NotSupported`).
+ * 2. `_requestAndApproveTransaction` requires empty `PaymentDetails`.
+ * 3. `_addTargetToWhitelist` rejects `ATTACHED_PAYMENT_RECIPIENT` targets (removal still allowed).
+ *    `ERC20_TRANSFER` whitelist writes are unchanged. Payment-related schemas stay registered
+ *    for Account compatibility.
  *
- * The constructor disables initializers, so the deployed implementation can never be
- * initialized or taken over. Use it only as a clone source: `BasicFactory.cloneBlox` creates
- * an EIP-1167 clone (which copies runtime code, not storage) and initializes it in the same
- * transaction.
- *
- * This contract is not covered by the Nethermind core audit (NM_0828). No official deployment
- * of it is declared.
+ * Constructor disables initializers — use only as a clone source (`BasicFactory.cloneBlox`).
+ * Outside the Nethermind core audit scope; see `contracts/core/AUDIT.md`.
  *
  * @custom:security-contact security@particlecs.com
  */
@@ -57,6 +55,45 @@ contract BasicAccount is Account {
         _validateTimeLockBounds(timeLockPeriodSec);
         Account.initialize(initialOwner, broadcaster, recovery, timeLockPeriodSec, eventForwarder);
     }
+
+    // ============ ATTACHED PAYMENT DISABLED ============
+
+    /// @dev Rejects delayed requests that attach payment details.
+    function _requestTransactionWithPayment(
+        address,
+        address,
+        uint256,
+        uint256,
+        bytes32,
+        bytes4,
+        bytes memory,
+        EngineBlox.PaymentDetails memory
+    ) internal virtual override returns (EngineBlox.TxRecord memory) {
+        revert SharedValidation.NotSupported();
+    }
+
+    /// @dev Requires empty payment on every meta request-and-approve path.
+    function _requestAndApproveTransaction(
+        EngineBlox.MetaTransaction memory metaTx
+    ) internal virtual override returns (EngineBlox.TxRecord memory) {
+        SharedValidation.validateEmptyPayment(
+            metaTx.txRecord.payment.recipient,
+            metaTx.txRecord.payment.nativeTokenAmount,
+            metaTx.txRecord.payment.erc20TokenAddress,
+            metaTx.txRecord.payment.erc20TokenAmount
+        );
+        return super._requestAndApproveTransaction(metaTx);
+    }
+
+    /// @dev Rejects whitelist adds for attached-payment recipients; other selectors pass through.
+    function _addTargetToWhitelist(bytes4 functionSelector, address target) internal virtual override {
+        if (functionSelector == EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR) {
+            revert SharedValidation.NotSupported();
+        }
+        super._addTargetToWhitelist(functionSelector, target);
+    }
+
+    // ============ TIMELOCK BOUNDS ============
 
     /**
      * @dev Internal function to update the timelock period with validation

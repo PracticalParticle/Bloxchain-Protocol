@@ -90,7 +90,6 @@ From the protocol repo, run `npm run release:prepare` before publish (includes S
 |--------|---------|
 | `BasicFactory`, `BASIC_FACTORY_SELECTORS` | **Official mint** (BasicFactory → BasicAccount): `cloneBlox`, `cloneBloxDeterministic`, `predictClone`, `computeCloneAddress`, `isClone`, `implementation` |
 | `getOfficialBasicMint`, `OFFICIAL_MINT_CONTRACTS` | Shared CreateX catalog `BasicFactory` / `BasicAccount` from `official-deployed-addresses.json`; throws if missing or pending (no CopyBlox fallback) |
-| `DEVELOPER_TOOL_CONTRACTS` | Address-book keys for the Sepolia experimental CopyBlox / AccountBlox pair. No CopyBlox client in this package |
 | `SECURITY_FUNCTION_SELECTORS` | SecureOwnable function selectors (`FUNCTION_SELECTORS` in Solidity definitions) |
 | `RUNTIME_RBAC_FUNCTION_SELECTORS` / `GUARD_CONTROLLER_FUNCTION_SELECTORS` | Batch, timelock, payment, and execute selectors (see `types/meta-tx-signatures.ts`) |
 | `ENGINE_BLOX_META_TRANSACTION_PARAM` / `ENGINE_BLOX_META_TX_PARAMS` / `metaTxHandlerSignature` | Canonical MetaTransaction tuple strings and selector builders (aligned with `EngineBlox.sol`) |
@@ -152,9 +151,9 @@ const definitions = new Definitions(
 
 ## Minting an account (official path)
 
-The official mint is **`BasicFactory` → `BasicAccount`**. Sepolia **CopyBlox** /
-**AccountBlox** are an experimental pair (open factory, 1-second floor) and are
-**not** part of this SDK. Use `@bloxchain/contracts` artifacts if you need them.
+The official mint is **`BasicFactory` → `BasicAccount`**. The **CopyBlox** / **TestAccount**
+examples (open factory, 1-second floor) are **not** part of this SDK and have no official
+deployment; compile them from the Protocol repository if you need them for lab work.
 
 ```typescript
 import official from '@bloxchain/contracts/official-deployed-addresses.json' with { type: 'json' };
@@ -169,7 +168,6 @@ import {
 } from '@bloxchain/sdk';
 
 // Shared CreateX catalog — same BasicFactory address on every declared network.
-// The official pair. The Sepolia CopyBlox row is the experiment.
 const network = resolveOfficialNetwork(official, chain.id);
 const { factory: factoryAddress } = getOfficialBasicMint(network);
 const factory = new BasicFactory(
@@ -196,10 +194,10 @@ const guardController = new GuardController(publicClient, walletClient, predicte
 
 Known limits, documented in [Getting started](../../docs/getting-started.md#-provisioning-an-account-from-npm-alone):
 
-- **M-1, gas:** a mint uses ~16.14M gas but needs ~16.67M *available*; under the EIP-7825
-  cap (2^24) only a **direct EOA** call fits (~108k headroom). Smart-contract wallets, ERC-4337,
-  forwarders and multicalls are unsupported on cap-enforcing networks. Glamsterdam is expected
-  to relieve this where live; it is not fixed until then.
+- **Gas (dual regime):** Pass `basicFactorySendGasLimit(network)` into `BasicFactory`. Cap-era
+  nets use the shared catalog EIP-7825 `2^24` (M-1: only a **direct EOA** call fits).
+  Raised-tx-gas nets (e.g. Glamsterdam Sepolia) use a **network** `gas.BasicFactory`
+  overlay (often ≫ 16.7M). Pre-flight simulation uses the same gas as the send.
 - **I-1, networks:** Cancun-level EVM, with `EngineBlox`, the definition libraries,
   `BasicAccount` and `BasicFactory` at the same addresses on every network.
 

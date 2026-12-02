@@ -55,10 +55,24 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # GitHub release-asset CDN occasionally returns non-retryable HTTP 618 on
+      # foundryup's attestation download; one outer retry clears the flake.
       - name: Setup Foundry
+        id: foundry
+        continue-on-error: true
         uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
         with:
           version: v1.7.1
+        env:
+          FOUNDRYUP_MAX_RETRIES: "10"
+
+      - name: Setup Foundry (retry)
+        if: steps.foundry.outcome == 'failure'
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+        with:
+          version: v1.7.1
+        env:
+          FOUNDRYUP_MAX_RETRIES: "10"
 
       # The official address file is what integrators read. A malformed file, or one that
       # has picked up a lab chain, must fail here rather than reach npm.

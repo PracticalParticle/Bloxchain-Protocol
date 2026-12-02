@@ -20,6 +20,8 @@ import { runErrorUnwrapTests } from './error-unwrap-tests.ts';
 import { runInnerStatusTests } from './inner-status-tests.ts';
 import { runReaderAndDeadlineTests } from './reader-deadline-tests.ts';
 import { runAccountGateTests } from './account-gate-tests.ts';
+import { runProtocolVersionTests } from './protocol-version-tests.ts';
+import { runMintGasTests } from './mint-gas-tests.ts';
 import type { SurfaceTestResult } from './package-exports-tests.ts';
 
 type Suite = { key: string; title: string; run: () => Promise<SurfaceTestResult[]> };
@@ -31,6 +33,8 @@ const SUITES: Suite[] = [
   { key: 'errors', title: 'R4 / R5 — error unwrap and signer classification', run: runErrorUnwrapTests },
   { key: 'inner', title: 'R7 — inner transaction status', run: runInnerStatusTests },
   { key: 'gate', title: 'SPEC-2026-0130 R7 — account gate rejects the canonical factory', run: runAccountGateTests },
+  { key: 'version', title: 'Mixed-fleet protocol version (1.0.0 / 1.1.0)', run: runProtocolVersionTests },
+  { key: 'mintgas', title: 'SPEC-2026-0202 R6 — mint pre-flight runs at the send gas', run: runMintGasTests },
 ];
 
 function printUsage(): void {

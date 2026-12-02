@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fresh remote_evm test deployment: foundation libraries + AccountBlox + CopyBlox + BasicERC20.
+ * Fresh remote_evm test deployment: foundation libraries + TestAccount + CopyBlox + BasicERC20.
  *
  * Prerequisites:
  *   - Remote EVM running (e.g. Nethermind Docker on http://127.0.0.1:8545)
@@ -62,7 +62,7 @@ function main() {
   console.log(`Using env file: ${deployEnvFile}`);
 
   run(
-    'Foundation libraries + AccountBlox',
+    'Foundation libraries + TestAccount',
     'scripts/deployment/deploy-foundation-libraries.js'
   );
   run('CopyBlox example', 'scripts/deployment/deploy-example-copyblox.js');

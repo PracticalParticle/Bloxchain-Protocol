@@ -120,7 +120,7 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
         vm.assume(!paymentHelper.containsSystemMacroSelector(nonMacroSelector));
         vm.assume(nonMacroSelector != bytes4(0));
         
-        // Attempt to call address(this) with a non-macro selector via accountBlox
+        // Attempt to call address(this) with a non-macro selector via testAccount
         // This should be blocked by GuardController._validateNotInternalFunction
         bytes32 operationType = keccak256("TEST_OPERATION");
         
@@ -131,8 +131,8 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
                 nonMacroSelector
             )
         );
-        accountBlox.executeWithTimeLock(
-            address(accountBlox), // Target is address(this) for accountBlox
+        testAccount.executeWithTimeLock(
+            address(testAccount), // Target is address(this) for testAccount
             0,
             nonMacroSelector,
             "",
@@ -234,14 +234,10 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
     }
 
     /**
-     * @dev Test: System macro selectors cannot bypass whitelist (if applicable)
-     * 
-     * This verifies that system macro selectors still respect whitelist
-     * requirements for external targets (though they can target address(this))
-     * 
-     * Note: Whitelist enforcement is tested through payment helper which uses
-     * system macro selectors. The key security property is that whitelist
-     * is still checked for external targets even with system macros.
+     * @dev Test: System macro selectors and the whitelist
+     *
+     * `NATIVE_TRANSFER_SELECTOR` destinations are open (no whitelist row needed; ADD is refused),
+     * but the attached-payment recipient key is still enforced on the native macro path.
      */
     function testFuzz_SystemMacroSelectorsRespectWhitelist(
         address externalTarget,
@@ -249,9 +245,14 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
     ) public {
         vm.assume(externalTarget != address(0));
         vm.assume(externalTarget != address(paymentHelper));
-        vm.assume(externalTarget != address(accountBlox));
+        vm.assume(externalTarget != address(testAccount));
+        vm.assume(externalTarget != address(0x1234));
+        // Test 2 calls the destination with empty calldata: keep it a plain codeless account
+        vm.assume(externalTarget.code.length == 0);
+        assumeNotPrecompile(externalTarget);
+        assumeNotForgeAddress(externalTarget);
         
-        // Bound transfer amount so multiple test phases have sufficient balance (Test 1 and Test 3 each use transferAmount)
+        // Bound transfer amount so multiple test phases have sufficient balance (Test 1 and Test 2 each pay transferAmount)
         transferAmount = bound(transferAmount, 1, address(paymentHelper).balance / 2);
         
         bytes32 operationType = keccak256("NATIVE_TRANSFER");
@@ -302,7 +303,8 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
             }
         }
         
-        // Test 2: System macro selector targeting non-whitelisted external address - should fail
+        // Test 2: Native-transfer destinations are open - an external destination with no
+        // NATIVE_TRANSFER_SELECTOR whitelist row is accepted at request and approve.
         EngineBlox.PaymentDetails memory payment2 = EngineBlox.PaymentDetails({
             recipient: address(0x1234),
             nativeTokenAmount: transferAmount,
@@ -310,7 +312,7 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
             erc20TokenAmount: 0
         });
         vm.prank(owner);
-        try paymentHelper.requestTransactionWithPayment(
+        uint256 txId2 = paymentHelper.requestTransactionWithPayment(
             owner,
             externalTarget,
             0,
@@ -319,81 +321,47 @@ contract SystemMacroSelectorSecurityFuzzTest is CommonBase {
             systemMacroSelector,
             "",
             payment2
-        ) returns (uint256 txId2) {
-            // Advance time and attempt execution
-            advanceTime(paymentHelper.getTimeLockPeriodSec() + 1);
-            vm.prank(owner);
-            
-            // Should fail - external target not whitelisted
-            vm.expectRevert(
-                abi.encodeWithSelector(
-                    SharedValidation.TargetNotWhitelisted.selector,
-                    externalTarget,
-                    systemMacroSelector
-                )
-            );
-            paymentHelper.approveTransaction(txId2);
-        } catch (bytes memory reason) {
-            // Request might fail if target validation happens early
-            bytes4 errorSelector = bytes4(reason);
-            if (errorSelector == SharedValidation.NoPermission.selector) {
-                return; // Skip if permissions not set up
-            }
-            // If it's TargetNotWhitelisted at request time, that's also valid
-            if (errorSelector == SharedValidation.TargetNotWhitelisted.selector) {
-                return; // Expected behavior
-            }
-            assembly {
-                revert(add(reason, 0x20), mload(reason))
-            }
-        }
-        
-        // Test 3: System macro selector targeting whitelisted external address - should succeed
-        // First, whitelist the external target
+        );
+        advanceTime(paymentHelper.getTimeLockPeriodSec() + 1);
         vm.prank(owner);
+        paymentHelper.approveTransaction(txId2);
+        vm.prank(owner);
+        assertEq(
+            uint8(paymentHelper.getTransaction(txId2).status),
+            uint8(EngineBlox.TxStatus.COMPLETED),
+            "Native destination needs no whitelist row"
+        );
+
+        // Test 3: ADD under NATIVE_TRANSFER_SELECTOR is refused (destinations are not whitelist-gated)
+        vm.prank(owner);
+        vm.expectRevert(SharedValidation.NotSupported.selector);
         paymentHelper.whitelistTargetForTesting(externalTarget, systemMacroSelector);
-        
-        EngineBlox.PaymentDetails memory payment3 = EngineBlox.PaymentDetails({
-            recipient: address(0x1234),
+
+        // Test 4: The attached-payment recipient key is still enforced on the native macro path
+        EngineBlox.PaymentDetails memory payment4 = EngineBlox.PaymentDetails({
+            recipient: externalTarget,
             nativeTokenAmount: transferAmount,
             erc20TokenAddress: address(0),
             erc20TokenAmount: 0
         });
         vm.prank(owner);
-        try paymentHelper.requestTransactionWithPayment(
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                SharedValidation.TargetNotWhitelisted.selector,
+                externalTarget,
+                EngineBlox.ATTACHED_PAYMENT_RECIPIENT_SELECTOR
+            )
+        );
+        paymentHelper.requestTransactionWithPayment(
             owner,
-            externalTarget,
+            address(paymentHelper),
             0,
             0,
             operationType,
             systemMacroSelector,
             "",
-            payment3
-        ) returns (uint256 txId3) {
-            assertTrue(txId3 > 0, "Transaction should be created for whitelisted target");
-            // Advance time and execute
-            advanceTime(paymentHelper.getTimeLockPeriodSec() + 1);
-            vm.prank(owner);
-            
-            // Should succeed - external target is whitelisted
-            paymentHelper.approveTransaction(txId3);
-            vm.prank(owner);
-            EngineBlox.TxRecord memory result3 = paymentHelper.getTransaction(txId3);
-            assertEq(
-                uint8(result3.status),
-                uint8(EngineBlox.TxStatus.COMPLETED),
-                "System macro selector should work with whitelisted external target"
-            );
-        } catch (bytes memory reason) {
-            // Handle NoPermission - permissions may not be set up
-            bytes4 errorSelector = bytes4(reason);
-            if (errorSelector == SharedValidation.NoPermission.selector) {
-                return; // Skip if permissions not set up
-            }
-            assembly {
-                revert(add(reason, 0x20), mload(reason))
-            }
-        }
+            payment4
+        );
     }
 
 }

@@ -506,6 +506,17 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
     return this.executeReadContract<boolean>('initialized');
   }
 
+  /**
+   * @dev EIP-712 domain version this account verifies meta-transactions against.
+   *      Reads `protocolVersion()` when present. A missing selector / revert / empty string resolves to `"1.0.0"`.
+   *      Transport errors are rethrown.
+   * @return The protocol (domain) version string
+   */
+  async protocolVersion(): Promise<string> {
+    const { resolveProtocolVersion } = await import('../../utils/metaTx/protocolVersion.js');
+    return resolveProtocolVersion(this.client, this.contractAddress);
+  }
+
   // ============ SYSTEM ROLE QUERY FUNCTIONS ============
 
   /**

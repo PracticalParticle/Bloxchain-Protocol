@@ -12,8 +12,7 @@ export { default as GuardController } from './contracts/core/GuardController.js'
 // sender == initialOwner. Direct-EOA mint only under the EIP-7825 cap (M-1).
 // Operate the BasicAccount clone with the SecureOwnable / RuntimeRBAC / GuardController wrappers.
 // getOfficialBasicMint reads the shared CreateX catalog (format /2).
-// Sepolia CopyBlox / AccountBlox are an experiment and are not exported here.
-// Use @bloxchain/contracts artifacts on networks.sepolia.developerTools.
+// Example contracts (CopyBlox, TestAccount) have no client here and no official deployment.
 export { default as BasicFactory, BASIC_FACTORY_SELECTORS } from './contracts/factories/BasicFactory.js';
 export type {
   BasicCloneParams,
@@ -98,6 +97,17 @@ export {
 } from './utils/metaTx/metaTransaction.js';
 export type { MetaTxTypedData, MetaTxDeadlineDuration } from './utils/metaTx/metaTransaction.js';
 
+// Per-account EIP-712 domain version and request-and-approve txId policy
+// (`1.0.0` → predicted id; `1.1.0` → signed txId 0).
+export {
+  PROTOCOL_VERSION_LEGACY,
+  PROTOCOL_VERSION_CURRENT,
+  PROTOCOL_VERSION_ABI,
+  resolveProtocolVersion,
+  usesRequestAndApproveZeroTxId,
+  requestAndApproveTxIdFor
+} from './utils/metaTx/protocolVersion.js';
+
 export * from './utils/contract-errors.js';
 export {
   flowReadiness,
@@ -142,6 +152,7 @@ export {
   TX_STATUS_NAMES,
   txStatusName,
   readInnerOutcomes,
+  txIdFromReceipt,
   assertInnerSuccess,
   waitForTransactionAndAssertInner,
   InnerTransactionFailedError
@@ -157,18 +168,18 @@ export {
   supportsInterface,
 } from './utils/interface-ids.js';
 
-// The account shape gate: never adopt an address without it (SPEC-2026-0118 R3)
+// The account shape gate: never adopt an address without it
 export {
-  isAccountBlox,
-  inspectAccountBlox,
+  isAccount,
+  inspectAccount,
   assertOwnedAccount,
   isExpectedContractFailure,
   NotAnAccountError,
   AccountNotOwnedError,
 } from './utils/account-gate.js';
-export type { AccountBloxInspection, AccountBloxRejection } from './utils/account-gate.js';
+export type { AccountInspection, AccountRejection } from './utils/account-gate.js';
 
-// Gas envelope and the EIP-7825 per-transaction cap (SPEC-2026-0118 R4; M-1 limitation, SPEC-2026-0140)
+// Gas envelope and the EIP-7825 per-transaction cap (M-1 limitation)
 export {
   MAX_TX_GAS,
   GAS_ENVELOPE,
@@ -180,7 +191,7 @@ export {
   GasFloorNotMetError,
 } from './utils/gas.js';
 
-// official-deployed-addresses.json (SPEC-2026-0118 R2)
+// official-deployed-addresses.json
 export {
   OFFICIAL_ADDRESSES_FORMAT,
   resolveOfficialNetwork,
@@ -189,9 +200,7 @@ export {
   getOfficialBasicMint,
   basicFactorySendGasLimit,
   OFFICIAL_MINT_CONTRACTS,
-  DEVELOPER_TOOL_CONTRACTS,
   pendingOfficialContracts,
-  factorySupportsClonesOf,
   OfficialNetworkNotFoundError,
   OfficialContractNotDeclaredError,
   NetworkNotOfficialError,

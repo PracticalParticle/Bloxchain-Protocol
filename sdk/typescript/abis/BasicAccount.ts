@@ -1,5 +1,5 @@
 /**
- * BasicAccount contract ABI (SPEC-2026-0130 canonical source; no official deployment declared).
+ * BasicAccount contract ABI (canonical source; official addresses live in official-deployed-addresses.json).
  *
  * ```ts
  * import { basicAccountAbi } from '@bloxchain/sdk/abi/BasicAccount';
