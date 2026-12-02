@@ -205,10 +205,10 @@
     "bsc": {
       "chainId": 56,
       "status": "official",
-      "catalog": "createx-v1",
+      "catalog": "createx-v1.1.0",
       "explorer": "https://bscscan.com",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-10-08",
+      "mirroredAt": "2026-12-02",
       "notes": "CreateX same-address catalog."
     },
     "avalanche": {
