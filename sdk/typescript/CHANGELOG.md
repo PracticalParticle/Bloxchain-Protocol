@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-* **sdk:** rename AccountBlox to TestAccount and drop the developerTools path [SPEC-2026-0196] ([9556988](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/9556988f41523746d8c926a92f9273eac2538328))
+* **sdk:** rename AccountBlox to TestAccount and drop the developerTools path ([9556988](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/9556988f41523746d8c926a92f9273eac2538328))
 * **sdk:** resolve the EIP-712 domain per account for mixed fleets (L5a) ([c1f654a](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/c1f654a4a6877c929687aaa58aa87e16a7950d3a))
 
 

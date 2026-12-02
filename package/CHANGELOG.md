@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Features
 
-* **sdk:** rename AccountBlox to TestAccount and drop the developerTools path [SPEC-2026-0196] ([9556988](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/9556988f41523746d8c926a92f9273eac2538328))
+* **sdk:** rename AccountBlox to TestAccount and drop the developerTools path ([9556988](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/9556988f41523746d8c926a92f9273eac2538328))
 
 ## [1.4.0](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/contracts-v1.3.0...contracts-v1.4.0) (2026-11-05)
 
