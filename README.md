@@ -195,22 +195,22 @@ To use an account you already deployed with [bloxchain.app](https://bloxchain.ap
 
 ### Official CreateX catalog
 
-Integrators mint with **BasicFactory** → **BasicAccount**. CreateX salts and `bytecodeHash none` make the six infrastructure addresses **identical on every supported network** below. Machine-readable source (ships with `@bloxchain/contracts`): [`official-deployed-addresses.json`](./official-deployed-addresses.json) (format `bloxchain-official-addresses/2`).
+Integrators mint with **BasicFactory** → **BasicAccount**. Each supported network declares which CreateX catalog it uses in [`official-deployed-addresses.json`](./official-deployed-addresses.json) (format `bloxchain-official-addresses/2`, ships with `@bloxchain/contracts`). Addresses are identical across networks that share the same catalog id; they differ across catalog versions (current `createx-v1.1.0` vs archived `createx-v1`).
 
-Bloxchain supports **10 live networks** and **6 testnets**. The six infrastructure addresses are the same on every one of them.
+Bloxchain supports **10 live networks** and **6 testnets**. All networks in the tables below currently declare catalog **`createx-v1.1.0`**.
 
-### Shared catalog addresses
+### Shared catalog addresses (`createx-v1.1.0`)
 
-Same address on every network in the tables below. Explorer links use Ethereum mainnet.
+Same address on every network that declares `createx-v1.1.0` (all networks listed below). Explorer links use Ethereum mainnet.
 
 | Contract | Address |
 |----------|---------|
-| EngineBlox | [`0xb1fde79830ee7f748022922d07b3f19042ee6526`](https://etherscan.io/address/0xb1fde79830ee7f748022922d07b3f19042ee6526) |
-| SecureOwnableDefinitions | [`0xeb6ca70bb64d1f87bb708460868c9b19f6987ed6`](https://etherscan.io/address/0xeb6ca70bb64d1f87bb708460868c9b19f6987ed6) |
-| RuntimeRBACDefinitions | [`0x55ff61c065025e4a521532f1366981805230f988`](https://etherscan.io/address/0x55ff61c065025e4a521532f1366981805230f988) |
-| GuardControllerDefinitions | [`0x8e8f6c8a11161214fdf04c702981bcd8b78f2fe0`](https://etherscan.io/address/0x8e8f6c8a11161214fdf04c702981bcd8b78f2fe0) |
-| BasicAccount | [`0x234c0a76399456832a74fb29de3c78d13c22e182`](https://etherscan.io/address/0x234c0a76399456832a74fb29de3c78d13c22e182) |
-| BasicFactory | [`0x6b6e4fb86ab52728d983d1a316ad9d8b48513215`](https://etherscan.io/address/0x6b6e4fb86ab52728d983d1a316ad9d8b48513215) |
+| EngineBlox | [`0x3500b5A7B73d691b32Cec7BB7346DC16E78808a3`](https://etherscan.io/address/0x3500b5A7B73d691b32Cec7BB7346DC16E78808a3) |
+| SecureOwnableDefinitions | [`0x45Daf8A1ad56F9D6095Df38E562DDDcDBc2652e7`](https://etherscan.io/address/0x45Daf8A1ad56F9D6095Df38E562DDDcDBc2652e7) |
+| RuntimeRBACDefinitions | [`0xeBF95EA80E5A5576f49b1458bAbbe5694E01C895`](https://etherscan.io/address/0xeBF95EA80E5A5576f49b1458bAbbe5694E01C895) |
+| GuardControllerDefinitions | [`0xC3978841885f8C6f7B408B7264C63842d66D0b2C`](https://etherscan.io/address/0xC3978841885f8C6f7B408B7264C63842d66D0b2C) |
+| BasicAccount | [`0xcD82b509a099B69e612eBC8c20bBe9f900b17402`](https://etherscan.io/address/0xcD82b509a099B69e612eBC8c20bBe9f900b17402) |
+| BasicFactory | [`0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8`](https://etherscan.io/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8) |
 
 CreateX factory (called, never vendored): [`0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed`](https://github.com/pcaversaccio/createx).
 
@@ -229,7 +229,7 @@ CreateX factory (called, never vendored): [`0xba5Ed099633D3B313e4D5F7bdc1305d3c2
 | Robinhood | 4663 | [explorer.chain.robinhood.com](https://explorer.chain.robinhood.com) |
 | Monad | 143 | [monadscan.com](https://monadscan.com) |
 
-Polygon PoS mints need a higher gas limit than the other networks. `create-account` sends that mint with a gas limit of 20,000,000. The other networks use 16,777,216.
+Some networks need a higher mint gas limit than the catalog default (16,777,216). Per-network `sendWithGasLimit` values live in [`official-deployed-addresses.json`](./official-deployed-addresses.json) (for example Polygon PoS 20,000,000; Arbitrum One / Arbitrum Sepolia / Monad 25,000,000). `create-account` uses the declared limit for that network.
 
 ### Testnets
 
@@ -268,7 +268,7 @@ Programmable governance for secure blockchain execution — an open-source proto
 Typical sensitive work follows **request → on hold → review → approve or cancel**: during the hold the team can review and cancel; approve after the wait. Who may request, approve, or cancel, and what may run (including where funds can go), are set on the account. Pending or signed work under the account can be reviewed and stopped before it settles — by a wait, by who must sign or submit, or both; **not every action uses the same window**.
 
 **Can we deploy a governed account on mainnet?**
-Yes. BasicFactory and BasicAccount each keep their own address on all [10 live networks and 6 testnets](#official-createx-catalog), including Ethereum mainnet.
+Yes. On every [supported network](#official-createx-catalog) that declares the current catalog (`createx-v1.1.0`), BasicFactory and BasicAccount keep the shared addresses in the table above — including Ethereum mainnet. Confirm the network’s catalog in [`official-deployed-addresses.json`](./official-deployed-addresses.json).
 
 **What is bloxchain.app?**
 An optional hosted app for operating governed accounts in the browser. It follows the same on-chain rules as a self-hosted integration. See [docs.bloxchain.app](https://docs.bloxchain.app) and [Particle CS](https://particlecs.com/).

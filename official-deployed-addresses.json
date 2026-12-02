@@ -174,7 +174,15 @@
       "explorer": "https://arbiscan.io",
       "declaredIn": "README.md#official-createx-catalog",
       "mirroredAt": "2026-12-02",
-      "notes": "CreateX same-address catalog."
+      "notes": "CreateX same-address catalog. L1-posted gas floats near 2^24 — see gas.BasicFactory.",
+      "gas": {
+        "BasicFactory": {
+          "cloneBloxObserved": 16156346,
+          "sendWithGasLimit": 25000000,
+          "maxTxGas": 25000000,
+          "notes": "Arbitrum One is not EIP-7825-capped (block gasLimit ≫ 2^24). L1 posting cost is inside the gas limit, same stack as arbitrum-sepolia. DET mint gasUsed 16156346 under a 2^24 send; overlay 25M send/max for headroom."
+        }
+      }
     },
     "optimism": {
       "chainId": 10,
@@ -256,10 +264,10 @@
       "notes": "CreateX same-address catalog. Native gas is MON. Mainnet only.",
       "gas": {
         "BasicFactory": {
-          "cloneBloxObserved": 16777216,
+          "cloneBloxObserved": null,
           "sendWithGasLimit": 25000000,
           "maxTxGas": 25000000,
-          "notes": "Raised-tx-gas network overlay (send/max above EIP-7825 2^24). Shared catalog.contracts.BasicFactory.gas stays at the cap."
+          "notes": "Raised-tx-gas network overlay (send/max 25M). A mint under a 2^24 send saturated gasUsed==limit; cloneBloxObserved stays null until a receipt under the 25M envelope measures true gasUsed. Shared catalog.contracts.BasicFactory.gas stays at the EIP-7825 cap."
         }
       }
     }
