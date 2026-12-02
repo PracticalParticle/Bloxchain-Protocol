@@ -161,19 +161,19 @@
     "base": {
       "chainId": 8453,
       "status": "official",
-      "catalog": "createx-v1",
+      "catalog": "createx-v1.1.0",
       "explorer": "https://basescan.org",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-10-08",
+      "mirroredAt": "2026-12-02",
       "notes": "CreateX same-address catalog."
     },
     "arbitrum": {
       "chainId": 42161,
       "status": "official",
-      "catalog": "createx-v1",
+      "catalog": "createx-v1.1.0",
       "explorer": "https://arbiscan.io",
       "declaredIn": "README.md#official-createx-catalog",
-      "mirroredAt": "2026-10-08",
+      "mirroredAt": "2026-12-02",
       "notes": "CreateX same-address catalog."
     },
     "optimism": {
