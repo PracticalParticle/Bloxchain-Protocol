@@ -43,7 +43,8 @@ const SURFACE_FILES = [
 ];
 
 const SURFACE_DIRS = [
-  { dir: 'docs', exts: ['.md'], skip: ['docs/core', 'docs/examples'] },
+  // Entire docs tree (including docgen output under docs/core, docs/examples).
+  { dir: 'docs', exts: ['.md'], skip: [] },
   {
     dir: 'sdk/typescript',
     exts: ['.ts', '.tsx', '.md'],
