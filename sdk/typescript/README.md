@@ -14,7 +14,7 @@ The SDK mirrors the Nethermind-audited core protocol (`contracts/core/`). Pin an
 - **Node.js**: >= 18.0.0
 - **TypeScript**: 6.x (recommended)
 - **Peer dependency**: `viem` ^2.49.4 (required; align with SDK dependency, currently `2.50.x`)
-- **Optional peer**: `@bloxchain/contracts` ^1.0.0 (for Solidity/ABI alignment when building apps that use both)
+- **Optional peer**: `@bloxchain/contracts` ^2.0.0 (for Solidity/ABI alignment when building apps that use both)
 
 ## 🏗️ **Unique Architecture**
 
