@@ -22,11 +22,18 @@ Enforce who may act, where funds can go, and which actions must wait for review 
 
 ## Why Bloxchain
 
-Pick a path:
+- **Who may act** is a role on the account, not a key you hope stays safe. Requesting, approving, signing and submitting are separate steps you grant separately.
+- **Where funds can go** is an on-chain allowlist of **call targets** per function — not of transfer recipients. A call to an unlisted contract reverts, whatever was signed. Native transfers may name any non-zero payee; ERC-20 `transfer` is gated on the **token contract**, not the `to` encoded in the call.
+- **What must wait** is a time lock with a cancel window, set per account and enforced by the contract.
+
+The same rules hold for people, services and AI agents: an automated signer gets exactly the steps you grant it and nothing more.
+
+### Pick a path
 
 | I am… | Start here |
 |-------|------------|
 | Deploying a governed account | [Deploy a governed account](#deploy-a-governed-account) · [supported networks](#official-createx-catalog) |
+| Building from code, starting from nothing | [Your first governed action from code](https://docs.bloxchain.app/get-started/sdk-first-governed-action): mint, configure, one allowed and one rejected action |
 | Integrating from a product (TypeScript) | [Integrate with the SDK](#integrate-with-the-sdk) · [Getting started](./docs/getting-started.md) |
 | Building smart contracts (Solidity) | [What you can build](#what-you-can-build) · [`@bloxchain/contracts`](https://www.npmjs.com/package/@bloxchain/contracts) |
 | Reviewing security | [Nethermind report](./audits/nethermind/) · [AUDIT.md](./contracts/core/AUDIT.md) · [Architecture](#architecture) |
@@ -97,7 +104,7 @@ Full diagrams: [Architecture](./docs/bloxchain-architecture.md) · [State machin
 <details>
 <summary><strong>Named components and composition</strong></summary>
 
-**Composition:** EngineBlox → BaseStateMachine → optional SecureOwnable / RuntimeRBAC / GuardController → Account. Most apps use a subset. BasicFactory mints BasicAccount. Teaching samples (vaults, payments, tokens, Safe) under `contracts/examples/` sit below Account as learning evidence — not for live value.
+**Composition:** EngineBlox → BaseStateMachine → optional SecureOwnable / RuntimeRBAC / GuardController → Account.
 
 ```mermaid
 graph TB
@@ -133,17 +140,20 @@ The audited core (`contracts/core/`) is a **library architecture**, not a single
 
 Compose only what you need. The Account pattern wires ownership, roles, and execution controls. Most apps use a **subset**. See [Account pattern](./docs/account-pattern.md) and [State abstraction vs account abstraction](./docs/state-abstraction-vs-account-abstraction.md).
 
-| I want to build… | In plain terms | Path |
-|------------------|----------------|------|
-| Governed smart account / treasury | Full account stack with roles and execution rules | [`BasicAccount`](./contracts/account/BasicAccount.sol) · [`BasicFactory`](./contracts/factory/BasicFactory.sol) · `create-account` |
+Every row below runs on the same official **BasicAccount**, minted by **BasicFactory**. What differs is the roles, allowlists and time lock you configure.
 
-Live mint is **BasicFactory → BasicAccount** (or your own reviewed extension).
+| I want to build… | In plain terms | Guide |
+|------------------|----------------|-------|
+| Governed smart account | One account, separate owner, broadcaster and recovery | [`BasicAccount`](./contracts/account/BasicAccount.sol) · [`BasicFactory`](./contracts/factory/BasicFactory.sol) · `create-account` |
+| Team treasury | A requester proposes, an approver reviews, within the allowlists you configure | [Team treasury](https://docs.bloxchain.app/guides/team-treasury) |
+| Agent with bounded rights | An agent key signs requests in a narrow role; people approve and submit | [Approve with an agent's help](https://docs.bloxchain.app/guides/agent-assisted-requests) |
+| Governed calls to other contracts | The account calls only allowlisted contracts and functions | [Allowlisted contract calls](https://docs.bloxchain.app/guides/contract-calls) |
 
-For a deeper look at Protocol capabilities and use cases, see the educational samples under [`contracts/examples/`](./contracts/examples/) ([README](./contracts/examples/README.md)). They are teaching references for local and lab learning — **not** ready products, **outside** the Nethermind core audit, and **must not** be used to hold value on live networks.
+To learn the building blocks in isolation, see the teaching samples under [`contracts/examples/`](./contracts/examples/) ([README](./contracts/examples/README.md)): lab references only, outside the core audit, never for live value.
 
 ## Integrate with the SDK
 
-Pin exact versions. The catalog file ships in `@bloxchain/contracts`.
+Install the current major (**2**) of both packages and lock the versions you test. Major 2 matches today's official deployments (catalog `createx-v1.1.0`); an older major does not. The catalog file ships in `@bloxchain/contracts`.
 
 ```bash
 npm install @bloxchain/sdk @bloxchain/contracts viem
@@ -157,11 +167,13 @@ import {
   BasicFactory,
   SecureOwnable,
   resolveOfficialNetwork,
+  assertNetworkIsOfficial,
   getOfficialBasicMint,
   basicFactorySendGasLimit,
 } from '@bloxchain/sdk';
 
 const network = resolveOfficialNetwork(official, chainId);
+assertNetworkIsOfficial(network);
 const { factory: factoryAddress } = getOfficialBasicMint(network);
 
 const factory = new BasicFactory(
@@ -181,6 +193,7 @@ const minted = await factory.cloneBlox(
   { from: ownerAddress }, // must equal initialOwner
 );
 const account = factory.cloneAddressFromReceipt(await minted.wait());
+if (!account) throw new Error('no BloxCloned event in the mint receipt');
 
 const secureOwnable = new SecureOwnable(publicClient, walletClient, account, chain);
 await secureOwnable.owner();
@@ -189,7 +202,11 @@ await secureOwnable.getTimeLockPeriodSec();
 
 To use an account you already deployed with [bloxchain.app](https://bloxchain.app) or `npm run create-account`, skip the mint and pass that address to `SecureOwnable`.
 
-[Provisioning an account](./docs/getting-started.md#1-the-official-factory-basicfactory--basicaccount) (including the deterministic mint) · [Meta-transactions](./docs/meta-transactions.md) · [Examples](./docs/examples-basic.md)
+**A fresh account refuses everything.** Before the first governed call, whitelist the target (guard batch) **and** grant the roles their steps (role batch): a whitelist is not a permission. `flowReadiness` checks both in one read and names what is missing. Walkthrough: [Your first governed action from code](https://docs.bloxchain.app/get-started/sdk-first-governed-action) · reference: [Getting started §3](./docs/getting-started.md#3-first-governed-action-one-allowed-one-rejected) · runnable: `npm run provision:account`.
+
+> **Signed paths skip the time lock.** A meta-transaction that requests and approves in one signature executes immediately. Give an automated signer (agent or bot) a narrow role and a tight allowlist, or keep it on the time-locked path so a person can cancel.
+
+[Provisioning an account](./docs/getting-started.md#1-the-official-factory-basicfactory--basicaccount) (including the deterministic mint) · [Meta-transactions](./docs/meta-transactions.md) · [Examples](./docs/examples-basic.md) · [Five things the revert will teach you](./docs/five-things-the-revert-will-teach-you.md)
 
 ## Deployments
 
@@ -318,7 +335,7 @@ npm run verify:package-consumption   # packed @bloxchain/contracts installs with
 npm run validate:official-addresses  # schema-check the published address file
 npm run provision:account -- --offline   # reference provisioner, no chain needed
 npm run test:foundry
-npm run test:foundry:fuzz        # 37 suites, 309 tests — see test/foundry/docs/
+npm run test:foundry:fuzz        # fuzz and invariant suites, see test/foundry/docs/
 npm run test:e2e                 # SDK sanity on remote_evm
 npm run docgen
 ```
