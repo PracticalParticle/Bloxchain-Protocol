@@ -6,7 +6,7 @@ For a deeper explanation of the pattern itself, see the [Account Pattern doc](./
 
 ## 📋 **Prerequisites**
 
-- Node.js 18+
+- Node.js 18.20.5+ (package consumption; building this repository needs 22.12+)
 - TypeScript 5.3+ (JSON import attributes: `import ... with { type: 'json' }`)
 - npm or yarn
 - Basic knowledge of Ethereum and smart contracts
@@ -206,7 +206,8 @@ const result = await factory.cloneBlox(
 );
 
 const receipt = await result.wait();
-const account = factory.cloneAddressFromReceipt(receipt);
+const account = factory.cloneAddressFromReceipt(receipt); // Address | null
+if (!account) throw new Error('no BloxCloned event in the mint receipt');
 ```
 
 For an address you can compute before minting, use `cloneBloxDeterministic` with `predictClone`
@@ -597,35 +598,88 @@ const txApprove = await secureOwnable.transferOwnershipDelayedApproval(txId, {
 await publicClient.waitForTransactionReceipt({ hash: txApprove.hash });
 ```
 
-### 3. **Guarded Call via GuardController**
+### 3. **First governed action: one allowed, one rejected**
 
-Use the GuardController wrapper to execute a time‑locked call to a whitelisted target:
+A governed ERC-20 `transfer` on a `BasicAccount`, owner-signed and broadcaster-submitted
+(the request-and-approve meta-transaction path). It needs locks 2 and 3 from
+[§7](#7-the-three-locks): the token whitelisted for `transfer(address,uint256)`, and the
+OWNER / BROADCASTER grant pair on that selector. `npm run provision:account` sets both, or
+follow the step-by-step [public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action).
+
+**Probe before you send.** `flowReadiness` reads the schema, the whitelist and the grants in one
+call and names every missing row, so a half-configured account fails here instead of on chain:
 
 ```typescript
-import { EngineBlox } from '@bloxchain/sdk/lib/EngineBlox';
+import {
+  EngineBlox,
+  TxAction,
+  flowReadiness,
+  formatFlowReadiness,
+} from '@bloxchain/sdk';
 
-// Assume target is a whitelisted contract for a registered function selector
-const target = '0x...'; // e.g. ERC20 token
-const functionSelector = '0xa9059cbb' as `0x${string}`; // transfer(address,uint256)
-const params = '0x...' as `0x${string}`; // abi-encoded params
-
-const gasLimit = 300_000n;
-const operationType = EngineBlox.NATIVE_TRANSFER_OPERATION; // or custom op type
-
-const txResult = await guardController.executeWithTimeLock(
-  target,
-  0n,                    // value
-  functionSelector,
-  params,
-  gasLimit,
-  operationType,
-  { from: account.address },
-);
-
-console.log('Requested guarded execution tx hash:', txResult.hash);
+const readiness = await flowReadiness(guardController, {
+  selector: EngineBlox.ERC20_TRANSFER_SELECTOR,
+  targets: [tokenAddress],
+  roles: [
+    { role: EngineBlox.OWNER_ROLE, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
+    { role: EngineBlox.BROADCASTER_ROLE, actions: [TxAction.EXECUTE_META_REQUEST_AND_APPROVE] },
+  ],
+  accountAddress,
+});
+if (!readiness.open) throw new Error(formatFlowReadiness(readiness));
 ```
 
-(Approvals, cancellations, and meta‑tx flows use the same patterns as described in the component‑specific docs.)
+**Sign as the owner, submit as the broadcaster:**
+
+```typescript
+import { encodeFunctionData, erc20Abi, keccak256, toBytes, type Address, type Hex } from 'viem';
+import { MetaTransactionSigner, GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk';
+
+async function governedTransfer(token: Address, to: Address, amount: bigint) {
+  const calldata = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] });
+  const metaTxParams = await guardController.createMetaTxParams(
+    accountAddress,
+    GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+    TxAction.SIGN_META_REQUEST_AND_APPROVE,
+    3600n, // deadline is a duration in seconds; the contract adds block.timestamp
+    0n,
+    ownerAddress,
+  );
+  const unsigned = await guardController.generateUnsignedMetaTransactionForNew(
+    ownerAddress,
+    token,
+    0n,
+    300_000n,
+    keccak256(toBytes('ERC20_TRANSFER')),       // operation type of the built-in transfer schema
+    EngineBlox.ERC20_TRANSFER_SELECTOR,
+    `0x${calldata.slice(10)}` as Hex,           // arguments only, without the selector
+    metaTxParams,
+  );
+  const signed = await new MetaTransactionSigner(publicClient, ownerWallet, accountAddress, chain)
+    .signMetaTransactionWithWallet(unsigned);   // signs the contract's EIP-712 digest, never EIP-191
+  const asBroadcaster = new GuardController(publicClient, broadcasterWallet, accountAddress, chain);
+  return asBroadcaster.requestAndApproveExecution(signed, { from: broadcasterAddress });
+}
+
+await (await governedTransfer(tokenAddress, recipient, 1n)).wait();   // allowed
+await governedTransfer(otherToken, recipient, 1n);                     // reverts TargetNotWhitelisted
+```
+
+A mined receipt is not a result: read the record back and check its inner `TxStatus` is
+`COMPLETED` ([§8](#8-keep-provisioning-idempotent)). A signer with no grant is refused
+`NoPermission(signer)` the same way an unlisted token is refused `TargetNotWhitelisted`.
+
+> **No review window on this path.** Request-and-approve meta-transactions do **not** wait for
+> the time lock ([why](../WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies)).
+> Whoever holds the signing grant can move funds immediately, bounded only by the whitelist and
+> the broadcaster. Before you give that grant to an automated signer (an agent or a bot key),
+> keep its whitelist to the exact targets it needs, or route it through the time-locked path
+> (`executeWithTimeLock`, then approve after `releaseTime`) so a human can cancel.
+
+Approvals, cancellations and the time-locked path follow the component docs:
+[GuardController](./guard-controller.md) and [Meta-Transactions](./meta-transactions.md). Every
+revert on the way, with the batch that fixes it, is in
+[Five things the revert will teach you](./five-things-the-revert-will-teach-you.md).
 
 ---
 
