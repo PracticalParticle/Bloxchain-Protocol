@@ -622,7 +622,7 @@ import {
   flowReadiness,
   formatFlowReadiness,
 } from '@bloxchain/sdk';
-import type { Address, Hex } from 'viem';
+import type { Address } from 'viem';
 
 const tokenAddress = process.env.TOKEN_ADDRESS as Address | undefined; // must be whitelisted for transfer
 if (!tokenAddress) throw new Error('TOKEN_ADDRESS is required');
