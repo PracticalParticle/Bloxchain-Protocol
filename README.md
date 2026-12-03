@@ -23,7 +23,7 @@ Enforce who may act, where funds can go, and which actions must wait for review 
 ## Why Bloxchain
 
 - **Who may act** is a role on the account, not a key you hope stays safe. Requesting, approving, signing and submitting are separate steps you grant separately.
-- **Where funds can go** is an on-chain allowlist per function. A call to anything else reverts, whatever was signed.
+- **Where funds can go** is an on-chain allowlist of **call targets** per function — not of transfer recipients. A call to an unlisted contract reverts, whatever was signed. Native transfers may name any non-zero payee; ERC-20 `transfer` is gated on the **token contract**, not the `to` encoded in the call.
 - **What must wait** is a time lock with a cancel window, set per account and enforced by the contract.
 
 The same rules hold for people, services and AI agents: an automated signer gets exactly the steps you grant it and nothing more.
@@ -145,7 +145,7 @@ Every row below runs on the same official **BasicAccount**, minted by **BasicFac
 | I want to build… | In plain terms | Guide |
 |------------------|----------------|-------|
 | Governed smart account | One account, separate owner, broadcaster and recovery | [`BasicAccount`](./contracts/account/BasicAccount.sol) · [`BasicFactory`](./contracts/factory/BasicFactory.sol) · `create-account` |
-| Team treasury | A requester proposes, an approver reviews, only allowlisted recipients | [Team treasury](https://docs.bloxchain.app/guides/team-treasury) |
+| Team treasury | A requester proposes, an approver reviews, within the allowlists you configure | [Team treasury](https://docs.bloxchain.app/guides/team-treasury) |
 | Agent with bounded rights | An agent key signs requests in a narrow role; people approve and submit | [Approve with an agent's help](https://docs.bloxchain.app/guides/agent-assisted-requests) |
 | Governed calls to other contracts | The account calls only allowlisted contracts and functions | [Allowlisted contract calls](https://docs.bloxchain.app/guides/contract-calls) |
 
