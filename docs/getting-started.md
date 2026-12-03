@@ -604,12 +604,16 @@ A governed ERC-20 `transfer` on a `BasicAccount`, owner-signed and broadcaster-s
 (the request-and-approve meta-transaction path). It needs locks 2 and 3 from
 [§7](#7-the-three-locks): the token whitelisted for `transfer(address,uint256)`, and the
 OWNER / BROADCASTER grant pair on that selector.
+From a checkout of **this repository** (`git clone` → `npm install`),
 `npm run provision:account -- --account 0x... --token 0x...` sets both (without `--token`
-the whitelist is skipped; without `--account` the provisioner may pick the wrong clone), or
-follow the step-by-step [public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action).
+the whitelist is skipped; without `--account` the provisioner may pick the wrong clone).
+If you only installed the published npm packages, use the step-by-step
+[public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action) instead —
+`provision:account` is not shipped in those packages.
 
 **Probe before you send.** `flowReadiness` reads the schema, the whitelist and the grants in one
-call and names every missing row, so a half-configured account fails here instead of on chain:
+call and names every missing row, so a half-configured account fails here instead of on chain.
+Supply the allowlisted token first (same address you passed to the provisioner / guard batch):
 
 ```typescript
 import {
@@ -618,6 +622,10 @@ import {
   flowReadiness,
   formatFlowReadiness,
 } from '@bloxchain/sdk';
+import type { Address, Hex } from 'viem';
+
+const tokenAddress = process.env.TOKEN_ADDRESS as Address | undefined; // must be whitelisted for transfer
+if (!tokenAddress) throw new Error('TOKEN_ADDRESS is required');
 
 const readiness = await flowReadiness(guardController, {
   selector: EngineBlox.ERC20_TRANSFER_SELECTOR,
@@ -632,27 +640,38 @@ if (!readiness.open) throw new Error(formatFlowReadiness(readiness));
 ```
 
 **Sign as the owner, submit as the broadcaster.** Build each wallet the same way as
-[§2](#2-initialize-clients); the addresses must match the account's owner and broadcaster roles:
+[§2](#2-initialize-clients) (this example stays on `sepolia`); the addresses must match the
+account's owner and broadcaster roles:
 
 ```typescript
 import { createWalletClient, encodeFunctionData, erc20Abi, http, keccak256, toBytes, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { sepolia } from 'viem/chains';
 import { MetaTransactionSigner, GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk';
 
-const ownerAccount = privateKeyToAccount(process.env.OWNER_PRIVATE_KEY!);
-const broadcasterAccount = privateKeyToAccount(process.env.BROADCASTER_PRIVATE_KEY!);
+const ownerKey = process.env.OWNER_PRIVATE_KEY;
+const broadcasterKey = process.env.BROADCASTER_PRIVATE_KEY;
+if (!ownerKey) throw new Error('OWNER_PRIVATE_KEY is required');
+if (!broadcasterKey) throw new Error('BROADCASTER_PRIVATE_KEY is required');
+
+const ownerAccount = privateKeyToAccount(ownerKey as Hex);
+const broadcasterAccount = privateKeyToAccount(broadcasterKey as Hex);
 const ownerAddress = ownerAccount.address;
 const broadcasterAddress = broadcasterAccount.address;
 const ownerWallet = createWalletClient({
   account: ownerAccount,
-  chain,
+  chain: sepolia,
   transport: http(rpcUrl),
 });
 const broadcasterWallet = createWalletClient({
   account: broadcasterAccount,
-  chain,
+  chain: sepolia,
   transport: http(rpcUrl),
 });
+
+const recipient = (process.env.RECIPIENT_ADDRESS as Address | undefined) ?? broadcasterAddress;
+const otherToken = process.env.OTHER_TOKEN_ADDRESS as Address | undefined; // nonzero, not on the whitelist
+if (!otherToken) throw new Error('OTHER_TOKEN_ADDRESS is required');
 
 async function governedTransfer(token: Address, to: Address, amount: bigint) {
   const calldata = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] });
@@ -674,23 +693,26 @@ async function governedTransfer(token: Address, to: Address, amount: bigint) {
     `0x${calldata.slice(10)}` as Hex,           // arguments only, without the selector
     metaTxParams,
   );
-  const signed = await new MetaTransactionSigner(publicClient, ownerWallet, accountAddress, chain)
+  const signed = await new MetaTransactionSigner(publicClient, ownerWallet, accountAddress, sepolia)
     .signMetaTransactionWithWallet(unsigned);   // signs the contract's EIP-712 digest, never EIP-191
-  const asBroadcaster = new GuardController(publicClient, broadcasterWallet, accountAddress, chain);
+  const asBroadcaster = new GuardController(publicClient, broadcasterWallet, accountAddress, sepolia);
   return asBroadcaster.requestAndApproveExecution(signed, { from: broadcasterAddress });
 }
 
 const allowed = await governedTransfer(tokenAddress, recipient, 1n);
-await guardController.waitForTransactionAndAssertInner(allowed); // throws if the inner record is FAILED
+await guardController.waitForTransactionAndAssertInner(allowed); // throws if any inner record is FAILED
 await governedTransfer(otherToken, recipient, 1n);               // reverts TargetNotWhitelisted
 ```
 
-A mined outer receipt is not a result: `waitForTransactionAndAssertInner` requires the inner
-`TxStatus` to be `COMPLETED` ([§8](#8-keep-provisioning-idempotent)). That status means the
-target call did not revert — for ERC-20 `transfer`, also check the returndata (or a balance /
-`Transfer` event) before treating tokens as moved; a token that returns `false` without
-reverting can still leave a `COMPLETED` record. A signer with no grant is refused
-`NoPermission(signer)` the same way an unlisted token is refused `TargetNotWhitelisted`.
+A mined outer receipt is not a result. `waitForTransactionAndAssertInner` throws when an
+inner record is `FAILED` (or when the outer receipt reverts); it does **not** require a
+`COMPLETED` record — a receipt with no terminal workflow logs also passes
+([§8](#8-keep-provisioning-idempotent)). To require success, call `readInnerOutcomes` on the
+receipt and check that at least one outcome is `COMPLETED`. That status means the target call
+did not revert — for ERC-20 `transfer`, also check the returndata (or a balance / `Transfer`
+event) before treating tokens as moved; a token that returns `false` without reverting can
+still leave a `COMPLETED` record. A signer with no grant is refused `NoPermission(signer)` the
+same way an unlisted token is refused `TargetNotWhitelisted`.
 
 > **No review window on this path.** Request-and-approve meta-transactions do **not** wait for
 > the time lock ([why](../WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies)).
