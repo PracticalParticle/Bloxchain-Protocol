@@ -64,7 +64,7 @@
   "devDependencies": {
     "@types/node": "26.6.11",
     "typescript": "6.0.2",
-    "viem": "2.58.7"
+    "viem": "2.58.8"
   },
   "peerDependencies": {
     "@bloxchain/contracts": "^2.0.0",
