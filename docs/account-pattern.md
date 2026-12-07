@@ -149,7 +149,7 @@ outside the Nethermind core audit; compile and deploy your own copy for lab work
 | Finding the accounts of an owner | `predictClone` over `index = 0, 1, 2, …` + `isClone`, or `BloxCloned` logs |
 | Governance on the factory | None: no owner, roles, timelock or whitelist. Another account is another mint from the same factory |
 
-Send the clone with gas limit `16777216` (the EIP-7825 cap). Measured: `cloneBlox` 16,137,707 gas used, `cloneBloxDeterministic` 16,140,930 gas used,
+Send the clone with the network's catalog limit (`basicFactorySendGasLimit(network)`, which `BasicFactory.fromOfficialNetwork` applies): `16777216` (the EIP-7825 cap) on cap-era networks, more where the network raises the per-transaction limit (one testnet's mint uses ~76.7M). Measured on a cap-era chain: `cloneBlox` 16,137,707 gas used, `cloneBloxDeterministic` 16,140,930 gas used,
 factory runtime 1,960 bytes.
 
 **Known limitation: gas (M-1).** Gas *used* is not the limit a sender needs. `initialize`

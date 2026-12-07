@@ -4,7 +4,8 @@ import { IBaseStateMachine } from '../../interfaces/base.state.machine.index.js'
 import { TxRecord, MetaTransaction, MetaTxParams } from '../../interfaces/lib.index.js';
 import { TxAction } from '../../types/lib.index.js';
 import { FunctionSchema } from '../../types/definition.index.js';
-import { handleViemError } from '../../utils/viem-error-handler.js';
+import { handleViemError, enhanceViemError } from '../../utils/viem-error-handler.js';
+import { GAS_ENVELOPE, withOuterHeadroom } from '../../utils/gas.js';
 import type { MetaTxDeadlineDuration } from '../../utils/metaTx/metaTransaction.js';
 import {
   assertInnerSuccess,
@@ -195,6 +196,27 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
         writeContractParams.gas = gasLimit;
       }
 
+      // Outer headroom over a meta-transaction's signed inner gasLimit (see TransactionOptions.outerGas).
+      const outerGasMode = options.outerGas ?? 'warn';
+      const innerGasLimit = BaseStateMachine.innerGasLimitOf(args);
+      if (outerGasMode !== 'off' && innerGasLimit !== undefined && innerGasLimit > 0n) {
+        const minimum = withOuterHeadroom(innerGasLimit);
+        if (outerGasMode === 'floor') {
+          const floor = minimum + GAS_ENVELOPE.perPath.requestAndApprove.base;
+          if (writeContractParams.gas === undefined || writeContractParams.gas < floor) {
+            writeContractParams.gas = floor;
+          }
+        } else if (writeContractParams.gas !== undefined && writeContractParams.gas < minimum) {
+          // eslint-disable-next-line no-console
+          console.warn(
+            `[BaseStateMachine] ${functionName}: outer gas ${writeContractParams.gas.toString()} is below ` +
+              `${minimum.toString()} (inner gasLimit ${innerGasLimit.toString()} x 64/63 + engine work). ` +
+              'The inner call can run out of gas and be recorded FAILED inside a successful transaction. ' +
+              "Send withOuterHeadroom(gasLimit) or more, or pass outerGas: 'floor'."
+          );
+        }
+      }
+
       // Add gas price override for write only (EIP-1559); viem rejects mixing gasPrice with maxFeePerGas.
       if (options.gasPrice !== undefined && options.gasPrice !== '') {
         const raw = options.gasPrice;
@@ -216,6 +238,12 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
 
       const hash = await this.walletClient!.writeContract(writeContractParams);
 
+      if (options.assertInner) {
+        return {
+          hash,
+          wait: () => this.waitForTransactionAndAssertInner(hash)
+        };
+      }
       return {
         hash,
         wait: () => this.client.waitForTransactionReceipt({ hash })
@@ -226,6 +254,17 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
       // TypeScript doesn't recognize Promise<never> in control flow, so we explicitly throw
       throw await handleViemError(error, this.abi);
     }
+  }
+
+  /** The signed inner `gasLimit` of the first meta-transaction argument, if any. */
+  private static innerGasLimitOf(args: readonly unknown[]): bigint | undefined {
+    for (const arg of args) {
+      const gasLimit = (arg as { txRecord?: { params?: { gasLimit?: unknown } } } | null)?.txRecord?.params
+        ?.gasLimit;
+      if (typeof gasLimit === 'bigint') return gasLimit;
+      if (typeof gasLimit === 'number' && Number.isSafeInteger(gasLimit)) return BigInt(gasLimit);
+    }
+    return undefined;
   }
 
   /**
@@ -260,24 +299,10 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
 
     return result as T;
     } catch (error: any) {
-      // Try to decode the error if it's a contract revert
-      if (error.data || error.cause?.data) {
-        const errorData = error.data || error.cause?.data;
-        if (errorData && typeof errorData === 'string' && errorData.startsWith('0x')) {
-          try {
-            const { decodeErrorResult } = await import('viem');
-            const decoded = decodeErrorResult({
-              abi: this.abi,
-              data: errorData as `0x${string}`
-            });
-            throw new Error(`${decoded.errorName}(${JSON.stringify(decoded.args)})`);
-          } catch (decodeError) {
-            // If decoding fails, throw the original error
-            throw error;
-          }
-        }
-      }
-      throw error;
+      // Same decoding as the write path: the wrapper ABI plus every protocol error, so a
+      // role-gated view refusing with `NoPermission(0x0)` says so. The original viem error is
+      // kept as `cause` / `originalError`.
+      throw await enhanceViemError(error, this.abi);
     }
   }
 

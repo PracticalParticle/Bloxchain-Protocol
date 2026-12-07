@@ -318,7 +318,9 @@ directly, but it counts toward the outer transaction's limit.
 `BasicFactory` mint *uses* ~16.14M but needs ~16.67M *available* (63/64 forwarding inside
 `initialize`), so under the cap only a **direct EOA call** fits. Do not route the mint through
 a Safe, an ERC-4337 account, a forwarder or a multicall on a cap-enforcing network, and do not
-derive the limit from gas used: send `16777216`, which the SDK `BasicFactory` does by default.
+derive the limit from gas used: send the network's catalog limit (`16777216` on cap-era networks,
+more where the network raises the per-transaction limit), which `BasicFactory.fromOfficialNetwork`
+does by default.
 See [Getting Started](./getting-started.md#5-known-limitation-the-mint-fits-the-cap-only-as-a-direct-eoa-call-m-1).
 
 ---

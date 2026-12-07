@@ -72,10 +72,12 @@ gate therefore rejects it at the owner check.
 
 Per-mint cost is the implementation's `initialize` (Account pattern) plus the clone and
 one lineage write; the deterministic path adds one salt hash and the `CREATE2` address
-check. Against `BasicAccount` both sit under the public per-transaction cap of
-2^24 = 16,777,216 (EIP-7825); `test/foundry/unit/BasicFactory.t.sol` records the numbers.
-Send either mint with an explicit gas limit of `16777216`, never a bare estimate. See
-`docs/getting-started.md`.
+check. On networks that enforce the EIP-7825 per-transaction cap (2^24 = 16,777,216),
+both fit under it against `BasicAccount`; `test/foundry/unit/BasicFactory.t.sol` records
+the numbers. Networks that reprice gas or raise the per-transaction limit can need far more
+(one testnet measures ~76.7M). Send either mint with the network's explicit limit from
+`official-deployed-addresses.json` (`gas.BasicFactory.sendWithGasLimit`, or `16777216`
+where the network publishes none), never a bare estimate. See `docs/getting-started.md`.
 
 ## Status
 
@@ -131,7 +133,8 @@ function cloneBlox(address initialOwner, address broadcaster, address recovery, 
 Reverts `RestrictedOwner(msg.sender, initialOwner)` unless the caller is the owner.
      Nonce path (`CREATE`): each call yields a new address. Registration happens before
      initialize so the clone can forward events during its own initialize; a failed
-     initialize reverts the registration. Send with gas limit `16777216`.
+     initialize reverts the registration. Send with the network's catalog gas limit
+     (`sendWithGasLimit`; `16777216` where none is published).
 
 **Parameters:**
 - `` (): The initial owner address for the clone; must be &#x60;msg.sender&#x60;
@@ -155,7 +158,8 @@ function cloneBloxDeterministic(address initialOwner, address broadcaster, addre
      is the owner. The address binds `msg.sender`, so a different sender (relayer, other
      wallet) derives a different address. Reverts `ItemAlreadyExists` when the address
      already holds code (a repeat on this chain). A failed initialize reverts the code and
-     the lineage, so the address stays free. Send with gas limit `16777216`.
+     the lineage, so the address stays free. Send with the network's catalog gas limit
+     (`sendWithGasLimit`; `16777216` where none is published).
 
 **Parameters:**
 - `` (): The initial owner address for the clone (part of the address); must be &#x60;msg.sender&#x60;

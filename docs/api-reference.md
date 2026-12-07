@@ -202,6 +202,10 @@ no client in `@bloxchain/sdk` and no official deployment.
 ### **BasicFactory**
 
 ```typescript
+// Default: factory address and the network's mint gas limit from the catalog
+BasicFactory.fromOfficialNetwork(client: PublicClient, walletClient: WalletClient | undefined, network: ResolvedOfficialNetwork, chain: Chain)
+
+// Manual: you supply the address and the limit
 new BasicFactory(client: PublicClient, walletClient: WalletClient | undefined, factoryAddress: Address, chain: Chain, sendGasLimit?: bigint)
 ```
 
@@ -215,8 +219,12 @@ new BasicFactory(client: PublicClient, walletClient: WalletClient | undefined, f
 | `implementation()` / `isClone(address)` | The pin, and lineage of this factory only |
 
 Both mints throw before any RPC call when `options.from !== params.initialOwner`. Gas is
-`options.gas` when set, otherwise the constructor `sendGasLimit` (`basicFactorySendGasLimit(network)`),
-otherwise `16777216`. **Known limitation (M-1):** the mint fits
+`options.gas` when set, otherwise the constructor `sendGasLimit` (what `fromOfficialNetwork` passes:
+`basicFactorySendGasLimit(network)`), otherwise `16777216`. Networks that raise the per-transaction
+gas limit publish far more than `2^24` (one testnet's mint uses ~76.7M), so build the client with
+`fromOfficialNetwork` unless you have a reason not to; `factory.sendGasLimit` shows what it will send.
+A failed initialize surfaces as `OperationFailed()`; the wrapper names it and lists the usual causes
+(send limit too low, an RPC whose `eth_call` gas cap is below the send limit, timelock out of range). **Known limitation (M-1):** the mint fits
 the EIP-7825 cap only as a **direct EOA call** (about 16.67M needed against 2^24); contract
 callers (smart-contract wallets, ERC-4337, forwarders, multicalls) are unsupported on
 cap-enforcing networks until relief such as Glamsterdam is live. See
@@ -229,7 +237,7 @@ pointed at the clone address; its ABI is `basicAccountAbi`.
 
 | Export | Purpose |
 |--------|---------|
-| `getOfficialBasicMint(network)` | `{ factory, implementation }` from the shared CreateX catalog. Throws `OfficialContractNotDeclaredError` when either is missing or pending; never falls back to CopyBlox |
+| `getOfficialBasicMint(network)` | `{ factory, implementation, sendGasLimit }` from the shared CreateX catalog. Throws `OfficialContractNotDeclaredError` when either is missing or pending; never falls back to CopyBlox |
 | `basicFactorySendGasLimit(network)` | `BasicFactory.gas.sendWithGasLimit` for that network, or `16777216` when the row has none. Pass it as the factory's `sendGasLimit` |
 | `OFFICIAL_MINT_CONTRACTS` | `{ factory: 'BasicFactory', implementation: 'BasicAccount' }` |
 | `getOfficialAddress(network, name)` | Any one declared row; throws rather than returning null |
@@ -280,6 +288,19 @@ import {
 | `buildTypedDataMessage(metaTx)` | The EIP-712 message object |
 | `buildMetaTxTypedData(metaTx, verifyingContract, chainId?)` | Domain + types + primaryType + message in one call |
 | `metaTxDeadlineFor(client, ttlSeconds)` | Duration to pass as `deadline` (see below) |
+| `withMetaTxNonce(unsigned, nonce, verifyingContract, domainVersion?)` | Re-target an unsigned meta-tx at an explicit signer nonce; recomputes the EIP-712 digest |
+| `waitForSignerNonce(client, account, signer, atLeast, opts?)` | Poll `getSignerNonce` until it reaches `atLeast` |
+
+### Signer nonces are per signer and strictly sequential
+
+The engine accepts a meta-transaction only when its `nonce` equals the signer's current
+on-chain nonce, and the account's generator always stamps that current value. To sign step 2 of
+a setup before step 1 is mined, pass `{ nonce: current + 1n }` to
+`MetaTransactionSigner.createUnsignedMetaTransactionForNew` / `ForExisting` (or the
+`createSigned*` variants, or call `signer.withNonce(unsigned, n)`); submit them in nonce order.
+Any signature that consumes a nonce first kills every other signature at that nonce, so parallel
+workers need **different signers** (one nonce lane each), not shared ones. Between sequential steps
+on a load-balanced RPC, `waitForSignerNonce` stops a lagging node from handing out a stale nonce.
 
 ### `deadline` is a duration
 
@@ -306,11 +327,17 @@ const receipt = await account.waitForTransactionAndAssertInner(res);
 | `assertInnerSuccess(receipt, opts)` | Throw `InnerTransactionFailedError` if a record is `FAILED` |
 | `readInnerOutcomes(receipt, opts)` | Non-throwing: every terminal record, failures decoded |
 | `waitForTransactionAndAssertInner(client, hash, opts)` | Wait, then assert |
+| `explainTransaction(client, hash, opts?)` | By hash: `reverted` (outer revert replayed against the parent block and decoded), `inner-failed` (records written `FAILED`), or `success` |
 | `ENGINE_BLOX_EVENTS_ABI` | `TransactionEvent` / `TxExecutionResult` — declared on the library, so absent from a Blox's own ABI |
 | `TX_STATUS_NAMES`, `txStatusName(status)` | Name a `TxStatus` value |
 
 Options: `address` (scope to one Blox), `abi` (decode the inner revert — pass the
 **target's** ABI or `ALL_ERROR_ABI`), `failOnCancelled` (off by default).
+
+Or let the write do it: `{ assertInner: true }` in the write's options makes `result.wait()` throw
+`InnerTransactionFailedError` on a `FAILED` record. Use it on every governed write and config batch
+whose failure you would not inspect yourself. It stays off by default so a deliberate refusal can be
+mined and read.
 
 ## 🧪 **Simulation, gas estimation, and `MAX_TX_GAS`**
 
@@ -345,6 +372,44 @@ counts toward the outer transaction's limit.
 For the account mint, gas **used** (~16.14M) is not the limit a sender needs (~16.67M,
 because of 63/64 forwarding inside `initialize`). Under the cap only a direct EOA call to
 `BasicFactory` fits; see the M-1 note under [Factories](#-factories-basicfactory).
+
+### Sizing governed writes and config batches
+
+`GAS_ENVELOPE.guardConfigBatch` (1M) and `roleConfigBatch` (2M) fit a **one-action** guard batch
+and a one-to-three-action role batch on a cap-era network. They are not sizing rules. Size per
+action, scale for the network, and give the outer transaction headroom over the signed inner
+`gasLimit`:
+
+```typescript
+import { batchGas, withOuterHeadroom, maxActionsPerBatch } from '@bloxchain/sdk';
+
+const inner = batchGas('roleConfig', actions.length, { network }); // sign this as gasLimit
+// ... build and sign the role batch with gasLimit: inner ...
+await rbac.roleConfigBatchRequestAndApprove(metaTx, {
+  from: broadcaster,
+  gas: withOuterHeadroom(inner), // inner x 64/63 + engine bookkeeping
+  assertInner: true,
+});
+```
+
+| Export | Use |
+|--------|-----|
+| `batchGas(path, actions, { network?, scale?, cap? })` | Inner `gasLimit` for a batch: `(base + actions x perAction) x scale`. Throws `MaxTxGasExceededError` when it does not fit one transaction |
+| `maxActionsPerBatch(path, opts)` | Largest batch that fits the network cap with headroom; chunk bigger ones |
+| `withOuterHeadroom(innerGasLimit)` | Outer `gas` so the inner call can receive its full limit (EIP-150 63/64) |
+| `governedWriteGas(path, innerGasLimit, opts)` | Outer `gas` for a single governed call (`requestAndApprove`, `timeLockRequest`, `approveOrCancel`) |
+| `networkGasScale(network)` | How much a network reprices protocol work: its catalog mint measurement over the cap-era mint. No chain-id branches |
+| `networkMaxTxGas(network)` | The network's declared per-transaction cap, else `2^24` |
+| `GAS_ENVELOPE.perPath` | The cap-era `base` / `perAction` figures behind `batchGas` |
+
+Cap-era measurements behind the figures: a six-action guard batch ~2.9M, an eight-action role
+batch ~3.4M. On a network whose mint costs ~4.8x the cap-era figure, the same batches cost
+roughly 4-5x as much; `networkGasScale` reads that ratio from the catalog.
+
+Meta-transaction writes also check the outer gas against the signed inner `gasLimit`
+(`TransactionOptions.outerGas`): `'warn'` (default) logs when an explicit `gas` would starve the
+inner call; `'floor'` raises it (or replaces the node estimate) to `withOuterHeadroom(gasLimit)`
+plus engine work; `'off'` skips the check.
 
 ## 🧭 **Configuration Helpers**
 
@@ -421,6 +486,41 @@ const data = encodeAddFunctionToRole(publicClient, rbacDefinitions, MANAGER_ROLE
 `encodeAddFunctionToRole` also accepts an **omitted** `handlerForSelectors`, defaulting it to
 `[functionSelector]` — correct for every selector registered at runtime via `REGISTER_FUNCTION`.
 
+### **`grantFlow` and `missingFlowGrants`**
+
+A governed call checks the action on **two** selectors: the execution selector (the function the
+account calls, e.g. ERC-20 `transfer`) and the handler selector (the entry point it was submitted
+through, e.g. `requestAndApproveExecution`). A meta-transaction signer is checked the same way.
+Missing either half reverts `NoPermission(caller)` / `SignerNotAuthorized(signer)`, and neither error
+names the selector.
+
+```typescript
+import { grantFlow, flowGrantActions, metaRequestAndApproveFlow, missingFlowGrants, roleHash, TxAction, EngineBlox } from '@bloxchain/sdk';
+
+// One role: both halves for a flow
+const plans = await grantFlow(
+  { role: roleHash('TREASURY_AGENT'), executionSelector: EngineBlox.ERC20_TRANSFER_SELECTOR,
+    actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
+  { reader: rbac } // optional: derive handlerForSelectors from the schema, skip halves already held
+);
+const actions = flowGrantActions(plans); // put in one role config batch
+
+// Signer and broadcaster sides of a one-signature meta flow
+const both = await grantFlow(metaRequestAndApproveFlow(EngineBlox.ERC20_TRANSFER_SELECTOR, {
+  signerRole: roleHash('TREASURY_AGENT'), broadcasterRole: CORE_ROLE_HASHES.BROADCASTER_ROLE,
+}));
+
+// After a refusal: which selector is missing?
+const check = await missingFlowGrants(rbac, signer, {
+  executionSelector: EngineBlox.ERC20_TRANSFER_SELECTOR, action: TxAction.SIGN_META_REQUEST_AND_APPROVE,
+});
+console.log(check.message); // "... is missing SIGN_META_REQUEST_AND_APPROVE on 0xde0df793 (handler selector)"
+```
+
+With a `reader`, `grantFlow` throws instead of re-granting a selector the role already holds with
+**different** actions: changing a grant is a remove plus an add, and some built-in grants cannot be
+removed. The default `handlerSelector` is `requestAndApproveExecution`.
+
 ## 📝 **Types & Interfaces**
 
 ### **Core Types**
@@ -449,6 +549,10 @@ type TxAction =
   | 'EXECUTE_META_APPROVE'
   | 'EXECUTE_META_CANCEL'
 
+// Role hashes: 32-byte keccak256 of the name, as on chain.
+ROLES.OWNER_ROLE === CORE_ROLE_HASHES.OWNER_ROLE // true
+roleHash('TREASURY_AGENT')                        // hash of a role created with CREATE_ROLE
+
 // TxStatus is a numeric enum matching EngineBlox.sol; `TX_STATUS_NAMES` names the values.
 const TxStatus = {
   UNDEFINED: 0, PENDING: 1, EXECUTING: 2, PROCESSING_PAYMENT: 3,
@@ -462,13 +566,13 @@ const TxStatus = {
 
 ```typescript
 interface TransactionOptions {
-  from?: Address
-  value?: bigint
-  gas?: bigint
-  gasPrice?: bigint
-  maxFeePerGas?: bigint
-  maxPriorityFeePerGas?: bigint
-  nonce?: number
+  from: Address                                   // sender; must match the wallet client's account or be passed through
+  gas?: number | bigint | string                  // explicit limit; omit to let the node estimate
+  gasPrice?: string | bigint                      // max fee per gas (EIP-1559), wei
+  value?: string
+  simulationMode?: 'strict' | 'warn-only' | 'skip' // pre-flight eth_call; 'strict' (default) throws before broadcast
+  outerGas?: 'warn' | 'floor' | 'off'             // meta-tx writes: outer gas vs signed inner gasLimit (default 'warn')
+  assertInner?: boolean                           // result.wait() throws on a FAILED inner record
 }
 ```
 
@@ -534,9 +638,13 @@ revert bytes as ASCII. An error it cannot name is reported as `Unknown`. `raw` i
 attached **only** when unnamed revert bytes were extracted for an undecodable
 revert (`kind: 'revert'`); transport and generic unknown results do not include `raw`.
 
-`enhanceViemError` / `handleViemError` (thrown by the wrappers themselves) carry the
-same facts as `errorName`, `args`, `selector`, `raw`, `kind`, and `signerFailure`
-alongside the existing message fields.
+The wrappers themselves throw a `BloxchainContractError`: a real `Error` (with `cause` and a
+stack) carrying the same facts as `errorName`, `args`, `selector`, `raw`, `kind`, and
+`signerFailure`. Reads and writes decode against the wrapper ABI **plus** every protocol error
+(`withProtocolErrors(abi)`), so library errors that revert through an account
+(`SignerNotAuthorized`, `TargetNotWhitelisted`, `NoPermission`, ...) keep their names, including
+selector-only payloads such as `OperationFailed()`. For a transaction that already mined, use
+`explainTransaction(client, hash)`.
 
 ## 🎯 **Usage Examples**
 

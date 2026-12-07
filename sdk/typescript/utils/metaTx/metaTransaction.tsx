@@ -3,8 +3,10 @@ import {
   Hex, 
   PublicClient, 
   WalletClient, 
-  Chain
+  Chain,
+  hashTypedData
 } from 'viem';
+import { enhanceViemError } from '../viem-error-handler.js';
 import { 
   MetaTransaction, 
   TxRecord, 
@@ -230,6 +232,105 @@ export function buildMetaTxTypedData(
 }
 
 /**
+ * Re-target an unsigned meta-transaction at an explicit signer nonce.
+ *
+ * The account's generator always stamps the signer's **current** on-chain nonce, and the engine
+ * accepts only `nonce == signerNonces[signer]`, strictly in order, per signer. To sign step 2 of a
+ * multi-step setup before step 1 is mined, sign step 2 at `current + 1`. This replaces
+ * `params.nonce` and recomputes `message` (the EIP-712 digest the engine recovers) offline, so the
+ * signature matches what the engine will check once the earlier nonces are used.
+ *
+ * Caveats, by design of the engine: a meta-tx signed at nonce `n` is valid only after every nonce
+ * below `n` for that signer has been consumed, and any other signature that consumes `n` first
+ * makes it dead. Give parallel workers different signers (one lane each), not shared nonces.
+ *
+ * @param unsignedMetaTx From `createUnsignedMetaTransactionFor*`
+ * @param nonce The signer nonce this meta-tx will consume
+ * @param verifyingContract The account that will verify it
+ * @param domainVersion The account's EIP-712 domain version (`resolveProtocolVersion`)
+ */
+export function withMetaTxNonce(
+  unsignedMetaTx: MetaTransaction,
+  nonce: bigint,
+  verifyingContract: Address,
+  domainVersion: string = EngineBlox.VERSION
+): MetaTransaction {
+  if (typeof nonce !== 'bigint' || nonce < 0n) {
+    throw new Error(`withMetaTxNonce: nonce must be a non-negative bigint (got ${String(nonce)})`);
+  }
+  const retargeted: MetaTransaction = {
+    ...unsignedMetaTx,
+    params: { ...unsignedMetaTx.params, nonce },
+    signature: '0x' as Hex
+  };
+  const typed = buildMetaTxTypedData(retargeted, verifyingContract, retargeted.params.chainId, domainVersion);
+  const { EIP712Domain: _domain, ...types } = typed.types as Record<string, unknown>;
+  retargeted.message = hashTypedData({
+    domain: typed.domain,
+    types: types as any,
+    primaryType: typed.primaryType,
+    message: typed.message as any
+  });
+  return retargeted;
+}
+
+/** Options for {@link waitForSignerNonce}. */
+export interface WaitForSignerNonceOptions {
+  /** `from` for the role-gated `getSignerNonce` view. Defaults to the signer itself. */
+  readAs?: Address;
+  /** Give up after this many milliseconds (default 120 000). */
+  timeoutMs?: number;
+  /** Poll interval in milliseconds (default 2 000). */
+  pollIntervalMs?: number;
+}
+
+/**
+ * Wait until a signer's on-chain meta-tx nonce reaches `atLeast`, and return it.
+ *
+ * Use between sequential steps that sign with the same key: after step 1's transaction is
+ * mined, `waitForSignerNonce(client, account, signer, n + 1n)` guarantees the next
+ * `createMetaTxParams` (or a lagging load-balanced RPC) hands out `n + 1`, not a stale `n`.
+ *
+ * @param client Public client
+ * @param account The account (`verifyingContract`)
+ * @param signer The meta-tx signer
+ * @param atLeast Nonce to wait for
+ */
+export async function waitForSignerNonce(
+  client: PublicClient,
+  account: Address,
+  signer: Address,
+  atLeast: bigint,
+  options: WaitForSignerNonceOptions = {}
+): Promise<bigint> {
+  const timeoutMs = options.timeoutMs ?? 120_000;
+  const pollIntervalMs = options.pollIntervalMs ?? 2_000;
+  const started = Date.now();
+  for (;;) {
+    let current: bigint;
+    try {
+      current = (await client.readContract({
+        address: account,
+        abi: BaseStateMachineABI as any,
+        functionName: 'getSignerNonce',
+        args: [signer],
+        account: options.readAs ?? signer
+      } as any)) as bigint;
+    } catch (error) {
+      throw await enhanceViemError(error, BaseStateMachineABI as any[]);
+    }
+    if (current >= atLeast) return current;
+    if (Date.now() - started >= timeoutMs) {
+      throw new Error(
+        `waitForSignerNonce: signer ${signer} on ${account} is at nonce ${current.toString()}, ` +
+          `still below ${atLeast.toString()} after ${timeoutMs} ms`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+  }
+}
+
+/**
  * Compute the **duration** to pass as `createMetaTxParams(..., deadline, ...)`
  * so the resulting meta-transaction is valid for `ttlSeconds` of wall-clock time.
  *
@@ -353,10 +454,25 @@ export class MetaTransactionSigner {
    */
   async createUnsignedMetaTransactionForNew(
     txParams: TxParams,
-    metaTxParams: MetaTxParams
+    metaTxParams: MetaTxParams,
+    options: { nonce?: bigint } = {}
   ): Promise<MetaTransaction> {
     // Call the private method which handles the contract call
-    return await this.generateUnsignedMetaTransactionForNew(txParams, metaTxParams);
+    const unsigned = await this.generateUnsignedMetaTransactionForNew(txParams, metaTxParams);
+    return this.applyNonceOverride(unsigned, options.nonce);
+  }
+
+  /**
+   * @dev Re-target an unsigned meta-tx at an explicit signer nonce with this account's domain version.
+   *      See {@link withMetaTxNonce}.
+   */
+  async withNonce(unsignedMetaTx: MetaTransaction, nonce: bigint): Promise<MetaTransaction> {
+    return withMetaTxNonce(unsignedMetaTx, nonce, this.contractAddress, await this.getProtocolVersion());
+  }
+
+  private async applyNonceOverride(unsigned: MetaTransaction, nonce: bigint | undefined): Promise<MetaTransaction> {
+    if (nonce === undefined || nonce === unsigned.params.nonce) return unsigned;
+    return this.withNonce(unsigned, nonce);
   }
 
   /**
@@ -367,18 +483,22 @@ export class MetaTransactionSigner {
    */
   async createUnsignedMetaTransactionForExisting(
     txId: bigint,
-    metaTxParams: MetaTxParams
+    metaTxParams: MetaTxParams,
+    options: { nonce?: bigint } = {}
   ): Promise<MetaTransaction> {
     const result = await this.generateUnsignedMetaTransactionForExisting(txId, metaTxParams);
-    
+
     // The contract returns a complete MetaTransaction with data field populated
-    return {
-      txRecord: result.txRecord,
-      params: result.params,
-      message: result.message,
-      signature: result.signature as Hex,
-      data: (result.data != null ? result.data : '0x') as Hex
-    };
+    return this.applyNonceOverride(
+      {
+        txRecord: result.txRecord,
+        params: result.params,
+        message: result.message,
+        signature: result.signature as Hex,
+        data: (result.data != null ? result.data : '0x') as Hex
+      },
+      options.nonce
+    );
   }
 
   /**
@@ -493,9 +613,10 @@ export class MetaTransactionSigner {
     txParams: TxParams,
     metaTxParams: MetaTxParams,
     signerAddress: Address,
-    privateKey: Hex
+    privateKey: Hex,
+    options: { nonce?: bigint } = {}
   ): Promise<MetaTransaction> {
-    const unsignedMetaTx = await this.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
+    const unsignedMetaTx = await this.createUnsignedMetaTransactionForNew(txParams, metaTxParams, options);
     return await this.signMetaTransaction(unsignedMetaTx, signerAddress, privateKey);
   }
 
@@ -511,9 +632,10 @@ export class MetaTransactionSigner {
     txId: bigint,
     metaTxParams: MetaTxParams,
     signerAddress: Address,
-    privateKey: Hex
+    privateKey: Hex,
+    options: { nonce?: bigint } = {}
   ): Promise<MetaTransaction> {
-    const unsignedMetaTx = await this.createUnsignedMetaTransactionForExisting(txId, metaTxParams);
+    const unsignedMetaTx = await this.createUnsignedMetaTransactionForExisting(txId, metaTxParams, options);
     return await this.signMetaTransaction(unsignedMetaTx, signerAddress, privateKey);
   }
 
@@ -543,6 +665,9 @@ export class MetaTransactionSigner {
       ],
       // Include account for permission checks if wallet client is available
       account: this.walletClient?.account
+    }).catch(async (error: unknown) => {
+      // Name the refusal (NoPermission(0x0) for a reader with no role, ...) instead of a bare revert.
+      throw await enhanceViemError(error, this.getContractABI());
     });
 
     // The contract returns a complete MetaTransaction struct
@@ -579,6 +704,9 @@ export class MetaTransactionSigner {
       args: [txId, metaTxParams],
       // Include account for permission checks if wallet client is available
       account: this.walletClient?.account
+    }).catch(async (error: unknown) => {
+      // Name the refusal (NoPermission(0x0) for a reader with no role, ...) instead of a bare revert.
+      throw await enhanceViemError(error, this.getContractABI());
     });
 
     // The contract returns a complete MetaTransaction struct

@@ -88,7 +88,7 @@ import {
   type OfficialAddressesFile,
   type ResolvedOfficialNetwork,
 } from '../../sdk/typescript/utils/official-addresses.ts';
-import { GAS_ENVELOPE, MAX_TX_GAS } from '../../sdk/typescript/utils/gas.ts';
+import { GAS_ENVELOPE, MAX_TX_GAS, batchGas, withOuterHeadroom } from '../../sdk/typescript/utils/gas.ts';
 import { TxAction, TxStatus } from '../../sdk/typescript/types/lib.index.tsx';
 import type { MetaTransaction } from '../../sdk/typescript/interfaces/lib.index.tsx';
 import {
@@ -126,9 +126,20 @@ const ROLE_SET_VERSION = 1;
 /** BasicAccount floor is 1 day (SPEC-2026-0130). */
 const DEFAULT_TIMELOCK_SEC = 86_400n;
 const META_TX_TTL_SEC = 3600;
-/** Explicit gas for the config batches: these payloads defeat eth_estimateGas on public nodes. */
-const GUARD_BATCH_GAS = GAS_ENVELOPE.guardConfigBatch;
-const ROLE_BATCH_GAS = GAS_ENVELOPE.roleConfigBatch;
+/**
+ * Explicit gas for the config batches: these payloads defeat eth_estimateGas on public nodes.
+ * The signed inner gasLimit is sized per action and scaled for the network from the catalog
+ * (`batchGas`); the outer transaction carries 64/63 of it plus the engine's own work
+ * (`withOuterHeadroom`), so the inner call is never starved into a FAILED record.
+ */
+function configBatchGas(
+  path: 'guardConfig' | 'roleConfig',
+  actions: number,
+  network: ResolvedOfficialNetwork
+): { inner: bigint; outer: bigint } {
+  const inner = batchGas(path, actions, { network });
+  return { inner, outer: withOuterHeadroom(inner) };
+}
 
 // ============ CLI ============
 
@@ -552,12 +563,13 @@ async function syncWhitelist(
     },
   ];
 
+  const guardGas = configBatchGas('guardConfig', actions.length, network);
   if (options.dryRun || !ownerPrivateKey || !broadcasterWallet) {
     record(
       2,
       'whitelist',
       'to-apply',
-      `would add ${token} to the whitelist for ${selector} (1 guard action, gas ${GUARD_BATCH_GAS})`
+      `would add ${token} to the whitelist for ${selector} (1 guard action, inner gas ${guardGas.inner}, outer ${guardGas.outer})`
     );
     return;
   }
@@ -568,13 +580,13 @@ async function syncWhitelist(
     operationType: GC_OP.CONTROLLER_CONFIG_BATCH,
     executionSelector: GC_SEL.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
     executionParams,
-    gasLimit: GUARD_BATCH_GAS,
+    gasLimit: guardGas.inner,
   });
 
   const guardController = new GuardController(client, broadcasterWallet, ctx.account, chain);
   const result = await guardController.guardConfigBatchRequestAndApprove(signed, {
     from: ctx.broadcaster,
-    gas: GUARD_BATCH_GAS,
+    gas: guardGas.outer,
     simulationMode: 'warn-only',
   });
   const receipt = await result.wait();
@@ -697,12 +709,13 @@ async function syncRolePermissions(
 
   for (const line of applied) console.log(`     ${line}`);
 
+  const roleGas = configBatchGas('roleConfig', actions.length, network);
   if (options.dryRun || !ownerPrivateKey || !broadcasterWallet) {
     record(
       3,
       'role set',
       'to-apply',
-      `would send ${actions.length} role action(s) for version ${options.roleSetVersion} (gas ${ROLE_BATCH_GAS})`
+      `would send ${actions.length} role action(s) for version ${options.roleSetVersion} (inner gas ${roleGas.inner}, outer ${roleGas.outer})`
     );
     return;
   }
@@ -713,13 +726,13 @@ async function syncRolePermissions(
     operationType: RBAC_OP.ROLE_CONFIG_BATCH,
     executionSelector: RBAC_SEL.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
     executionParams,
-    gasLimit: ROLE_BATCH_GAS,
+    gasLimit: roleGas.inner,
   });
 
   const rbac = new RuntimeRBAC(client, broadcasterWallet, ctx.account, chain);
   const result = await rbac.roleConfigBatchRequestAndApprove(signed, {
     from: ctx.broadcaster,
-    gas: ROLE_BATCH_GAS,
+    gas: roleGas.outer,
     simulationMode: 'warn-only',
   });
   const receipt = await result.wait();

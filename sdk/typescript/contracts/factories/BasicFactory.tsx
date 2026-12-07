@@ -18,7 +18,8 @@ import {
 import { TransactionOptions, TransactionResult } from '../../interfaces/base.index.js';
 import { GAS_ENVELOPE, MAX_TX_GAS } from '../../utils/gas.js';
 import { isAccount } from '../../utils/account-gate.js';
-import { handleViemError } from '../../utils/viem-error-handler.js';
+import { enhanceViemError } from '../../utils/viem-error-handler.js';
+import { getOfficialBasicMint, type ResolvedOfficialNetwork } from '../../utils/official-addresses.js';
 import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json' };
 
 /**
@@ -66,8 +67,14 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   same addresses on every network, or predicted addresses differ.
  *
  * The account gate rejects the factory address because it has no `owner()`. Prefer
- * `getOfficialBasicMint(network)` from the shared CreateX catalog in
- * `official-deployed-addresses.json`.
+ * {@link BasicFactory.fromOfficialNetwork}, which reads the factory address **and** the
+ * network's mint gas limit from `official-deployed-addresses.json` in one step:
+ *
+ * ```ts
+ * const network = resolveOfficialNetwork(official, chainId);
+ * const factory = BasicFactory.fromOfficialNetwork(publicClient, walletClient, network, chain);
+ * await factory.cloneBloxDeterministic(params, { from: owner }); // network sendWithGasLimit
+ * ```
  */
 
 /** Selectors on the pinned factory. */
@@ -134,6 +141,32 @@ export class BasicFactory {
       throw new Error('BasicFactory sendGasLimit must be a positive gas limit');
     }
     this.defaultSendGasLimit = sendGasLimit ?? GAS_ENVELOPE.cloneSendGasLimit;
+  }
+
+  /**
+   * The official factory on a resolved catalog network, sending mints with that network's
+   * limit ({@link getOfficialBasicMint} `.sendGasLimit`, i.e. `basicFactorySendGasLimit(network)`).
+   *
+   * This is the default construction path: a network that raises the per-transaction gas limit
+   * publishes its own `sendWithGasLimit` (far above `2^24` on some testnets), and a client built
+   * any other way falls back to the EIP-7825 cap and runs out of gas there.
+   *
+   * @param network Network from `resolveOfficialNetwork`
+   * @throws {OfficialContractNotDeclaredError} when the network does not declare the official mint
+   */
+  static fromOfficialNetwork(
+    client: PublicClient,
+    walletClient: WalletClient | undefined,
+    network: ResolvedOfficialNetwork,
+    chain: Chain
+  ): BasicFactory {
+    const mint = getOfficialBasicMint(network);
+    return new BasicFactory(client, walletClient, mint.factory, chain, mint.sendGasLimit);
+  }
+
+  /** The limit a mint is sent with when `options.gas` is not set. */
+  get sendGasLimit(): bigint {
+    return this.defaultSendGasLimit;
   }
 
   get address(): Address {
@@ -260,7 +293,24 @@ export class BasicFactory {
       const hash = await this.walletClient.writeContract(request);
       return { hash, wait: () => this.client.waitForTransactionReceipt({ hash }) };
     } catch (error) {
-      throw await handleViemError(error, this.abi as unknown as any[]);
+      const enhanced = await enhanceViemError(error, this.abi as unknown as any[]);
+      const emptyRevert =
+        enhanced.kind === 'unknown' && /revert|out of gas/i.test(String(enhanced.message ?? ''));
+      if (enhanced.errorName === 'OperationFailed' || emptyRevert) {
+        // BasicFactory reports every failed initialize as a bare OperationFailed(). The usual
+        // causes are gas, not policy: say so instead of leaving an opaque name.
+        const hint =
+          `BasicFactory.${functionName} failed at gas ${String(request.gas)} with no named reason. ` +
+          'The factory reports any failed initialize as OperationFailed(); the usual causes are ' +
+          '(1) a send limit below what this network needs: build the client with ' +
+          'BasicFactory.fromOfficialNetwork (network sendWithGasLimit) or pass options.gas; ' +
+          '(2) an RPC whose eth_call gas cap is below the send limit, which fails the pre-flight only: ' +
+          "use an RPC that accepts the full limit, or simulationMode 'skip' with an explicit gas; " +
+          '(3) a timelock outside the implementation range (BasicAccount: 1 day to 90 days).';
+        enhanced.message = `${enhanced.message} — ${hint}`;
+        enhanced.userMessage = `${enhanced.userMessage} — ${hint}`;
+      }
+      throw enhanced;
     }
   }
 
@@ -373,7 +423,7 @@ export class BasicFactory {
         args,
       } as any)) as T;
     } catch (error) {
-      throw await handleViemError(error, this.abi as unknown as any[]);
+      throw await enhanceViemError(error, this.abi as unknown as any[]);
     }
   }
 }
