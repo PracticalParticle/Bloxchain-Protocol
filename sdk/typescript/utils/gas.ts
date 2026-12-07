@@ -3,20 +3,9 @@ import { PublicClient } from 'viem';
 /**
  * Transaction gas ceilings and the measured envelope for account provisioning.
  *
- * The numbers here are measured, not estimated: `cloneBlox` against the `TestAccount`
- * template is close enough to the public per-transaction cap that the difference between
- * "estimate" and "cap" is the difference between an account and a half-made one.
- *
- * **Official mint, known limitation (M-1).** `BasicFactory` → `BasicAccount` *uses* about
- * 16.14M gas but must be *sent* with about 16.67M available, because `initialize` receives
- * only 63/64 of the gas at each nested call (EIP-150). Under the {@link MAX_TX_GAS} cap
- * (EIP-7825, Osaka) that is about 108k of limit headroom, which only a **direct EOA** call
- * to the factory has. One contract frame in front of it (Safe or another smart-contract wallet,
- * a forwarder, a multicall) needs about 16.94M, and ERC-4337 about 17.21M: over the cap, so
- * those callers are unsupported on cap-enforcing networks. Never derive a send limit from gas
- * used. Where Glamsterdam (or other raised-tx-gas) is live, a **network gas overlay** raises
- * `sendWithGasLimit` / `maxTxGas` above `2^24`; the shared catalog row stays at the EIP-7825
- * cap. Cap-era nets keep that envelope.
+ * The figures are measured on cap-era (EIP-7825) networks; helpers that take a catalog
+ * `network` scale them for networks that declare more. Never derive a send limit from an
+ * estimate or from gas used. See `docs/gas-and-transaction-limits.md`.
  */
 
 /**
@@ -34,8 +23,8 @@ export const MAX_TX_GAS = 16_777_216n;
  * Measured gas envelope for obtaining a governed account.
  *
  * `cloneOfTestAccount` is the observed `gasUsed` for the example `CopyBlox.cloneBlox` against
- * the `TestAccount` template on Sepolia. Gas used is not the limit a sender needs (see M-1
- * above), so treat the clone as a fixed-cost operation sent at `cloneSendGasLimit`,
+ * the `TestAccount` template on Sepolia. Gas used is not the limit a sender needs (63/64
+ * forwarding inside `initialize`), so treat the clone as a fixed-cost operation sent at `cloneSendGasLimit`,
  * never as something to pad by a percentage from an estimate.
  */
 export const GAS_ENVELOPE = {

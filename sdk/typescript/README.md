@@ -194,10 +194,8 @@ const guardController = new GuardController(publicClient, walletClient, predicte
 
 Known limits, documented in [Getting started](../../docs/getting-started.md#-provisioning-an-account-from-npm-alone):
 
-- **Gas (dual regime):** Pass `basicFactorySendGasLimit(network)` into `BasicFactory`. Cap-era
-  nets use the shared catalog EIP-7825 `2^24` (M-1: only a **direct EOA** call fits).
-  Raised-tx-gas nets (e.g. Glamsterdam Sepolia) use a **network** `gas.BasicFactory`
-  overlay (often ≫ 16.7M). Pre-flight simulation uses the same gas as the send.
+- **Gas:** pass `basicFactorySendGasLimit(network)` (or use `BasicFactory.fromOfficialNetwork`); under
+  the `2^24` cap only a direct EOA call fits. See [Gas and Transaction Limits](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/gas-and-transaction-limits.md).
 - **I-1, networks:** Cancun-level EVM, with `EngineBlox`, the definition libraries,
   `BasicAccount` and `BasicFactory` at the same addresses on every network.
 

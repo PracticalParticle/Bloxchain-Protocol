@@ -145,21 +145,13 @@ outside the Nethermind core audit; compile and deploy your own copy for lab work
 |---|---|
 | Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked |
 | Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones the one `BasicAccount` fixed in its constructor |
-| Mint | Permissionless **self-owner** mint: the sender must be `initialOwner`, as a **direct EOA call** (M-1). New address: `cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)`. Deterministic address: `cloneBloxDeterministic(..., index, salt)` (`CREATE2`) with `predictClone(deployer, initialOwner, index, salt)` |
+| Mint | Permissionless **self-owner** mint: the sender must be `initialOwner`, as a **direct EOA call** ([gas limits](./gas-and-transaction-limits.md)). New address: `cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)`. Deterministic address: `cloneBloxDeterministic(..., index, salt)` (`CREATE2`) with `predictClone(deployer, initialOwner, index, salt)` |
 | Finding the accounts of an owner | `predictClone` over `index = 0, 1, 2, …` + `isClone`, or `BloxCloned` logs |
 | Governance on the factory | None: no owner, roles, timelock or whitelist. Another account is another mint from the same factory |
 
-Send the clone with the network's catalog limit (`basicFactorySendGasLimit(network)`, which `BasicFactory.fromOfficialNetwork` applies): `16777216` (the EIP-7825 cap) on cap-era networks, more where the network raises the per-transaction limit (one testnet's mint uses ~76.7M). Measured on a cap-era chain: `cloneBlox` 16,137,707 gas used, `cloneBloxDeterministic` 16,140,930 gas used,
-factory runtime 1,960 bytes.
-
-**Known limitation: gas (M-1).** Gas *used* is not the limit a sender needs. `initialize`
-receives only 63/64 of the gas at each nested call, so a mint must be sent with about 16.67M
-available. Under the EIP-7825 cap (Osaka) only a **direct EOA call** to `BasicFactory` fits
-(about 108k of headroom). A Safe or other smart-contract wallet, an ERC-4337 account, a
-forwarder or a multicall in front of the factory needs more than `2^24` and is **unsupported**
-on cap-enforcing networks. Relief is expected where Glamsterdam is live; it is not fixed until
-then. See
-[Getting Started, known limitation](./getting-started.md#5-known-limitation-the-mint-fits-the-cap-only-as-a-direct-eoa-call-m-1).
+**Gas.** Send the mint with the network's catalog limit (`BasicFactory.fromOfficialNetwork` does
+this); on cap-era networks only a direct EOA call to the factory fits. See
+[Gas and Transaction Limits](./gas-and-transaction-limits.md).
 
 **Network requirements (I-1).** A Cancun-level EVM, and `EngineBlox`, the three definition
 libraries, `BasicAccount` and `BasicFactory` at the same addresses on every network; otherwise

@@ -9,7 +9,7 @@ export { default as GuardController } from './contracts/core/GuardController.js'
 
 // Official mint: BasicFactory → BasicAccount.
 // New address: `cloneBlox`. Deterministic address: `cloneBloxDeterministic` + `predictClone`.
-// sender == initialOwner. Direct-EOA mint only under the EIP-7825 cap (M-1).
+// sender == initialOwner. Direct-EOA mint only under the EIP-7825 cap (docs/gas-and-transaction-limits.md).
 // Operate the BasicAccount clone with the SecureOwnable / RuntimeRBAC / GuardController wrappers.
 // getOfficialBasicMint reads the shared CreateX catalog (format /2).
 // Example contracts (CopyBlox, TestAccount) have no client here and no official deployment.
@@ -205,7 +205,7 @@ export {
 } from './utils/account-gate.js';
 export type { AccountInspection, AccountRejection } from './utils/account-gate.js';
 
-// Gas envelope and the EIP-7825 per-transaction cap (M-1 limitation)
+// Gas envelope and the EIP-7825 per-transaction cap (docs/gas-and-transaction-limits.md)
 export {
   MAX_TX_GAS,
   GAS_ENVELOPE,

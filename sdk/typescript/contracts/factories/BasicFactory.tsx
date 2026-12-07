@@ -39,12 +39,9 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   (CREATE2) send with `options.gas` when the caller sets it, otherwise the
  *   `sendGasLimit` passed at construction (`basicFactorySendGasLimit(network)`),
  *   otherwise the EIP-7825 cap (`16777216`).
- * - **Gas (dual regime):** Pass the resolved send limit via
- *   `basicFactorySendGasLimit(network)` (shared catalog EIP-7825 ~16.7M; network overlay
- *   `sendWithGasLimit` where Glamsterdam / live raised-tx-gas applies, e.g. Sepolia ~100M).
- *   Pre-flight `simulateContract` uses the **same** gas as the send. Never size the send
- *   from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M *available* for
- *   nested EIP-150, so only a **direct EOA** call fits under `2^24`.
+ * - **Gas:** build with {@link BasicFactory.fromOfficialNetwork} so mints send the catalog
+ *   limit (pre-flight simulates at the same gas); under the `2^24` cap only a direct EOA call
+ *   fits. See `docs/gas-and-transaction-limits.md`.
  * - **Self-owner:** the sender must be the owner, so `options.from` must equal
  *   `params.initialOwner`; otherwise the factory reverts `RestrictedOwner(caller, owner)`. The
  *   wrapper checks this before any RPC call and throws. Broadcaster and recovery may still be
@@ -147,9 +144,8 @@ export class BasicFactory {
    * The official factory on a resolved catalog network, sending mints with that network's
    * limit ({@link getOfficialBasicMint} `.sendGasLimit`, i.e. `basicFactorySendGasLimit(network)`).
    *
-   * This is the default construction path: a network that raises the per-transaction gas limit
-   * publishes its own `sendWithGasLimit` (far above `2^24` on some testnets), and a client built
-   * any other way falls back to the EIP-7825 cap and runs out of gas there.
+   * This is the default construction path: a client built any other way falls back to the
+   * EIP-7825 cap even where the catalog declares a higher `sendWithGasLimit`.
    *
    * @param network Network from `resolveOfficialNetwork`
    * @throws {OfficialContractNotDeclaredError} when the network does not declare the official mint
@@ -265,7 +261,7 @@ export class BasicFactory {
 
     try {
       // Resolve send gas before pre-flight so simulateContract and writeContract share one limit
-      // (catalog raised-gas nets / Glamsterdam need ≫ eth_call default).
+      // (a catalog limit can exceed a node's default eth_call gas).
       request.gas =
         options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
 

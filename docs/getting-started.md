@@ -152,7 +152,7 @@ Pass either source's addresses to SDK helpers such as
 The official mint is **`BasicFactory` → `BasicAccount`**. It needs
 `@bloxchain/sdk`, an RPC URL, the `BasicFactory` address for the network, and an **owner
 wallet that sends the mint itself** and pays for it (a direct EOA call: see
-[Known limitation: gas](#5-known-limitation-the-mint-fits-the-cap-only-as-a-direct-eoa-call-m-1)).
+[Gas and Transaction Limits](./gas-and-transaction-limits.md)).
 
 > **Declaration status.** The CreateX catalog (`bloxchain-official-addresses/2`) declares one
 > shared `BasicFactory` / `BasicAccount` address book for 10 live networks and 6 testnets, listed in
@@ -303,69 +303,10 @@ gate rejects it at the owner check.
 
 ### 5. Known limitation: the mint fits the cap only as a direct EOA call (M-1)
 
-```text
-                                           gas used    gas limit the sender needs
-BasicFactory mint, direct EOA call          ~16.14M     ~16.67M   fits, ~108k headroom
-  ... one contract frame in front               -       ~16.94M   over the cap
-  ... ERC-4337 (two frames)                     -       ~17.21M   over the cap
-EIP-7825 per-transaction cap (Osaka)                   16,777,216 (2^24)
-```
-
-`initialize` on a new `BasicAccount` is large, and at every nested call it receives only 63/64
-of the remaining gas (EIP-150). So a mint that **uses** about 16.14M must be **sent** with about
-16.67M available. On networks where EIP-7825 is active (Osaka), a single transaction may not
-ask for more than `2^24`:
-
-- **Supported:** the owner's **EOA calls `BasicFactory` directly**, with a gas limit of
-  `16777216` (the SDK default). About 108k of limit headroom remains.
-- **Unsupported on cap-enforcing networks:** any contract between the owner and the factory,
-  such as a Safe or another smart-contract wallet, an ERC-4337 account, a meta-transaction
-  forwarder or a multicall/batching contract. Each frame holds back more gas, the required limit
-  goes over `2^24`, and the transaction fails with a generic out-of-gas error rather than a named
-  revert.
-- **Do not size the send from gas used.** The ~16.14M figure (and the "~636k headroom" it
-  implies) is correct as gas *used*, not as the limit a sender needs.
-- **A network whose block or per-transaction gas limit is below about 16.7M** cannot mint even
-  directly.
-- **Dual regime.** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only (M-1). The
-  shared catalog `BasicFactory.gas` stays at that cap. Where Glamsterdam (or other
-  raised-tx-gas) is live, a **network overlay** raises `networks.<name>.gas.BasicFactory`
-  `sendWithGasLimit` / `maxTxGas` (e.g. Sepolia 100M). Always pass
-  `basicFactorySendGasLimit(network)` into `BasicFactory`; pre-flight simulation uses that same
-  gas. Do not hard-code Sepolia.
-
-The factory and implementation have no settings, so changing this means a new implementation
-or factory. This is a known limitation of the BasicAccount + BasicFactory stack (M-1).
-
-General gas rules for the mint, in order of importance (both regimes):
-
-1. **Send an explicit gas limit from the catalog**, not an estimate. Pass
-   `basicFactorySendGasLimit(network)` to the `BasicFactory` constructor: `2^24`
-   (`GAS_ENVELOPE.cloneSendGasLimit`) on cap-enforcing networks, the raised
-   `sendWithGasLimit` where the catalog declares one. Without it the wrapper falls back to
-   `2^24`.
-2. **Fail loudly below the floor.** An estimate well under ~15 M means the estimator never
-   priced the clone: a public node without a state override answers "insufficient funds"
-   rather than a number, and an estimate that comes back exactly *at* the cap was clamped.
-   `assertGasEnvelope` treats both as errors.
-3. **Simulation does not size gas.** `simulationMode` proves the call is revert-free and
-   nothing more. The wrapper runs the pre-flight at the **same** gas it sends (`options.gas`,
-   else the constructor `sendGasLimit`, else `2^24`), so a raised-gas mint is not
-   false-negatived by a low default `eth_call` gas. The default stays `'strict'`;
-   `'warn-only'` and `'skip'` are escapes, never a per-network default.
-4. **A lab chain that has not implemented EIP-7825 will accept more**, which is how this
-   passes locally and fails on a cap-enforcing network. A lab run also hides M-1: a contract
-   caller that works there fails on a cap-enforcing network.
-5. **On a raised-gas network, the RPC is part of the path.** Some public gateways cap
-   `eth_call` gas below the mint (the pre-flight reverts even at the catalog gas), and some
-   reject `eth_sendRawTransaction` above their own limit ("Request exceeds defined limit").
-   These are gateway limits, not network limits: keep the catalog `sendWithGasLimit` and use
-   an RPC that accepts it. Where no single RPC does both, give the wrapper a `PublicClient`
-   on an RPC that simulates at that gas and a `WalletClient` on one that accepts the send.
-
-```typescript
-import { MAX_TX_GAS, GAS_ENVELOPE, assertUnderMaxTxGas } from '@bloxchain/sdk';
-```
+On cap-era networks the mint needs about 16.67M gas available against the `2^24` cap, so only the
+owner's **EOA calling `BasicFactory` directly** fits; build the factory with
+`BasicFactory.fromOfficialNetwork` so it sends the catalog limit. Why, the send rules, and the
+raised-tx-gas exception: [Gas and Transaction Limits](./gas-and-transaction-limits.md).
 
 ### 6. Network requirements for the official stack (I-1)
 
@@ -382,7 +323,7 @@ minimums:
   `BasicAccount` and `BasicFactory` at the **same addresses on every network** (CreateX), or
   `predictClone` gives a different address per chain.
 - **Standard CREATE2 and EIP-1167 semantics**, which address prediction assumes.
-- **A per-transaction gas limit of at least about 16.7M** (see M-1 above).
+- **A per-transaction gas limit of at least about 16.7M** (see [Gas and Transaction Limits](./gas-and-transaction-limits.md)).
 
 ### 7. The three locks
 
@@ -447,7 +388,7 @@ catalog declares.
 | Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked |
 | Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones **one** implementation, fixed in its constructor |
 | SDK / wiring | `BasicFactory` in `@bloxchain/sdk`; addresses from `getOfficialBasicMint(network)` |
-| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. On networks that enforce the EIP-7825 gas cap, the mint must also be a **direct EOA** call to the factory (M-1); contract wallets and nested frames are unsupported there |
+| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. The mint must be a **direct EOA** call to the factory ([gas limits](./gas-and-transaction-limits.md)) |
 | What may be minted | Only the blox pinned at construction (`BasicAccount`) |
 | How the address is chosen | New address each call (`cloneBlox`), or a deterministic address (`cloneBloxDeterministic`, `CREATE2`) with `predictClone` |
 | Governance on the factory | None: no owner, no roles, no timelock, no whitelist. Another account is another mint from the same factory |
@@ -455,25 +396,9 @@ catalog declares.
 
 `BasicFactory.cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)` clones
 `implementation()` and runs `initialize` on the clone in the same transaction (clone, register,
-initialize, `BloxCloned`); a failed initialize reverts the mint. **Send either mint with an
-explicit gas limit.** The catalog default is `16777216` (the EIP-7825 cap). A network may
-raise `BasicFactory.gas.sendWithGasLimit` above that. `basicFactorySendGasLimit(network)`
-returns the configured limit, and the SDK wrapper uses it when you pass that value at
-construction. `options.gas` still overrides it. Without a constructor limit the wrapper
-falls back to `16777216`.
-
-```text
-BasicFactory.cloneBlox (BasicAccount)               16,137,707 gas used (Foundry, execution, cold, sent by the owner)
-BasicFactory.cloneBloxDeterministic (BasicAccount)  16,140,930 gas used (same state; +3,223)
-gas limit a direct EOA sender needs                ~16,670,000 (63/64 forwarding; see M-1)
-EIP-7825 per-transaction cap                        16,777,216 (2^24)
-BasicFactory runtime size                               1,960 bytes (EIP-170 limit 24,576)
-BasicFactory creation                                 431,467 gas
-```
-
-`test/foundry/unit/BasicFactory.t.sol` (`test_BothMints_FitUnderEip7825Cap`) logs the gas-used
-figures. They are gas *used*: the headroom that matters is between the required limit and the
-cap (~108k), not between gas used and the cap.
+initialize, `BloxCloned`); a failed initialize reverts the mint. **Send either mint with the
+network's catalog gas limit**, never an estimate: `BasicFactory.fromOfficialNetwork` does this
+(see [Gas and Transaction Limits](./gas-and-transaction-limits.md)).
 
 #### Deterministic mint: same address on every matched network
 

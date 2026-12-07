@@ -220,15 +220,12 @@ new BasicFactory(client: PublicClient, walletClient: WalletClient | undefined, f
 
 Both mints throw before any RPC call when `options.from !== params.initialOwner`. Gas is
 `options.gas` when set, otherwise the constructor `sendGasLimit` (what `fromOfficialNetwork` passes:
-`basicFactorySendGasLimit(network)`), otherwise `16777216`. Networks that raise the per-transaction
-gas limit publish far more than `2^24` (one testnet's mint uses ~76.7M), so build the client with
-`fromOfficialNetwork` unless you have a reason not to; `factory.sendGasLimit` shows what it will send.
+`basicFactorySendGasLimit(network)`), otherwise `16777216`; `factory.sendGasLimit` shows what it will
+send. Build the client with `fromOfficialNetwork` unless you have a reason not to.
 A failed initialize surfaces as `OperationFailed()`; the wrapper names it and lists the usual causes
-(send limit too low, an RPC whose `eth_call` gas cap is below the send limit, timelock out of range). **Known limitation (M-1):** the mint fits
-the EIP-7825 cap only as a **direct EOA call** (about 16.67M needed against 2^24); contract
-callers (smart-contract wallets, ERC-4337, forwarders, multicalls) are unsupported on
-cap-enforcing networks until relief such as Glamsterdam is live. See
-[Getting Started](./getting-started.md#5-known-limitation-the-mint-fits-the-cap-only-as-a-direct-eoa-call-m-1).
+(send limit too low, an RPC whose `eth_call` gas cap is below the send limit, timelock out of range).
+On cap-era networks only a direct EOA call to the factory fits; see
+[Gas and Transaction Limits](./gas-and-transaction-limits.md).
 
 Operate the `BasicAccount` clone with `SecureOwnable`, `RuntimeRBAC` and `GuardController`
 pointed at the clone address; its ABI is `basicAccountAbi`.
@@ -348,7 +345,7 @@ mined and read.
 |----------|-----------|
 | Will it revert? | `simulateContract` via `simulationMode` (`'strict'` default, `'warn-only'`, `'skip'`) |
 | How much gas? | `eth_estimateGas` — see the state-override note below |
-| What is the ceiling? | On networks where EIP-7825 is active: `MAX_TX_GAS` = `2 ** 24` = 16,777,216; otherwise the target network's effective transaction gas limit |
+| What is the ceiling? | `MAX_TX_GAS` = `2 ** 24` on cap-era networks; `networkMaxTxGas(network)` for a catalog network ([Gas and Transaction Limits](./gas-and-transaction-limits.md)) |
 
 Public nodes answer `eth_estimateGas` with *"insufficient funds"* instead of a number
 when the sender cannot cover `gas × price + value`. Give it a notional balance for
@@ -362,16 +359,9 @@ const gas = await publicClient.estimateContractGas({
 });
 ```
 
-Where EIP-7825 is active, it caps any single transaction at `2 ** 24` gas regardless
-of the block gas limit; elsewhere use the target network's published transaction gas
-cap. This bites on configuration batches, not single calls: split a batch that
-estimates near the cap rather than having it rejected outright. The `gasLimit` in
-`TxParams` is a cap the guard forwards to the inner call, not a price — but it still
-counts toward the outer transaction's limit.
-
-For the account mint, gas **used** (~16.14M) is not the limit a sender needs (~16.67M,
-because of 63/64 forwarding inside `initialize`). Under the cap only a direct EOA call to
-`BasicFactory` fits; see the M-1 note under [Factories](#-factories-basicfactory).
+The cap bites on configuration batches, not single calls: split a batch that estimates near it
+rather than having it rejected outright. The `gasLimit` in `TxParams` is a cap the guard forwards
+to the inner call, not a price, but it still counts toward the outer transaction's limit.
 
 ### Sizing governed writes and config batches
 
@@ -403,8 +393,8 @@ await rbac.roleConfigBatchRequestAndApprove(metaTx, {
 | `GAS_ENVELOPE.perPath` | The cap-era `base` / `perAction` figures behind `batchGas` |
 
 Cap-era measurements behind the figures: a six-action guard batch ~2.9M, an eight-action role
-batch ~3.4M. On a network whose mint costs ~4.8x the cap-era figure, the same batches cost
-roughly 4-5x as much; `networkGasScale` reads that ratio from the catalog.
+batch ~3.4M. Pass `{ network }` on a raised-tx-gas network; see
+[Gas and Transaction Limits](./gas-and-transaction-limits.md#exception-glamsterdam-raised-tx-gas).
 
 Meta-transaction writes also check the outer gas against the signed inner `gasLimit`
 (`TransactionOptions.outerGas`): `'warn'` (default) logs when an explicit `gas` would starve the

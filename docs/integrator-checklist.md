@@ -296,32 +296,11 @@ explicit `gas`.
 
 ### `MAX_TX_GAS` (EIP-7825)
 
-On networks / forks where **EIP-7825** is active, the per-transaction gas limit is
-capped at **2²⁴ = 16,777,216**. That figure is **not** universal — use the target
-chain's effective transaction gas cap (client / explorer / chain docs) rather than
-assuming 16,777,216 everywhere. Chains that have not adopted EIP-7825 still follow
-their own block and tx limits.
-
-```ts
-// Only where EIP-7825 applies; otherwise use the network's published tx gas cap.
-const MAX_TX_GAS = 16_777_216n; // 2 ** 24
-```
-
-Where the cap applies, it bites on batches more often than on single calls. If a
-configuration batch or a multi-action meta-transaction estimates near the cap, split
-it — a transaction over the cap is rejected outright rather than mined and failed.
-Remember also that the `gasLimit` you put in `TxParams` is a **cap the guard
-forwards** to the inner call, not a price: over-provisioning it costs nothing
-directly, but it counts toward the outer transaction's limit.
-
-**Minting an account is the exception that sits right at the cap (M-1).** The official
-`BasicFactory` mint *uses* ~16.14M but needs ~16.67M *available* (63/64 forwarding inside
-`initialize`), so under the cap only a **direct EOA call** fits. Do not route the mint through
-a Safe, an ERC-4337 account, a forwarder or a multicall on a cap-enforcing network, and do not
-derive the limit from gas used: send the network's catalog limit (`16777216` on cap-era networks,
-more where the network raises the per-transaction limit), which `BasicFactory.fromOfficialNetwork`
-does by default.
-See [Getting Started](./getting-started.md#5-known-limitation-the-mint-fits-the-cap-only-as-a-direct-eoa-call-m-1).
+On cap-era networks a single transaction may not ask for more than **2^24 = 16,777,216** gas
+(`MAX_TX_GAS`), and a catalog network may declare its own cap (`networkMaxTxGas(network)`). Size
+batches with `batchGas` and split them rather than have them rejected; send the mint with the
+catalog limit through `BasicFactory.fromOfficialNetwork`, as a direct EOA call. Details and the
+raised-tx-gas exception: [Gas and Transaction Limits](./gas-and-transaction-limits.md).
 
 ---
 

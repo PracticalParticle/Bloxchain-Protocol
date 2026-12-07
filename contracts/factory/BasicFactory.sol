@@ -83,12 +83,9 @@ import "../core/lib/utils/SharedValidation.sol";
  *
  * Per-mint cost is the implementation's `initialize` (Account pattern) plus the clone and
  * one lineage write; the deterministic path adds one salt hash and the `CREATE2` address
- * check. On networks that enforce the EIP-7825 per-transaction cap (2^24 = 16,777,216),
- * both fit under it against `BasicAccount`; `test/foundry/unit/BasicFactory.t.sol` records
- * the numbers. Networks that reprice gas or raise the per-transaction limit can need far more
- * (one testnet measures ~76.7M). Send either mint with the network's explicit limit from
- * `official-deployed-addresses.json` (`gas.BasicFactory.sendWithGasLimit`, or `16777216`
- * where the network publishes none), never a bare estimate. See `docs/getting-started.md`.
+ * check. Send either mint with the network's catalog limit (`gas.BasicFactory.sendWithGasLimit`
+ * in `official-deployed-addresses.json`, else 2^24), never a bare estimate; under the EIP-7825
+ * cap only a direct EOA call fits. See `docs/gas-and-transaction-limits.md`.
  *
  * ## Status
  *
