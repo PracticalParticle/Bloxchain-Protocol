@@ -165,6 +165,13 @@ export interface FlowReadiness {
   missing: string[];
   /** Reads that could not be completed. Non-empty always forces `open === false`. */
   errors: string[];
+  /**
+   * Configurations that hold but weaken the flow. They never change `open`. Today: a role that holds
+   * `SIGN_META_APPROVE` on a selector whose schema supports the time-delay path. A meta-transaction
+   * approve is checked for role, deadline and nonce but **not** for `releaseTime`, so that role can
+   * approve a time-locked request immediately; the delay is not a review window against it.
+   */
+  warnings: string[];
 }
 
 /** Lowercase a hex value for case-insensitive comparison. */
@@ -238,6 +245,7 @@ export async function flowReadiness(
   const roleInputs = options.roles ?? [];
   const missing: string[] = [];
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   // ---- Row 1: the function schema -------------------------------------------------------------
   const schema: SchemaReadinessRow = { selector, registered: false, holds: false };
@@ -376,6 +384,16 @@ export async function flowReadiness(
     }
 
     row.holds = row.granted && row.missingActions.length === 0 && row.handlerRelationsHold;
+    if (
+      isBitSet(bitmap, TxAction.SIGN_META_APPROVE) &&
+      (schema.supportedActions ?? []).includes(TxAction.EXECUTE_TIME_DELAY_REQUEST)
+    ) {
+      warnings.push(
+        `meta-approve: role ${role} holds SIGN_META_APPROVE on time-delayed selector ${selector}; ` +
+          'a meta-transaction approve does not wait for releaseTime, so this role can approve a request ' +
+          'immediately (revoke SIGN_META_APPROVE if the delay is your review window)'
+      );
+    }
     grants.push(row);
   }
 
@@ -392,7 +410,7 @@ export async function flowReadiness(
     grants.length > 0 &&
     grants.every((row) => row.holds);
 
-  return { selector, open, schema, whitelisted, grants, missing, errors };
+  return { selector, open, schema, whitelisted, grants, missing, errors, warnings };
 }
 
 /**
@@ -410,5 +428,6 @@ export function formatFlowReadiness(readiness: FlowReadiness): string {
   ];
   for (const item of readiness.missing) lines.push(`  - ${item}`);
   for (const item of readiness.errors) lines.push(`  ! ${item}`);
+  for (const item of readiness.warnings ?? []) lines.push(`  ~ ${item}`);
   return lines.join('\n');
 }

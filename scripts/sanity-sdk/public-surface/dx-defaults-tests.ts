@@ -68,6 +68,9 @@ import {
   ENGINE_BLOX_EVENTS_ABI,
   TxStatus,
   InnerTransactionFailedError,
+  flowReadiness,
+  formatFlowReadiness,
+  createBitmapFromActions,
 } from '../../../sdk/typescript/index.js';
 import type { MetaTransaction } from '../../../sdk/typescript/index.js';
 import type { SurfaceTestResult } from './package-exports-tests.ts';
@@ -467,6 +470,43 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
         check.missing[0].toLowerCase() === HANDLER.toLowerCase(),
       check.message
     );
+  }
+
+  // ---------------- Readiness: meta-approve skips releaseTime ----------------
+  {
+    const token = '0x00000000000000000000000000000000000000aa' as Address;
+    const timeDelayed = createBitmapFromActions([
+      TxAction.EXECUTE_TIME_DELAY_REQUEST,
+      TxAction.EXECUTE_TIME_DELAY_APPROVE,
+      TxAction.SIGN_META_APPROVE,
+      TxAction.EXECUTE_META_APPROVE,
+    ]);
+    const readerWith = (granted: TxAction[]) => ({
+      getFunctionSchema: async () => ({
+        functionSignature: 'transfer(address,uint256)',
+        functionSelector: EngineBlox.ERC20_TRANSFER_SELECTOR,
+        operationType: '0x' + '11'.repeat(32),
+        operationName: 'ERC20_TRANSFER',
+        supportedActionsBitmap: timeDelayed,
+        enforceHandlerRelations: false,
+        isProtected: false,
+        isGrantRevocable: true,
+        handlerForSelectors: [EngineBlox.ERC20_TRANSFER_SELECTOR],
+      }) as any,
+      getFunctionWhitelistTargets: async () => [token],
+      getActiveRolePermissions: async () => [{
+        functionSelector: EngineBlox.ERC20_TRANSFER_SELECTOR,
+        grantedActionsBitmap: createBitmapFromActions(granted),
+        handlerForSelectors: [EngineBlox.ERC20_TRANSFER_SELECTOR],
+      }] as any,
+    });
+    const opts = { selector: EngineBlox.ERC20_TRANSFER_SELECTOR as Hex, targets: [token], roles: [CORE_ROLE_HASHES.OWNER_ROLE as Hex] };
+    const warned = await flowReadiness(readerWith([TxAction.EXECUTE_TIME_DELAY_APPROVE, TxAction.SIGN_META_APPROVE]), opts);
+    add('flowReadiness warns when a role holds SIGN_META_APPROVE on a time-delayed selector (open unchanged)',
+      warned.open === true && warned.warnings.length === 1 && /releaseTime/.test(warned.warnings[0])
+        && formatFlowReadiness(warned).includes('~ meta-approve'));
+    const quiet = await flowReadiness(readerWith([TxAction.EXECUTE_TIME_DELAY_APPROVE]), opts);
+    add('flowReadiness has no warning without SIGN_META_APPROVE', quiet.open === true && quiet.warnings.length === 0);
   }
 
   // ---------------- Nonce override ----------------
