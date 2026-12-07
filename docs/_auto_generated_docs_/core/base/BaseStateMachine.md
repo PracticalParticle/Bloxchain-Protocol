@@ -246,7 +246,8 @@ function _postActionHook(struct EngineBlox.TxRecord txRecord) internal nonpayabl
 ```
 
 Post-action hook invoked after any transaction operation that produces a TxRecord.
-     Override in derived contracts to add centralized post-tx logic (e.g. notifications, side effects).
+     Empty in core, and it does not read the per-selector hook list (`getHooks`). Override in
+     derived contracts to add centralized post-tx logic (e.g. notifications, side effects).
 
 **Parameters:**
 - `` (): The transaction record produced by the operation
@@ -262,7 +263,8 @@ function _setHook(bytes4 functionSelector, address hook) internal nonpayable
 ```
 
 Sets the hook contract for a function selector (internal; no access control).
-     Extensions may expose an external setHook with owner check.
+     Extensions may expose an external setHook with owner check. Storage only: nothing in
+     core calls a stored hook, and the core account exposes no external setter.
 
 **Parameters:**
 - `` (): The function selector

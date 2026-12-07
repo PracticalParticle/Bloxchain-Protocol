@@ -448,6 +448,7 @@ if (!readiness.open) throw new Error(formatFlowReadiness(readiness));
 | `grants` | `GrantReadinessRow[]` | One row per role: granted actions, missing actions, handler wiring |
 | `missing` | `string[]` | Human-readable name of every row that did not hold |
 | `errors` | `string[]` | Reads that could not be completed. Non-empty always forces `open === false` |
+| `warnings` | `string[]` | Configurations that hold but weaken the flow; never change `open`. Today: a role holding `SIGN_META_APPROVE` on a selector that supports the time-delay path (meta-approve does not wait for `releaseTime`) |
 
 > The underlying reads are gated by `_validateAnyRole()` on chain. A reader built with
 > `walletClient: undefined` sends `from = 0x0` and every read reverts `NoPermission(0x0)`, which is reported in

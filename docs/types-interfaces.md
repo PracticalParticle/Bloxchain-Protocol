@@ -336,6 +336,11 @@ const adminPermission: RolePermissionDefinition = {
 
 ## 🔄 **Workflow Types**
 
+> **Not exported by `@bloxchain/sdk` 2.x.** The workflow shapes below describe the analysis model;
+> import nothing from this section. For what an account will accept today, read the function
+> schemas (`getFunctionSchema`) and role permissions (`getActiveRolePermissions`), and use
+> `missingFlowGrants` for a specific flow.
+
 ### **Workflow Interface**
 
 ```typescript
@@ -661,76 +666,17 @@ interface BoundaryResult {
 
 ## 🚨 **Error Types**
 
-### **GuardianError Class**
+The SDK throws these (all are real `Error` subclasses with a stack):
 
-```typescript
-class GuardianError extends Error {
-  code: string
-  details?: any
+| Class | Thrown when |
+|-------|-------------|
+| `BloxchainContractError` | A wrapper read or write reverts or fails pre-flight. Carries `errorName`, `args`, `selector`, `raw`, `kind`, `signerFailure`, and `userMessage`, decoded against the wrapper ABI plus every protocol error |
+| `InnerTransactionFailedError` | `assertInner` / `waitForTransactionAndAssertInner` finds a record written `FAILED` inside a successful receipt |
+| `MaxTxGasExceededError` | `batchGas` / `governedWriteGas` would exceed the network's per-transaction gas cap |
+| `OfficialContractNotDeclaredError` | An official-catalog lookup finds the contract missing or pending on that network |
 
-  constructor(message: string, code: string, details?: any) {
-    super(message)
-    this.name = 'GuardianError'
-    this.code = code
-    this.details = details
-  }
-}
-```
-
-### **ContractError Class**
-
-```typescript
-class ContractError extends GuardianError {
-  contractAddress: Address
-  method: string
-
-  constructor(
-    message: string,
-    contractAddress: Address,
-    method: string,
-    details?: any
-  ) {
-    super(message, 'CONTRACT_ERROR', details)
-    this.name = 'ContractError'
-    this.contractAddress = contractAddress
-    this.method = method
-  }
-}
-```
-
-### **ValidationError Class**
-
-```typescript
-class ValidationError extends GuardianError {
-  field: string
-  value: any
-
-  constructor(field: string, value: any, message: string) {
-    super(message, 'VALIDATION_ERROR', { field, value })
-    this.name = 'ValidationError'
-    this.field = field
-    this.value = value
-  }
-}
-```
-
-### **ComplianceError Class**
-
-```typescript
-class ComplianceError extends GuardianError {
-  violation: ComplianceViolation
-
-  constructor(violation: ComplianceViolation) {
-    super(
-      violation.description,
-      'COMPLIANCE_ERROR',
-      violation
-    )
-    this.name = 'ComplianceError'
-    this.violation = violation
-  }
-}
-```
+`ContractError` is an **interface** (the base of the `GuardianContractError` union that
+`decodeRevertReason(data)` returns), not a class: test the thrown value with `instanceof BloxchainContractError`, then read `errorName`.
 
 ## 🎯 **Utility Types**
 
@@ -862,7 +808,8 @@ function toUserAddress(value: string): UserAddress {
 ### **Type-Safe Contract Interaction**
 
 ```typescript
-import { Address, ContractAddress, UserAddress } from '@bloxchain/sdk/typescript'
+import type { Address } from '@bloxchain/sdk'
+// ContractAddress / UserAddress are the branded types defined in your code (see Utility Types)
 
 function transferOwnership(
   contract: ContractAddress,
@@ -881,7 +828,7 @@ const txHash = await transferOwnership(contractAddr, userAddr)
 ### **Workflow Type Safety**
 
 ```typescript
-import { Workflow, WorkflowType } from '@bloxchain/sdk/typescript'
+// Workflow / WorkflowType: your own definitions (not exported by the SDK, see Workflow Types)
 
 function processWorkflow(workflow: Workflow): void {
   switch (workflow.type) {
@@ -907,27 +854,18 @@ function processWorkflow(workflow: Workflow): void {
 ### **Error Handling with Types**
 
 ```typescript
-import { GuardianError, ContractError, ValidationError } from '@bloxchain/sdk/typescript'
+import { BloxchainContractError, InnerTransactionFailedError } from '@bloxchain/sdk'
 
 function handleError(error: unknown): void {
-  if (error instanceof ContractError) {
+  if (error instanceof BloxchainContractError) {
     console.error('Contract error:', {
-      contract: error.contractAddress,
-      method: error.method,
-      message: error.message
+      name: error.errorName,      // e.g. 'SignerNotAuthorized', 'TargetNotWhitelisted'
+      args: error.args,
+      selector: error.selector,
+      message: error.userMessage
     })
-  } else if (error instanceof ValidationError) {
-    console.error('Validation error:', {
-      field: error.field,
-      value: error.value,
-      message: error.message
-    })
-  } else if (error instanceof GuardianError) {
-    console.error('Guardian error:', {
-      code: error.code,
-      message: error.message,
-      details: error.details
-    })
+  } else if (error instanceof InnerTransactionFailedError) {
+    console.error('Inner call failed inside a successful transaction:', error.message)
   } else {
     console.error('Unknown error:', error)
   }

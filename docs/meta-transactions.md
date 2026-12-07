@@ -45,7 +45,7 @@ The signing process follows these security principles:
 ### **Pattern 1: Programmatic Signing (Backend/Node.js)**
 
 ```typescript
-import { MetaTransactionSigner, MetaTransactionBuilder } from '../utils/metaTx/metaTransaction';
+import { MetaTransactionSigner, MetaTransactionBuilder } from '@bloxchain/sdk';
 import type { Address, Hex } from 'viem';
 
 // Option A — Wallet client (e.g. server HSM / browser wallet passed in): EIP-712 typed data via the SDK
@@ -83,20 +83,15 @@ const signedOneShot = await signer.createSignedMetaTransactionForNew(
 
 ### **Pattern 2: Frontend Wallet Integration**
 
-Use a Viem wallet client and sign the **raw** contract digest. This matches on-chain `ecrecover` and mirrors [Guard Controller examples](./guard-controller.md) (`signMessage` with `message: { raw: metaTx.message }`).
+Give the signer the user's wallet client and let the SDK sign the EIP-712 **typed data**
+(`eth_signTypedData_v4`). The wallet shows the structured request, and the digest it signs is the
+one the contract recovers. Never use `signMessage` / `personal_sign` on `unsignedMetaTx.message`:
+both add the EIP-191 prefix, so the signature recovers a different address and the call reverts
+`InvalidSignature`.
 
 ```typescript
-import { MetaTransactionSigner, MetaTransactionBuilder } from '../utils/metaTx/metaTransaction';
-import { createWalletClient, custom, type Address, type Hex } from 'viem';
-
-const signer = new MetaTransactionSigner(
-  publicClient,
-  undefined,
-  contractAddress,
-  chain
-);
-
-const unsignedMetaTx = await signer.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
+import { MetaTransactionSigner } from '@bloxchain/sdk';
+import { createWalletClient, custom, type Address } from 'viem';
 
 const walletClient = createWalletClient({
   account: userAddress as Address,
@@ -104,45 +99,36 @@ const walletClient = createWalletClient({
   transport: custom(window.ethereum)
 });
 
-// Raw digest only — do not use personal_sign on unsignedMetaTx.message
-const signature = await walletClient.signMessage({
-  message: { raw: unsignedMetaTx.message as Hex },
-  account: userAddress as Address
-});
-
-const signedMetaTx = await signer.createSignedMetaTransactionWithSignature(
-  unsignedMetaTx,
-  signature
-);
+const signer = new MetaTransactionSigner(publicClient, walletClient, contractAddress, chain);
+const unsignedMetaTx = await signer.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
+const signedMetaTx = await signer.signMetaTransactionWithWallet(unsignedMetaTx); // typed data, verified locally
 ```
 
 ### **Pattern 3: Hybrid Approach (Frontend + Backend)**
 
+When the signature is produced somewhere the SDK does not control (another wallet library, a
+remote signer, a policy engine), hand it the exact typed-data payload and attach the result:
+
 ```typescript
-import { MetaTransactionSigner } from '../utils/metaTx/metaTransaction';
+import { MetaTransactionSigner } from '@bloxchain/sdk';
 import { createWalletClient, custom, type Address, type Hex } from 'viem';
 
-// Frontend: Create unsigned meta-transaction
+// Frontend: create the unsigned meta-transaction and sign its typed data
 const signer = new MetaTransactionSigner(publicClient, undefined, contractAddress, chain);
 const unsignedMetaTx = await signer.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
+const typedData = await signer.buildTypedData(unsignedMetaTx); // the account's own domain version
 
 const walletClient = createWalletClient({
   account: userAddress as Address,
   chain,
   transport: custom(window.ethereum)
 });
+const signature = await walletClient.signTypedData({ account: userAddress as Address, ...typedData } as any);
 
-const signature = await walletClient.signMessage({
-  message: { raw: unsignedMetaTx.message as Hex },
-  account: userAddress as Address
-});
+// Send { unsignedMetaTx, signature } to the backend. The structs carry bigints:
+// serialize them as strings (JSON.stringify cannot encode bigint) and revive them on the server.
 
-const response = await fetch('/api/submit-meta-transaction', {
-  method: 'POST',
-  body: JSON.stringify({ unsignedMetaTx, signature })
-});
-
-// Backend: Verify digest + signature, then submit
+// Backend: attach and verify (recovers the signer from the contract digest), then submit
 const backendSigner = new MetaTransactionSigner(publicClient, undefined, contractAddress, chain);
 const signedMetaTx = await backendSigner.createSignedMetaTransactionWithSignature(
   unsignedMetaTx,
@@ -155,8 +141,8 @@ const signedMetaTx = await backendSigner.createSignedMetaTransactionWithSignatur
 ### **Basic Setup**
 
 ```typescript
-import { MetaTransactionSigner, MetaTransactionBuilder } from '../utils/metaTx/metaTransaction';
-import { PublicClient, WalletClient, Chain, type Address, type Hex } from 'viem';
+import { MetaTransactionSigner, MetaTransactionBuilder, TxAction } from '@bloxchain/sdk';
+import type { Address, Hex } from 'viem';
 
 // Initialize the signer
 const signer = new MetaTransactionSigner(
@@ -169,41 +155,47 @@ const signer = new MetaTransactionSigner(
 
 ### **Creating a New Meta-Transaction**
 
-```typescript
-// Create execution options for a function call
-const executionOptions = MetaTransactionBuilder.createStandardExecutionOptions(
-  '0xf2fde38b', // transferOwnership(address) selector
-  '0x000000000000000000000000' + newOwnerAddress.slice(2)
-);
+`executionParams` are the call's ABI-encoded arguments **without** the 4-byte selector; the
+selector goes in `executionSelector`. The 2.x `TxParams` has no execution type or execution
+options.
 
-// Create transaction parameters
+```typescript
+import { encodeAbiParameters } from 'viem';
+import { SECURITY_FUNCTION_SELECTORS, OPERATION_TYPES } from '@bloxchain/sdk';
+
+// Example: a governed call whose arguments are (address newRecovery)
+const executionParams = encodeAbiParameters([{ type: 'address' }], [newRecoveryAddress]);
+
 const txParams = MetaTransactionBuilder.createTxParams(
   requesterAddress,
-  contractAddress,
-  0n, // value
-  200000n, // gas limit
-  operationType,
-  ExecutionType.STANDARD,
-  executionOptions
+  contractAddress,   // target
+  0n,                // value
+  200_000n,          // inner gasLimit (what the engine forwards to the call)
+  OPERATION_TYPES.RECOVERY_UPDATE,                                // operationType of the selector's schema
+  SECURITY_FUNCTION_SELECTORS.UPDATE_RECOVERY_SELECTOR,           // executionSelector
+  executionParams
 );
 
-// Create meta-transaction parameters
+// Prefer the account's own view, which fills chainId and the signer's current nonce and takes
+// a *duration* (see metaTxDeadlineFor):
+//   const metaTxParams = await account.createMetaTxParams(contractAddress, handlerSelector,
+//     TxAction.SIGN_META_REQUEST_AND_APPROVE, await metaTxDeadlineFor(publicClient, 600), maxGasPrice, signerAddress)
+// The offline builder writes what you pass: an *absolute* deadline and the chain id.
 const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
   contractAddress,
-  handlerSelector,
+  handlerSelector,   // the exact function that will submit this meta-tx
   TxAction.SIGN_META_REQUEST_AND_APPROVE,
-  deadline,
-  maxGasPrice,
-  signerAddress
+  absoluteDeadline,  // chain time + ttl
+  maxGasPrice,       // 0n = no cap
+  signerAddress,
+  BigInt(chain.id)
 );
 
-// Create and sign (private key path) — or use signMetaTransactionWithWallet if signer was constructed with walletClient
-const signedMetaTx = await signer.createSignedMetaTransactionForNew(
-  txParams,
-  metaTxParams,
-  signerAddress as Address,
-  privateKey as Hex
-);
+// Create and sign: wallet client (typed data) ...
+const unsigned = await signer.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
+const signedMetaTx = await signer.signMetaTransactionWithWallet(unsigned);
+// ... or a local key (raw digest, no EIP-191 prefix):
+// await signer.createSignedMetaTransactionForNew(txParams, metaTxParams, signerAddress, privateKey)
 ```
 
 ### **Approving an Existing Transaction**
@@ -214,9 +206,10 @@ const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
   contractAddress,
   handlerSelector,
   TxAction.SIGN_META_APPROVE,
-  deadline,
+  absoluteDeadline,
   maxGasPrice,
-  signerAddress
+  signerAddress,
+  BigInt(chain.id)
 );
 
 const signedMetaTx = await signer.createSignedMetaTransactionForExisting(
@@ -235,9 +228,10 @@ const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
   contractAddress,
   handlerSelector,
   TxAction.SIGN_META_CANCEL,
-  deadline,
+  absoluteDeadline,
   maxGasPrice,
-  signerAddress
+  signerAddress,
+  BigInt(chain.id)
 );
 
 const signedMetaTx = await signer.createSignedMetaTransactionForExisting(
@@ -250,65 +244,47 @@ const signedMetaTx = await signer.createSignedMetaTransactionForExisting(
 
 ### **Frontend Wallet Integration Example**
 
-See also [Guard Controller](./guard-controller.md) for the same `signMessage({ message: { raw } })` pattern on a full config flow.
+See also [Guard Controller](./guard-controller.md) for the same typed-data signing on a full config flow.
 
 ```typescript
 import { useState } from 'react';
-import { MetaTransactionSigner, MetaTransactionBuilder } from '../utils/metaTx/metaTransaction';
-import { createWalletClient, custom, type Address, type Hex } from 'viem';
+import { MetaTransactionSigner, MetaTransactionBuilder, TxAction, type MetaTransaction } from '@bloxchain/sdk';
+import { createWalletClient, custom, type Address } from 'viem';
 
 // React component example
 const MetaTransactionComponent = () => {
-  const [unsignedMetaTx, setUnsignedMetaTx] = useState(null);
-  const [signedMetaTx, setSignedMetaTx] = useState(null);
-
-  const createUnsignedTx = async () => {
-    const signer = new MetaTransactionSigner(publicClient, undefined, contractAddress, chain);
-    
-    const txParams = MetaTransactionBuilder.createTxParams(
-      userAddress,
-      contractAddress,
-      0n,
-      200000n,
-      operationType,
-      ExecutionType.STANDARD,
-      executionOptions
-    );
-
-    const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
-      contractAddress,
-      handlerSelector,
-      TxAction.SIGN_META_REQUEST_AND_APPROVE,
-      deadline,
-      maxGasPrice,
-      userAddress
-    );
-
-    const unsigned = await signer.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
-    setUnsignedMetaTx(unsigned);
-  };
+  const [signedMetaTx, setSignedMetaTx] = useState<MetaTransaction | null>(null);
 
   const signWithWallet = async () => {
-    if (!unsignedMetaTx) return;
-
     try {
       const walletClient = createWalletClient({
         account: userAddress as Address,
         chain,
         transport: custom(window.ethereum)
       });
-      const signature = await walletClient.signMessage({
-        message: { raw: unsignedMetaTx.message as Hex },
-        account: userAddress as Address
-      });
+      const signer = new MetaTransactionSigner(publicClient, walletClient, contractAddress, chain);
 
-      const signer = new MetaTransactionSigner(publicClient, undefined, contractAddress, chain);
-      const signed = await signer.createSignedMetaTransactionWithSignature(
-        unsignedMetaTx,
-        signature
+      const txParams = MetaTransactionBuilder.createTxParams(
+        userAddress,
+        targetAddress,
+        0n,
+        200_000n,
+        operationType,
+        executionSelector,
+        executionParams
       );
-      
-      setSignedMetaTx(signed);
+      const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
+        contractAddress,
+        handlerSelector,
+        TxAction.SIGN_META_REQUEST_AND_APPROVE,
+        absoluteDeadline,
+        maxGasPrice,
+        userAddress,
+        BigInt(chain.id)
+      );
+
+      const unsigned = await signer.createUnsignedMetaTransactionForNew(txParams, metaTxParams);
+      setSignedMetaTx(await signer.signMetaTransactionWithWallet(unsigned)); // EIP-712 typed data
     } catch (error) {
       console.error('Signing failed:', error);
     }
@@ -316,13 +292,8 @@ const MetaTransactionComponent = () => {
 
   return (
     <div>
-      <button onClick={createUnsignedTx}>Create Unsigned Meta-Transaction</button>
-      {unsignedMetaTx && (
-        <button onClick={signWithWallet}>Sign with Wallet</button>
-      )}
-      {signedMetaTx && (
-        <div>Meta-transaction ready for submission!</div>
-      )}
+      <button onClick={signWithWallet}>Sign with Wallet</button>
+      {signedMetaTx && <div>Meta-transaction ready for submission!</div>}
     </div>
   );
 };
@@ -371,27 +342,23 @@ The system supports the following transaction actions:
 | `SIGN_META_APPROVE` | Approve an existing pending transaction | Multi-step approval process |
 | `SIGN_META_CANCEL` | Cancel an existing pending transaction | Emergency cancellation |
 
-## Execution Types
+## Execution Parameters
 
-### Standard Execution
+2.x has no execution types. A `TxParams` names the call directly:
 
-For standard function calls with encoded parameters:
-
-```typescript
-const executionOptions = MetaTransactionBuilder.createStandardExecutionOptions(
-  functionSelector,
-  encodedParameters
-);
-```
-
-### Raw Execution
-
-For custom transaction data:
+- `executionSelector`: the 4-byte selector the account calls on `target` (it must have a
+  registered function schema; `NATIVE_TRANSFER_SELECTOR` for a plain value transfer).
+- `executionParams`: the ABI-encoded arguments **without** the selector
+  (`encodeAbiParameters(...)`, or `encodeFunctionData(...)` with the first 4 bytes removed).
+- `operationType`: the operation type of that selector's schema
+  (`(await account.getFunctionSchema(selector)).operationType`).
 
 ```typescript
-const executionOptions = MetaTransactionBuilder.createRawExecutionOptions(
-  rawTransactionData
-);
+import { encodeFunctionData, erc20Abi } from 'viem';
+
+const data = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] });
+const executionSelector = data.slice(0, 10) as Hex;
+const executionParams = `0x${data.slice(10)}` as Hex;
 ```
 
 ## API Reference
@@ -460,10 +427,8 @@ constructor(
 
 #### Static Methods
 
-- `createStandardExecutionOptions(functionSelector, params): Hex`
-- `createRawExecutionOptions(rawTxData): Hex`
-- `createMetaTxParams(handlerContract, handlerSelector, action, deadline, maxGasPrice, signer, chainId?, nonce?): MetaTxParams`
-- `createTxParams(requester, target, value, gasLimit, operationType, executionType, executionOptions): TxParams`
+- `createMetaTxParams(handlerContract, handlerSelector, action, deadline, maxGasPrice, signer, chainId, nonce?): MetaTxParams` (absolute `deadline`; `nonce` defaults to `0n` and the account's generator stamps the signer's current nonce)
+- `createTxParams(requester, target, value, gasLimit, operationType, executionSelector, executionParams): TxParams`
 
 ## Contract Integration Points
 
@@ -538,7 +503,8 @@ try {
   );
 } catch (error) {
   if (error.message.includes('walletClient is required')) {
-    // Use signMessage({ raw }) + createSignedMetaTransactionWithSignature, or pass walletClient
+    // Pass a walletClient, or sign signer.buildTypedData(unsigned) elsewhere and attach it with
+    // createSignedMetaTransactionWithSignature
   } else if (error.message.includes('Contract call failed')) {
     // Handle contract interaction errors
   } else if (error.message.includes('Signature verification failed')) {
@@ -608,8 +574,8 @@ const gasLimit = await estimateGasForOperation();
 // Set reasonable max gas prices
 const maxGasPrice = parseEther('0.0001'); // 100 gwei
 
-// Use standard execution when possible
-const executionType = ExecutionType.STANDARD;
+// Size governed writes per action and network, with outer headroom over the signed gasLimit
+// (batchGas / withOuterHeadroom / governedWriteGas; see the API reference)
 ```
 
 ## Troubleshooting
@@ -619,13 +585,14 @@ const executionType = ExecutionType.STANDARD;
 If the SDK throws **Signature verification failed** or the contract reverts on meta-tx submit:
 
 - **Wrong:** `personal_sign` (or any API that applies the EIP-191 “Ethereum signed message” prefix) on `unsignedMetaTx.message`. The contract hashes `\x19\x01` ‖ domain ‖ structHash **once**; adding the text-message prefix produces a different digest.
-- **Right:** Viem `walletClient.signMessage({ message: { raw: unsignedMetaTx.message }, account })`, or SDK `signMetaTransactionWithWallet(unsignedMetaTx)` with a wallet client, or `signMetaTransaction` / `sign({ hash })` with the raw digest for local keys.
+- **Also wrong:** Viem `walletClient.signMessage({ message: { raw: unsignedMetaTx.message } })`. The `raw` form still applies the EIP-191 prefix; it only skips UTF-8 encoding of the payload.
+- **Right:** SDK `signMetaTransactionWithWallet(unsignedMetaTx)` with a wallet client (EIP-712 typed data), or `walletClient.signTypedData(await signer.buildTypedData(unsignedMetaTx))` plus `createSignedMetaTransactionWithSignature` for an external signer, or `signMetaTransaction` / `sign({ hash })` on the raw digest for local keys.
 
-Full flow examples: [Guard Controller](./guard-controller.md) (raw digest signing).
+Full flow examples: [Guard Controller](./guard-controller.md) (typed-data signing).
 
 ### Common Issues
 
-1. **Wallet client missing**: Required for `signMetaTransactionWithWallet`; use `signMessage` + `createSignedMetaTransactionWithSignature` if you only have an EIP-1193 provider and build `createWalletClient` yourself.
+1. **Wallet client missing**: Required for `signMetaTransactionWithWallet`; with only an EIP-1193 provider, wrap it in `createWalletClient({ transport: custom(provider) })`, or sign `signer.buildTypedData(unsigned)` with `eth_signTypedData_v4` and attach it with `createSignedMetaTransactionWithSignature`.
 2. **Contract address invalid**: Verify the contract address is correct
 3. **Signature verification failed**: Confirm the signing API above; confirm `params.signer` matches the account that signed
 4. **Permission denied**: Verify the signer has appropriate roles

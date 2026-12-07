@@ -84,7 +84,7 @@ struct SecureOperationState {
 - **Function Schemas**: Define function signatures, operation types, and supported actions
 - **Handler Functions**: Support for handler functions that manage execution selector permissions
 - **Function Target Whitelisting**: Per-function selector target address restrictions for security
-- **Function Hooks**: External hook contract attachment per function selector
+- **Function Hooks (reserved)**: Per-selector hook addresses can be stored and listed (`getHooks`), but core never calls them and the core account has no external setter. Policy that must run on a call belongs in a whitelisted gate contract (see [Policy targets](./guard-controller.md#policy-targets-whitelist-a-gate-not-the-raw-call))
 
 #### 4. **Time-Lock Security**
 - **Configurable Time Locks**: Set different time-lock periods for different operations
@@ -116,7 +116,7 @@ struct SecureOperationState {
 - **`RuntimeRBAC.sol`**: Runtime role-based access control with batch configuration
 - **`GuardController.sol`**: Execution workflows and time-locked transaction management
 
-Core exposes `_postActionHook` / `_setHook` for optional extensions. Hook-capable Account variants live outside this public tree (Inventory lab).
+Core exposes `_postActionHook` (empty) and internal `_setHook` / `_clearHook` for extensions. Core does not execute hooks: nothing reads the stored hook list, and `BasicAccount` exposes no hook setter. Treat hooks as reserved, not as an enforcement layer.
 
 ### Layer 4: Template Contracts
 **Purpose**: Provide ready-to-use template implementations
