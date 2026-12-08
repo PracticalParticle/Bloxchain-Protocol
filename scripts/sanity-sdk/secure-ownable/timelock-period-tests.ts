@@ -20,6 +20,7 @@ export class TimelockPeriodTests extends BaseSecureOwnableTest {
     console.log('📋 This test sets up the timelock period to 1 second');
     console.log('   for all subsequent tests that require timelock functionality');
 
+    await this.ensureCleanSecureOwnableFixture();
     await this.testTimelockPeriodUpdate();
   }
 
@@ -174,9 +175,9 @@ export class TimelockPeriodTests extends BaseSecureOwnableTest {
       const secureOwnableBroadcaster = this.createSecureOwnableWithWallet(broadcasterWalletName);
       const result = await secureOwnableBroadcaster.updateTimeLockRequestAndApprove(
         fullMetaTx,
-        // Provide explicit gas so viem does not call eth_estimateGas for this
-        // complex timelock meta-tx payload (can hang/timeout on remote RPCs).
-        this.getTxOptions(broadcasterWallet.address, { gas: 1_500_000n })
+        // Explicit gas: avoid eth_estimateGas hangs on remote RPCs; budget covers
+        // request-and-approve + inner execute with gasLimit 0 (forward remaining).
+        this.getTxOptions(broadcasterWallet.address, { gas: 3_000_000n, assertInner: true })
       );
 
       this.assertTest(!!result.hash, 'Timelock update transaction created');
@@ -185,7 +186,13 @@ export class TimelockPeriodTests extends BaseSecureOwnableTest {
       const receipt = await result.wait();
       // Viem receipt.status can be 'success' or 'reverted' (string), or 1/0 (number)
       const isSuccess = receipt.status === 'success' || (typeof receipt.status === 'number' && receipt.status === 1);
-      this.assertTest(isSuccess, `Transaction succeeded (status: ${receipt.status})`);
+      if (!isSuccess) {
+        const detail = await this.formatSecureOwnableFailure(
+          new Error(`Transaction succeeded (status: ${receipt.status})`),
+          result.hash as Hex
+        );
+        throw new Error(`Timelock update mined as reverted: ${detail}`);
+      }
 
       // Verify timelock changed
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -198,11 +205,9 @@ export class TimelockPeriodTests extends BaseSecureOwnableTest {
       console.log(`    ✅ Timelock updated to ${description} successfully`);
       console.log(`    📊 New timelock period: ${updatedTimelock.toString()} seconds`);
     } catch (error: any) {
-      console.log(`    ❌ Timelock change to ${description} failed: ${error.message}`);
-      if (error.details) console.log(`    📋 Details: ${error.details}`);
-      if (error.cause?.message) console.log(`    📋 Cause: ${error.cause.message}`);
-      if (error.cause?.data) console.log(`    📋 Revert data: ${error.cause.data}`);
-      throw error;
+      const detail = await this.formatSecureOwnableFailure(error, error?.hash ?? error?.transactionHash);
+      console.log(`    ❌ Timelock change to ${description} failed: ${detail}`);
+      throw new Error(`Timelock change to ${description} failed: ${detail}`);
     }
   }
 }
