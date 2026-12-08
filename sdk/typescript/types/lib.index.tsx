@@ -1,8 +1,19 @@
-import { keccak256 as k256, toHex } from 'viem';
+import { keccak256, stringToBytes, type Hex } from 'viem';
 
-const keccak256 = (str: string): string => {
-  return toHex(k256(new TextEncoder().encode(str)));
-};
+/**
+ * On-chain role hash for a role name: `keccak256(bytes(name))`, a 32-byte hex string.
+ *
+ * This is how `EngineBlox` derives `OWNER_ROLE`, `BROADCASTER_ROLE` and `RECOVERY_ROLE`, and how
+ * `RuntimeRBAC` derives the hash of a role created with `CREATE_ROLE` from its name.
+ *
+ * ```ts
+ * roleHash('OWNER_ROLE') === ROLES.OWNER_ROLE; // true
+ * roleHash('TREASURY_SIGNER');                 // hash of a runtime role
+ * ```
+ */
+export function roleHash(name: string): Hex {
+  return keccak256(stringToBytes(name));
+}
 
 /**
  * Enums and constants for EngineBlox (match contracts/core/lib/EngineBlox.sol).
@@ -35,11 +46,15 @@ export type TxAction = (typeof TxAction)[keyof typeof TxAction];
 
 /**
  * Core role hashes (match EngineBlox OWNER_ROLE / BROADCASTER_ROLE / RECOVERY_ROLE).
+ *
+ * Each value is the 32-byte `keccak256` of the role name (`0x` + 64 hex characters), the same
+ * value as `CORE_ROLE_HASHES` and as the constants on chain. Before 2.0.3 these values were
+ * hex-encoded twice and matched no on-chain role.
  */
 export const ROLES = {
-  OWNER_ROLE: keccak256('OWNER_ROLE'),
-  BROADCASTER_ROLE: keccak256('BROADCASTER_ROLE'),
-  RECOVERY_ROLE: keccak256('RECOVERY_ROLE'),
+  OWNER_ROLE: roleHash('OWNER_ROLE'),
+  BROADCASTER_ROLE: roleHash('BROADCASTER_ROLE'),
+  RECOVERY_ROLE: roleHash('RECOVERY_ROLE'),
 } as const;
 
 export type Role = (typeof ROLES)[keyof typeof ROLES];

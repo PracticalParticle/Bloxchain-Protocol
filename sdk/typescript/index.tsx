@@ -9,7 +9,7 @@ export { default as GuardController } from './contracts/core/GuardController.js'
 
 // Official mint: BasicFactory → BasicAccount.
 // New address: `cloneBlox`. Deterministic address: `cloneBloxDeterministic` + `predictClone`.
-// sender == initialOwner. Direct-EOA mint only under the EIP-7825 cap (M-1).
+// sender == initialOwner. Direct-EOA mint only under the EIP-7825 cap (docs/gas-and-transaction-limits.md).
 // Operate the BasicAccount clone with the SecureOwnable / RuntimeRBAC / GuardController wrappers.
 // getOfficialBasicMint reads the shared CreateX catalog (format /2).
 // Example contracts (CopyBlox, TestAccount) have no client here and no official deployment.
@@ -42,6 +42,22 @@ export {
   encodeUnregisterFunction
 } from './lib/definitions/index.js';
 export type { FunctionPermissionForEncoding, FunctionSchemaReader } from './lib/definitions/index.js';
+
+// Flow grants: a governed call needs the action on the execution selector AND the handler selector.
+export {
+  grantFlow,
+  flowGrantActions,
+  metaRequestAndApproveFlow,
+  missingFlowGrants,
+  META_FLOW_ACTIONS
+} from './lib/definitions/flow-grants.js';
+export type {
+  FlowGrantSpec,
+  FlowGrantReader,
+  FlowGrantPlan,
+  FlowPermissionReader,
+  FlowPermissionCheck
+} from './lib/definitions/flow-grants.js';
 
 // Interfaces
 export * from './interfaces/base.index.js';
@@ -93,9 +109,15 @@ export {
   EIP712_DOMAIN_TYPE,
   buildTypedDataMessage,
   buildMetaTxTypedData,
-  metaTxDeadlineFor
+  metaTxDeadlineFor,
+  withMetaTxNonce,
+  waitForSignerNonce
 } from './utils/metaTx/metaTransaction.js';
-export type { MetaTxTypedData, MetaTxDeadlineDuration } from './utils/metaTx/metaTransaction.js';
+export type {
+  MetaTxTypedData,
+  MetaTxDeadlineDuration,
+  WaitForSignerNonceOptions
+} from './utils/metaTx/metaTransaction.js';
 
 // Per-account EIP-712 domain version and request-and-approve txId policy
 // (`1.0.0` → predicted id; `1.1.0` → signed txId 0).
@@ -159,6 +181,10 @@ export {
 } from './utils/tx-inner-status.js';
 export type { InnerTxOutcome, InnerStatusAssertOptions } from './utils/tx-inner-status.js';
 
+// Decode a mined transaction's failure from its hash (outer revert or caught inner failure).
+export { explainTransaction } from './utils/explain-transaction.js';
+export type { TransactionExplanation, ExplainTransactionOptions } from './utils/explain-transaction.js';
+
 // ABIs — also reachable as `@bloxchain/sdk/abi` and `@bloxchain/sdk/abi/<Name>`.
 export { ABIS, ALL_ERROR_ABI } from './abi.js';
 export type { BloxchainAbiName } from './abi.js';
@@ -179,9 +205,10 @@ export {
 } from './utils/account-gate.js';
 export type { AccountInspection, AccountRejection } from './utils/account-gate.js';
 
-// Gas envelope and the EIP-7825 per-transaction cap (M-1 limitation)
+// Gas envelope and the EIP-7825 per-transaction cap (docs/gas-and-transaction-limits.md)
 export {
   MAX_TX_GAS,
+  MAX_BATCH_SIZE,
   GAS_ENVELOPE,
   assertUnderMaxTxGas,
   assertGasEnvelope,
@@ -189,7 +216,16 @@ export {
   getBlockGasLimit,
   MaxTxGasExceededError,
   GasFloorNotMetError,
+  GAS_SCALE_UNIT,
+  OUTER_HEADROOM_FIXED,
+  networkGasScale,
+  networkMaxTxGas,
+  batchGas,
+  governedWriteGas,
+  maxActionsPerBatch,
+  withOuterHeadroom,
 } from './utils/gas.js';
+export type { GovernedGasPath, BatchGasOptions, GasCatalogNetwork } from './utils/gas.js';
 
 // official-deployed-addresses.json
 export {

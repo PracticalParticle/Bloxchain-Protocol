@@ -22,6 +22,7 @@ import { runReaderAndDeadlineTests } from './reader-deadline-tests.ts';
 import { runAccountGateTests } from './account-gate-tests.ts';
 import { runProtocolVersionTests } from './protocol-version-tests.ts';
 import { runMintGasTests } from './mint-gas-tests.ts';
+import { runDxDefaultsTests } from './dx-defaults-tests.ts';
 import type { SurfaceTestResult } from './package-exports-tests.ts';
 
 type Suite = { key: string; title: string; run: () => Promise<SurfaceTestResult[]> };
@@ -35,6 +36,7 @@ const SUITES: Suite[] = [
   { key: 'gate', title: 'SPEC-2026-0130 R7 — account gate rejects the canonical factory', run: runAccountGateTests },
   { key: 'version', title: 'Mixed-fleet protocol version (1.0.0 / 1.1.0)', run: runProtocolVersionTests },
   { key: 'mintgas', title: 'SPEC-2026-0202 R6 — mint pre-flight runs at the send gas', run: runMintGasTests },
+  { key: 'dx', title: 'Builder DX defaults — gas, ROLES, errors, flow grants, nonce, inner assert', run: runDxDefaultsTests },
 ];
 
 function printUsage(): void {

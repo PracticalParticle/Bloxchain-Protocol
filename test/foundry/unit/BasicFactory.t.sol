@@ -568,6 +568,9 @@ contract BasicFactoryTest is Test {
     /// @dev AC8 (SPEC-2026-0138 R5). Both mints measured from the same post-`setUp` state with
     ///      cold factory and implementation, as a fresh transaction would see them. Measured back to
     ///      back, the second mint reads ~21k cheaper, so each runs from a reverted snapshot.
+    ///      Recorded (BasicAccount, cold): cloneBlox 16,137,707 gas used; cloneBloxDeterministic
+    ///      16,140,930 (+3,223). Gas used, not a send limit: 63/64 forwarding inside `initialize`
+    ///      means a direct EOA sender needs ~16.67M available (docs/gas-and-transaction-limits.md).
     function test_BothMints_FitUnderEip7825Cap() public {
         uint256 fresh = vm.snapshotState();
 

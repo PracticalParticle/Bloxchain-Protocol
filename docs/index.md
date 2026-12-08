@@ -10,6 +10,7 @@ Welcome to the Bloxchain TypeScript SDK documentation index. This page links to 
 - [**Getting Started**](./getting-started.md) – Quick setup and basic usage
 - [**API Reference**](./api-reference.md) – Core SDK classes and method reference
 - [**Integrator Checklist**](./integrator-checklist.md) – Ten things an outside builder hits, and what the SDK gives you instead
+- [**Gas and Transaction Limits**](./gas-and-transaction-limits.md) – Mint and batch gas: the cap-era default, and the raised-tx-gas exception
 
 ### **🏗️ Architecture & Concepts**
 - [**Bloxchain Architecture**](./bloxchain-architecture.md) – Protocol overview and state machine concepts
@@ -63,6 +64,7 @@ Welcome to the Bloxchain TypeScript SDK documentation index. This page links to 
 | [Getting Started](./getting-started.md) | ✅ Up to date | Basic setup and first calls |
 | [API Reference](./api-reference.md) | ✅ Up to date | Core SDK classes and types |
 | [Integrator Checklist](./integrator-checklist.md) | ✅ Up to date | Public-integrator surface: ABIs, EIP-712, errors, deadlines, inner status |
+| [Gas and Transaction Limits](./gas-and-transaction-limits.md) | ✅ Up to date | Mint and batch gas: cap-era default, raised-tx-gas exception |
 | [SecureOwnable](./secure-ownable.md) | ✅ Up to date | Maps to `SecureOwnable.sol` and TS wrapper |
 | [RuntimeRBAC](./runtime-rbac.md) | ✅ Up to date | Maps to `RuntimeRBAC.sol` and TS wrapper |
 | [GuardController](./guard-controller.md) | ✅ Up to date | Maps to `GuardController.sol` and TS wrapper |
