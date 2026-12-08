@@ -395,6 +395,30 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
     }
     add('grantFlow refuses to silently re-grant a selector held with different actions', partialThrows);
 
+    const sameSide = await grantFlow([
+      { role, executionSelector: TRANSFER, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
+      { role, executionSelector: TRANSFER, actions: [TxAction.SIGN_META_APPROVE] },
+    ]);
+    const sameSideBit = Number(sameSide[0].permissions[0]?.grantedActionsBitmap ?? 0);
+    add(
+      'grantFlow merges same-side signer actions on one selector',
+      flowGrantActions(sameSide).length === 2 &&
+        (sameSideBit & (1 << TxAction.SIGN_META_REQUEST_AND_APPROVE)) !== 0 &&
+        (sameSideBit & (1 << TxAction.SIGN_META_APPROVE)) !== 0,
+      String(sameSideBit)
+    );
+
+    let mixedThrows = false;
+    try {
+      await grantFlow([
+        { role, executionSelector: TRANSFER, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
+        { role, executionSelector: TRANSFER, actions: [TxAction.EXECUTE_META_REQUEST_AND_APPROVE] },
+      ]);
+    } catch (e: any) {
+      mixedThrows = /mix sign and execute/.test(e?.message ?? '') && /TREASURY_AGENT|0x/.test(e?.message ?? '');
+    }
+    add('grantFlow refuses to merge sign and execute actions onto one role', mixedThrows);
+
     const specs = metaRequestAndApproveFlow(TRANSFER, {
       signerRole: roleHash('TREASURY_AGENT'),
       broadcasterRole: CORE_ROLE_HASHES.BROADCASTER_ROLE,

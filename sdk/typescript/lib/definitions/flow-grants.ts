@@ -139,6 +139,25 @@ interface PlannedHalf {
   action: RoleConfigAction;
 }
 
+/** Meta-tx and time-lock **sign** action bits (must not share a grant with execute bits). */
+const SIGN_ACTION_BITS =
+  (1 << TxAction.SIGN_META_REQUEST_AND_APPROVE) |
+  (1 << TxAction.SIGN_META_APPROVE) |
+  (1 << TxAction.SIGN_META_CANCEL);
+
+/** Meta-tx and time-lock **execute** action bits (must not share a grant with sign bits). */
+const EXECUTE_ACTION_BITS =
+  (1 << TxAction.EXECUTE_TIME_DELAY_REQUEST) |
+  (1 << TxAction.EXECUTE_TIME_DELAY_APPROVE) |
+  (1 << TxAction.EXECUTE_TIME_DELAY_CANCEL) |
+  (1 << TxAction.EXECUTE_META_REQUEST_AND_APPROVE) |
+  (1 << TxAction.EXECUTE_META_APPROVE) |
+  (1 << TxAction.EXECUTE_META_CANCEL);
+
+function mixesSignAndExecute(bitmap: number): boolean {
+  return (bitmap & SIGN_ACTION_BITS) !== 0 && (bitmap & EXECUTE_ACTION_BITS) !== 0;
+}
+
 /**
  * Build the role config actions that grant one or more flows: for each spec, an
  * `ADD_FUNCTION_TO_ROLE` on the execution selector **and** one on the handler selector.
@@ -152,7 +171,9 @@ interface PlannedHalf {
  *   for you because some built-in grants cannot be removed.
  *
  * Halves requested twice in the **same** `grantFlow` call for the same role and selector are
- * merged into one `ADD_FUNCTION_TO_ROLE` with the union of action bits.
+ * merged into one `ADD_FUNCTION_TO_ROLE` with the union of action bits. The union may widen
+ * signer-only or broadcaster-only grants; a mix of sign and execute bits throws (those belong
+ * on separate roles — see {@link metaRequestAndApproveFlow}).
  *
  * Put the returned `actions` in one role config batch, sized with `batchGas('roleConfig', n)`.
  */
@@ -237,6 +258,12 @@ export async function grantFlow(
         if (union === previous.bitmap) {
           plan.alreadyHeld.push(half.selector);
           continue;
+        }
+        if (mixesSignAndExecute(union)) {
+          throw new Error(
+            `grantFlow: role ${spec.role} on ${half.selector} would mix sign and execute actions ` +
+              `(bitmap ${previous.bitmap} | ${bitmap} = ${union}); keep signer and broadcaster grants on separate roles`
+          );
         }
         previous.bitmap = union;
         previous.permission.grantedActionsBitmap = union;
