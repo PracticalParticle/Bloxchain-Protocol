@@ -419,6 +419,28 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
     }
     add('grantFlow refuses to merge sign and execute actions onto one role', mixedThrows);
 
+    let initialMixedThrows = false;
+    try {
+      await grantFlow({
+        role,
+        executionSelector: TRANSFER,
+        actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE, TxAction.EXECUTE_META_REQUEST_AND_APPROVE],
+      });
+    } catch (e: any) {
+      initialMixedThrows = /mixes sign and execute/.test(e?.message ?? '');
+    }
+    add('grantFlow refuses an initial bitmap that mixes meta-sign and meta-execute', initialMixedThrows);
+
+    const signPlusTimeDelay = await grantFlow({
+      role,
+      executionSelector: TRANSFER,
+      actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE, TxAction.EXECUTE_TIME_DELAY_REQUEST],
+    });
+    add(
+      'grantFlow allows meta-sign with time-delay execute bits on one grant',
+      flowGrantActions(signPlusTimeDelay).length === 2
+    );
+
     const specs = metaRequestAndApproveFlow(TRANSFER, {
       signerRole: roleHash('TREASURY_AGENT'),
       broadcasterRole: CORE_ROLE_HASHES.BROADCASTER_ROLE,

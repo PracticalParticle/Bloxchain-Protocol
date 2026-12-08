@@ -139,17 +139,18 @@ interface PlannedHalf {
   action: RoleConfigAction;
 }
 
-/** Meta-tx and time-lock **sign** action bits (must not share a grant with execute bits). */
+/** Meta-tx **sign** action bits (must not share a grant with meta-execute bits). */
 const SIGN_ACTION_BITS =
   (1 << TxAction.SIGN_META_REQUEST_AND_APPROVE) |
   (1 << TxAction.SIGN_META_APPROVE) |
   (1 << TxAction.SIGN_META_CANCEL);
 
-/** Meta-tx and time-lock **execute** action bits (must not share a grant with sign bits). */
+/**
+ * Meta-tx **execute** action bits (must not share a grant with meta-sign bits).
+ * Time-delay execute bits are intentionally excluded — they are not the broadcaster
+ * half of a meta flow.
+ */
 const EXECUTE_ACTION_BITS =
-  (1 << TxAction.EXECUTE_TIME_DELAY_REQUEST) |
-  (1 << TxAction.EXECUTE_TIME_DELAY_APPROVE) |
-  (1 << TxAction.EXECUTE_TIME_DELAY_CANCEL) |
   (1 << TxAction.EXECUTE_META_REQUEST_AND_APPROVE) |
   (1 << TxAction.EXECUTE_META_APPROVE) |
   (1 << TxAction.EXECUTE_META_CANCEL);
@@ -172,8 +173,9 @@ function mixesSignAndExecute(bitmap: number): boolean {
  *
  * Halves requested twice in the **same** `grantFlow` call for the same role and selector are
  * merged into one `ADD_FUNCTION_TO_ROLE` with the union of action bits. The union may widen
- * signer-only or broadcaster-only grants; a mix of sign and execute bits throws (those belong
- * on separate roles — see {@link metaRequestAndApproveFlow}).
+ * signer-only or broadcaster-only grants; a mix of meta-sign and meta-execute bits throws
+ * (those belong on separate roles — see {@link metaRequestAndApproveFlow}). The same check
+ * runs on each spec's initial bitmap before encoding.
  *
  * Put the returned `actions` in one role config batch, sized with `batchGas('roleConfig', n)`.
  */
@@ -194,6 +196,12 @@ export async function grantFlow(
     const handlerSelector = (spec.handlerSelector ??
       GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR) as Hex;
     const bitmap = getBitValue(createBitmapFromActions([...spec.actions]));
+    if (mixesSignAndExecute(bitmap)) {
+      throw new Error(
+        `grantFlow: role ${spec.role} on ${spec.executionSelector} mixes sign and execute actions ` +
+          `(bitmap ${bitmap}); keep signer and broadcaster grants on separate roles`
+      );
+    }
 
     const halves: Array<{ selector: Hex; handlers: Hex[] }> = [
       {
