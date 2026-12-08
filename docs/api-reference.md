@@ -296,8 +296,11 @@ a setup before step 1 is mined, pass `{ nonce: current + 1n }` to
 `MetaTransactionSigner.createUnsignedMetaTransactionForNew` / `ForExisting` (or the
 `createSigned*` variants, or call `signer.withNonce(unsigned, n)`); submit them in nonce order.
 Any signature that consumes a nonce first kills every other signature at that nonce, so parallel
-workers need **different signers** (one nonce lane each), not shared ones. Between sequential steps
-on a load-balanced RPC, `waitForSignerNonce` stops a lagging node from handing out a stale nonce.
+workers need **different signers** (one nonce lane each), not shared ones. Between sequential steps on a load-balanced RPC, `waitForSignerNonce` returns an
+**observed** nonce once the chain has advanced; pass that value as `{ nonce }` into the next
+`createUnsignedMetaTransactionForNew` / `ForExisting` (or `withMetaTxNonce`). Polling alone does
+not stop a later builder call from reading a stale nonce on another backend. The offline helper
+`MetaTransactionBuilder.createMetaTxParams` does not fetch a nonce (it defaults to `0`).
 
 ### `deadline` is a duration
 
@@ -485,7 +488,10 @@ Missing either half reverts `NoPermission(caller)` / `SignerNotAuthorized(signer
 names the selector.
 
 ```typescript
-import { grantFlow, flowGrantActions, metaRequestAndApproveFlow, missingFlowGrants, roleHash, TxAction, EngineBlox } from '@bloxchain/sdk';
+import {
+  grantFlow, flowGrantActions, metaRequestAndApproveFlow, missingFlowGrants,
+  roleHash, TxAction, EngineBlox, CORE_ROLE_HASHES,
+} from '@bloxchain/sdk';
 
 // One role: both halves for a flow
 const plans = await grantFlow(

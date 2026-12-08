@@ -75,7 +75,27 @@ export async function explainTransaction(
         blockNumber: receipt.blockNumber > 0n ? receipt.blockNumber - 1n : receipt.blockNumber,
       });
     } catch (replayError) {
-      error = explainError(replayError, { abi });
+      const explained = explainError(replayError, { abi });
+      // Only treat a decoded contract revert as the transaction's revert reason.
+      // Transport / unknown replay failures are reported separately so the summary
+      // does not present an RPC glitch as on-chain revert text.
+      if (explained.kind === 'revert') {
+        error = explained;
+      } else {
+        const detail =
+          explained.message && explained.message !== explained.errorName
+            ? `${explained.errorName}: ${explained.message}`
+            : explained.errorName;
+        return {
+          hash,
+          outcome: 'reverted',
+          receipt,
+          error: explained,
+          innerOutcomes: [],
+          innerFailures: [],
+          summary: `reverted: replay failed (${explained.kind}) — ${detail}`,
+        };
+      }
     }
     const why = error
       ? `${error.errorName}${error.message && error.message !== error.errorName ? ` — ${error.message}` : ''}`

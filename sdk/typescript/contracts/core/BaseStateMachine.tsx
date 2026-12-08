@@ -5,7 +5,7 @@ import { TxRecord, MetaTransaction, MetaTxParams } from '../../interfaces/lib.in
 import { TxAction } from '../../types/lib.index.js';
 import { FunctionSchema } from '../../types/definition.index.js';
 import { handleViemError, enhanceViemError } from '../../utils/viem-error-handler.js';
-import { GAS_ENVELOPE, withOuterHeadroom } from '../../utils/gas.js';
+import { governedWriteGas, withOuterHeadroom, type GovernedGasPath } from '../../utils/gas.js';
 import type { MetaTxDeadlineDuration } from '../../utils/metaTx/metaTransaction.js';
 import {
   assertInnerSuccess,
@@ -200,9 +200,12 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
       const outerGasMode = options.outerGas ?? 'warn';
       const innerGasLimit = BaseStateMachine.innerGasLimitOf(args);
       if (outerGasMode !== 'off' && innerGasLimit !== undefined && innerGasLimit > 0n) {
+        const path = BaseStateMachine.governedPathForWrite(functionName);
         const minimum = withOuterHeadroom(innerGasLimit);
         if (outerGasMode === 'floor') {
-          const floor = minimum + GAS_ENVELOPE.perPath.requestAndApprove.base;
+          // Same envelope as governedWriteGas for this path/network; throws MaxTxGasExceededError
+          // when the floor itself is over the network cap (do not clamp).
+          const floor = governedWriteGas(path, innerGasLimit, { network: options.gasNetwork });
           if (writeContractParams.gas === undefined || writeContractParams.gas < floor) {
             writeContractParams.gas = floor;
           }
@@ -265,6 +268,20 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
       if (typeof gasLimit === 'number' && Number.isSafeInteger(gasLimit)) return BigInt(gasLimit);
     }
     return undefined;
+  }
+
+  /** Map a write function name to the {@link GovernedGasPath} used by `governedWriteGas` / `outerGas: 'floor'`. */
+  private static governedPathForWrite(functionName: string): GovernedGasPath {
+    if (/roleConfigBatch/i.test(functionName)) return 'roleConfig';
+    if (/guardConfigBatch/i.test(functionName)) return 'guardConfig';
+    // requestAndApprove* before bare Approve — otherwise "Approve" inside the name steals the path.
+    if (/requestAndApprove/i.test(functionName)) return 'requestAndApprove';
+    if (/Cancel|Cancellation/i.test(functionName)) return 'approveOrCancel';
+    if (/DelayedApproval|ApprovalWithMetaTx|approveTimeLock|Approve/i.test(functionName)) {
+      return 'approveOrCancel';
+    }
+    if (/executeWithTimeLock|Request(?!AndApprove)/i.test(functionName)) return 'timeLockRequest';
+    return 'requestAndApprove';
   }
 
   /**

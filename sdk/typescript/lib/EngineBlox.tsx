@@ -54,6 +54,12 @@ export class EngineBlox {
    */
   static readonly LEGACY_VERSION: string = "1.0.0";
 
+  /**
+   * Largest config batch the engine accepts (`MAX_BATCH_SIZE` in EngineBlox.sol).
+   * Prefer {@link MAX_BATCH_SIZE} from `utils/gas` when sizing SDK batches.
+   */
+  static readonly MAX_BATCH_SIZE: number = 200;
+
   // ============ FUNCTION SELECTORS ============
   
   /**

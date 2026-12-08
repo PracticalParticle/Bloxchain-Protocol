@@ -208,6 +208,7 @@ export type { AccountInspection, AccountRejection } from './utils/account-gate.j
 // Gas envelope and the EIP-7825 per-transaction cap (docs/gas-and-transaction-limits.md)
 export {
   MAX_TX_GAS,
+  MAX_BATCH_SIZE,
   GAS_ENVELOPE,
   assertUnderMaxTxGas,
   assertGasEnvelope,

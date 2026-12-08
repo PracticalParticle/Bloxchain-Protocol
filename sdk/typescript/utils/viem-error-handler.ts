@@ -163,6 +163,11 @@ async function tryDecodeErrorString(errorData: string): Promise<string | null> {
   }
 }
 
+/** JSON.stringify that prints bigint as a decimal string (addresses/strings unchanged). */
+function serializeErrorArgs(args: unknown): string {
+  return JSON.stringify(args, (_key, value) => (typeof value === 'bigint' ? value.toString() : value));
+}
+
 /**
  * Enhance Viem error with contract error information
  *
@@ -233,7 +238,9 @@ export async function enhanceViemError(
   // Try to decode using Viem's decodeErrorResult first (most accurate)
   const viemDecoded = await tryDecodeWithViem(errorData, abi);
   if (viemDecoded) {
-    const viemMessage = `${viemDecoded.errorName}(${JSON.stringify(viemDecoded.args)})`;
+    // Solidity uint256 args decode as bigint; JSON.stringify throws on bigint, which would
+    // abort enhancement before the named BloxchainContractError is returned.
+    const viemMessage = `${viemDecoded.errorName}(${serializeErrorArgs(viemDecoded.args)})`;
     enhancedError.message = `${error.message} (${viemMessage})`;
     enhancedError.userMessage = `${error.message} (${viemMessage})`;
     

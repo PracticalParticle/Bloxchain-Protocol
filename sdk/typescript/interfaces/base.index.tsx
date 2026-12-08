@@ -1,4 +1,5 @@
 import { Address, Hash, TransactionReceipt } from 'viem';
+import type { GasCatalogNetwork } from '../utils/gas.js';
 
 /**
  * Represents the result of a blockchain transaction, providing both immediate hash
@@ -44,6 +45,16 @@ export interface TransactionOptions {
    * (the outer receipt says `success` for a caught inner revert), and throws when the outer
    * transaction reverted. Recommended for every governed write and config batch; the default
    * stays `false` so a caller can inspect a mined refusal itself.
+   *
+   * Applies to state-machine writes (`SecureOwnable` / `RuntimeRBAC` / `GuardController`).
+   * Factory mint helpers (`BasicFactory.cloneBlox*`) ignore this flag and always wait for a
+   * raw receipt — there is no Engine inner TxRecord on that path.
    */
   assertInner?: boolean;
+  /**
+   * Catalog network for `outerGas: 'floor'` scaling and the per-transaction cap check
+   * (same shape as `{ network }` on `batchGas` / `governedWriteGas`). When omitted, the
+   * floor uses the cap-era scale and `MAX_TX_GAS`.
+   */
+  gasNetwork?: GasCatalogNetwork;
 }

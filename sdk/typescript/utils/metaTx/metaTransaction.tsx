@@ -285,11 +285,14 @@ export interface WaitForSignerNonceOptions {
 }
 
 /**
- * Wait until a signer's on-chain meta-tx nonce reaches `atLeast`, and return it.
+ * Wait until a signer's on-chain meta-tx nonce reaches `atLeast`, and return the **observed**
+ * nonce from that read.
  *
- * Use between sequential steps that sign with the same key: after step 1's transaction is
- * mined, `waitForSignerNonce(client, account, signer, n + 1n)` guarantees the next
- * `createMetaTxParams` (or a lagging load-balanced RPC) hands out `n + 1`, not a stale `n`.
+ * This is not a guarantee about a later read on another RPC. Pass the returned value into the
+ * next builder as `{ nonce }` (or `withMetaTxNonce` / `createUnsignedMetaTransactionForNew` /
+ * `ForExisting`), instead of relying on another `getSignerNonce` call. The offline helper
+ * {@link MetaTransactionBuilder.createMetaTxParams} does **not** fetch a nonce — it defaults
+ * to `0n` unless you pass one.
  *
  * @param client Public client
  * @param account The account (`verifyingContract`)
@@ -305,7 +308,7 @@ export async function waitForSignerNonce(
 ): Promise<bigint> {
   const timeoutMs = options.timeoutMs ?? 120_000;
   const pollIntervalMs = options.pollIntervalMs ?? 2_000;
-  const started = Date.now();
+  const deadline = Date.now() + timeoutMs;
   for (;;) {
     let current: bigint;
     try {
@@ -320,13 +323,14 @@ export async function waitForSignerNonce(
       throw await enhanceViemError(error, BaseStateMachineABI as any[]);
     }
     if (current >= atLeast) return current;
-    if (Date.now() - started >= timeoutMs) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
       throw new Error(
         `waitForSignerNonce: signer ${signer} on ${account} is at nonce ${current.toString()}, ` +
           `still below ${atLeast.toString()} after ${timeoutMs} ms`
       );
     }
-    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pollIntervalMs, remaining)));
   }
 }
 
@@ -774,8 +778,8 @@ export class MetaTransactionBuilder {
    *        `chainTime + ttl` (as Extended / blox-ui do) or another absolute.
    * @param maxGasPrice Maximum gas price
    * @param signer Signer address
-   * @param chainId Chain ID (optional, defaults to current chain)
-   * @param nonce Nonce (optional, will be fetched from contract)
+   * @param chainId Chain ID
+   * @param nonce Nonce (optional; defaults to `0n` — this helper does **not** read the chain)
    * @returns Meta-transaction parameters
    */
   static createMetaTxParams(
@@ -789,8 +793,8 @@ export class MetaTransactionBuilder {
     nonce?: bigint
   ): MetaTxParams {
     return {
-      chainId: chainId, // Default to mainnet
-      nonce: nonce || 0n,
+      chainId: chainId,
+      nonce: nonce ?? 0n,
       handlerContract,
       handlerSelector,
       action,

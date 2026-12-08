@@ -84,6 +84,12 @@ export const GAS_SCALE_UNIT = 10_000n;
 /** Fixed outer gas added on top of the 63/64 inner reserve: the engine's own bookkeeping after the call. */
 export const OUTER_HEADROOM_FIXED = 250_000n;
 
+/**
+ * EngineBlox `MAX_BATCH_SIZE`: largest config batch the contract accepts.
+ * {@link maxActionsPerBatch} never returns more than this even on raised-tx-gas nets.
+ */
+export const MAX_BATCH_SIZE = 200;
+
 /** The catalog fields the gas helpers read (a `ResolvedOfficialNetwork` satisfies it). */
 export interface GasCatalogNetwork {
   contracts?: Record<
@@ -176,11 +182,16 @@ export function batchGas(path: GovernedGasPath, actions: number, options: BatchG
   if (!Number.isSafeInteger(actions) || actions < 0) {
     throw new Error(`batchGas: actions must be a non-negative integer (got ${String(actions)})`);
   }
+  if (actions > MAX_BATCH_SIZE) {
+    throw new Error(
+      `batchGas: actions ${actions} exceeds EngineBlox.MAX_BATCH_SIZE (${MAX_BATCH_SIZE}); split the batch`
+    );
+  }
   const { base, perAction } = GAS_ENVELOPE.perPath[path];
   const scale = options.scale ?? networkGasScale(options.network);
-  const cap = options.cap ?? networkMaxTxGas(options.network);
   const gas = ceilScale(base + BigInt(actions) * perAction, scale);
-  assertUnderMaxTxGas(withOuterHeadroom(gas), `${path} batch of ${actions} action(s), with outer headroom`, cap);
+  // Cap check uses the same outer envelope as `outerGas: 'floor'` ({@link governedWriteGas}).
+  governedWriteGas(path, gas, options);
   return gas;
 }
 
@@ -212,16 +223,20 @@ export function maxActionsPerBatch(path: GovernedGasPath, options: BatchGasOptio
   const { base, perAction } = GAS_ENVELOPE.perPath[path];
   const scale = options.scale ?? networkGasScale(options.network);
   const cap = options.cap ?? networkMaxTxGas(options.network);
-  const fits = (n: number) =>
-    withOuterHeadroom(ceilScale(base + BigInt(n) * perAction, scale)) <= cap;
+  const fits = (n: number) => {
+    if (n > MAX_BATCH_SIZE) return false;
+    const inner = ceilScale(base + BigInt(n) * perAction, scale);
+    // Same outer envelope as `outerGas: 'floor'` / {@link governedWriteGas}.
+    return withOuterHeadroom(inner) + ceilScale(GAS_ENVELOPE.perPath[path].base, scale) <= cap;
+  };
   if (!fits(0)) return 0;
-  if (perAction === 0n) return 1;
+  if (perAction === 0n) return Math.min(1, MAX_BATCH_SIZE);
   let lo = 0;
   let hi = 1;
   while (fits(hi)) {
     lo = hi;
-    hi *= 2;
-    if (hi > 1_000_000) return lo;
+    if (hi >= MAX_BATCH_SIZE) return MAX_BATCH_SIZE;
+    hi = Math.min(hi * 2, MAX_BATCH_SIZE + 1);
   }
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2);

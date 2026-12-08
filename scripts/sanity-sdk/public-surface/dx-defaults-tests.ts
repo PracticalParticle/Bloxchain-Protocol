@@ -281,8 +281,8 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
       overThrows = e instanceof MaxTxGasExceededError;
     }
     add(
-      'maxActionsPerBatch is the largest batch that fits 2^24 with headroom',
-      withOuterHeadroom(batchGas('roleConfig', maxRole)) <= MAX_TX_GAS && overThrows,
+      'maxActionsPerBatch is the largest batch that fits 2^24 under the floor envelope',
+      governedWriteGas('roleConfig', batchGas('roleConfig', maxRole)) <= MAX_TX_GAS && overThrows,
       `${maxRole} role actions`
     );
     add('withOuterHeadroom reserves 64/63 of the inner limit', withOuterHeadroom(6_300_000n) >= 6_400_000n);
@@ -464,8 +464,8 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
     const gc = new GuardController(client, wallet, ACCOUNT, CHAIN);
     await gc.requestAndApproveExecution(metaTx, { from: OWNER, gas: 1_000_000n, outerGas: 'floor', simulationMode: 'skip' });
     const sent = rec.write[0]?.gas as bigint;
-    add("outerGas 'floor' raises an outer gas equal to the inner gasLimit",
-      sent >= withOuterHeadroom(1_000_000n), String(sent));
+    add("outerGas 'floor' raises to governedWriteGas for the path",
+      sent >= governedWriteGas('requestAndApprove', 1_000_000n), String(sent));
 
     const warnings: string[] = [];
     const original = console.warn;

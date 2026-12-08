@@ -16,7 +16,11 @@ import { TxAction } from '../../types/lib.index.js';
 import { RoleConfigActionType, type RoleConfigAction } from '../../types/core.access.index.js';
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS } from '../../types/core.execution.index.js';
 import { createBitmapFromActions, getBitValue } from '../../utils/bitmap.js';
-import { encodeAddFunctionToRole, type FunctionPermissionForEncoding } from './RuntimeRBACDefinitions.js';
+import {
+  encodeAddFunctionToRole,
+  resolveHandlerForSelectors,
+  type FunctionPermissionForEncoding,
+} from './RuntimeRBACDefinitions.js';
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000' as Address;
 
@@ -115,24 +119,24 @@ async function resolveHalf(
   reader: FlowGrantReader | undefined,
   selector: Hex,
   handlerSelector: Hex,
-  executionSelector: Hex,
   explicit: readonly Hex[] | undefined
 ): Promise<Hex[]> {
+  if (reader) {
+    return resolveHandlerForSelectors(reader, selector, explicit);
+  }
   if (explicit && explicit.length > 0) return [...explicit];
-  if (!reader) return [handlerSelector];
-  const schema = await reader.getFunctionSchema(selector);
-  const listed = [...(schema.handlerForSelectors ?? [])].map((h) => h as Hex);
-  const has = (h: Hex) => listed.some((l) => norm(l) === norm(h));
-  if (has(handlerSelector)) return [handlerSelector];
-  if (has(executionSelector)) return [executionSelector];
-  if (!schema.enforceHandlerRelations) return [handlerSelector];
-  if (listed.length > 0) return listed;
-  return [selector];
+  return [handlerSelector];
 }
 
 interface HeldPermission {
   functionSelector?: string;
   grantedActionsBitmap?: number | bigint;
+}
+
+interface PlannedHalf {
+  bitmap: number;
+  permission: FunctionPermissionForEncoding;
+  action: RoleConfigAction;
 }
 
 /**
@@ -147,6 +151,9 @@ interface HeldPermission {
  *   with **different** actions: changing a grant is a remove + add, which this helper does not do
  *   for you because some built-in grants cannot be removed.
  *
+ * Halves requested twice in the **same** `grantFlow` call for the same role and selector are
+ * merged into one `ADD_FUNCTION_TO_ROLE` with the union of action bits.
+ *
  * Put the returned `actions` in one role config batch, sized with `batchGas('roleConfig', n)`.
  */
 export async function grantFlow(
@@ -156,8 +163,8 @@ export async function grantFlow(
   const list = Array.isArray(specs) ? (specs as readonly FlowGrantSpec[]) : [specs as FlowGrantSpec];
   const plans: FlowGrantPlan[] = [];
   const heldCache = new Map<string, HeldPermission[]>();
-  // Halves already planned in this call, so two specs sharing a (role, selector) do not add it twice.
-  const planned = new Map<string, number>();
+  // Halves already planned in this call — merge action bits instead of emitting a second ADD.
+  const planned = new Map<string, PlannedHalf>();
 
   for (const spec of list) {
     if (!spec.actions || spec.actions.length === 0) {
@@ -174,7 +181,6 @@ export async function grantFlow(
           options.reader,
           spec.executionSelector,
           handlerSelector,
-          spec.executionSelector,
           spec.executionHandlerForSelectors
         ),
       },
@@ -186,7 +192,6 @@ export async function grantFlow(
           options.reader,
           handlerSelector,
           handlerSelector,
-          spec.executionSelector,
           spec.handlerHandlerForSelectors
         ),
       });
@@ -213,9 +218,8 @@ export async function grantFlow(
     for (const half of halves) {
       const plannedKey = `${norm(spec.role)}:${norm(half.selector)}`;
       const existing = held.find((p) => p.functionSelector && norm(p.functionSelector) === norm(half.selector));
-      const previous = planned.get(plannedKey);
-      const current = existing ? Number(existing.grantedActionsBitmap ?? 0) : previous;
-      if (current !== undefined) {
+      if (existing) {
+        const current = Number(existing.grantedActionsBitmap ?? 0);
         if ((current & bitmap) === bitmap) {
           plan.alreadyHeld.push(half.selector);
           continue;
@@ -226,18 +230,38 @@ export async function grantFlow(
             'then ADD_FUNCTION_TO_ROLE with the union; some built-in grants cannot be removed.'
         );
       }
+
+      const previous = planned.get(plannedKey);
+      if (previous) {
+        const union = previous.bitmap | bitmap;
+        if (union === previous.bitmap) {
+          plan.alreadyHeld.push(half.selector);
+          continue;
+        }
+        previous.bitmap = union;
+        previous.permission.grantedActionsBitmap = union;
+        previous.action.data = encodeAddFunctionToRole(
+          undefined as never,
+          ZERO_ADDRESS,
+          spec.role,
+          previous.permission
+        );
+        continue;
+      }
+
       const permission: FunctionPermissionForEncoding = {
         functionSelector: half.selector,
         grantedActionsBitmap: bitmap,
         handlerForSelectors: half.handlers,
       };
-      plan.permissions.push(permission);
-      plan.actions.push({
+      const action: RoleConfigAction = {
         actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
         // The encoder is offline; the client / definitions arguments are unused.
         data: encodeAddFunctionToRole(undefined as never, ZERO_ADDRESS, spec.role, permission),
-      });
-      planned.set(plannedKey, bitmap);
+      };
+      plan.permissions.push(permission);
+      plan.actions.push(action);
+      planned.set(plannedKey, { bitmap, permission, action });
     }
     plans.push(plan);
   }
