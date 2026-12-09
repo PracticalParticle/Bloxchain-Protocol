@@ -229,24 +229,27 @@ const cancelResult = await secureOwnable.transferOwnershipCancellation(
 ### Meta Transactions
 
 ```typescript
-// Create meta transaction parameters
+import { TxAction, metaTxDeadlineFor } from '@bloxchain/sdk';
+
+// Create meta transaction parameters (action is required in 2.x; deadline is a duration)
 const metaTxParams = await secureOwnable.createMetaTxParams(
   handlerContract,
   handlerSelector,
-  deadline,
+  TxAction.SIGN_META_REQUEST_AND_APPROVE,
+  await metaTxDeadlineFor(publicClient, 600),
   maxGasPrice,
   signer
 );
 
-// Generate unsigned meta transaction
+// Generate unsigned meta transaction (executionSelector + ABI-encoded executionParams)
 const metaTx = await secureOwnable.generateUnsignedMetaTransactionForNew(
   requester,
   target,
   value,
   gasLimit,
   operationType,
-  executionType,
-  executionOptions,
+  executionSelector,
+  executionParams,
   metaTxParams
 );
 ```

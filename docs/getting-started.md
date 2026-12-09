@@ -710,6 +710,7 @@ const refused = await governedTransfer(otherToken, recipient, 1n, {
   simulationMode: 'skip', // send without the eth_call pre-flight
   gas: 500_000n,          // required: estimation fails on a reverting call
 });
+await refused.wait(); // receipt must exist before explainTransaction can read it
 const why = await explainTransaction(publicClient, refused.hash, { address: accountAddress });
 // why.outcome === 'reverted', why.error?.errorName === 'TargetNotWhitelisted'
 console.log(why.summary);

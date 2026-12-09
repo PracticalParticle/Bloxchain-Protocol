@@ -281,9 +281,13 @@ Then, with the steps already on this page:
    `EXECUTE_TIME_DELAY_*` held by the owner, and no `SIGN_META_APPROVE` on that selector for the
    bounded role (meta-approve does not wait for `releaseTime`).
 
-The worst case for the bounded signer is now the gate's budget under the gate's rules. The same
-shape fits other targets: a swap router wrapped by a gate that fixes the pair and slippage, or a
-spender gate that approves an exact amount to one known contract and resets it after use.
+The gate's budget under the gate's rules bounds what that **selector** can spend. Until a bounded
+flow also rejects nonzero **attached payments** on-chain, a signer who can submit a meta-transaction
+can still move account funds through attached payouts to recipients and tokens on the
+`ATTACHED_PAYMENT_RECIPIENT_SELECTOR` / `ERC20_TRANSFER_SELECTOR` whitelists — keep those empty (or
+human-gated) for the same role, or do not treat the gate budget as the signer's worst case. The same
+gate shape fits other targets: a swap router wrapper that fixes the pair and slippage, or a spender
+gate that approves an exact amount to one known contract and resets it after use.
 
 ## 🔄 **Complete Workflow Example**
 
@@ -519,11 +523,14 @@ const request = await guardController.executeWithTimeLock(
 // Read the transaction ID from the receipt's TransactionEvent
 const receipt = await request.wait()
 const txId = txIdFromReceipt(receipt, { address: accountAddress })
+if (txId === undefined) {
+  throw new Error('No single TransactionEvent txId in receipt; check address filter or logs')
+}
 
 // Step 2: Wait for timelock period to expire
 // ... wait ...
 
-// Step 3: Approve execution
+// Step 3: Approve execution (only when txId is known)
 await guardController.approveTimeLockExecution(
   txId,
   { from: approverAddress }

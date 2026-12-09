@@ -244,9 +244,13 @@ default, because a cancellation is a decision rather than a fault; pass
 `failOnCancelled: true` if you disagree.
 
 For a transaction that already mined, `explainTransaction(client, hash)` reports `reverted`
-(the outer revert, replayed and decoded), `inner-failed`, or `success`. To put a refusal on chain
-deliberately, send with `simulationMode: 'skip'` and an explicit `gas` (estimation fails on a
-reverting call); see [Prove a refusal on chain](./getting-started.md#prove-a-refusal-on-chain-mined-refusal).
+(outer revert, when replay recovers it), `inner-failed`, or `success`. The decoded reason is **not
+always** available: replay runs as `eth_call` against the parent block, so an earlier transaction in
+the same block can change state and make the replay succeed (no `error`), and replay or ABI decode
+can fail for other reasons — treat a missing name as "unknown," not as success. To put a refusal on
+chain deliberately, send with `simulationMode: 'skip'` and an explicit `gas` (estimation fails on a
+reverting call), then `await` the receipt before explaining; see
+[Prove a refusal on chain](./getting-started.md#prove-a-refusal-on-chain-mined-refusal).
 
 The lifecycle events are declared on the `EngineBlox` library, so they do **not**
 appear in a Blox's own compiled ABI. `ENGINE_BLOX_EVENTS_ABI` is exported for when

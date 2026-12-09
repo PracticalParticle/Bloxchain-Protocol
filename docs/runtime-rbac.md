@@ -137,7 +137,10 @@ const check = await missingFlowGrants(runtimeRBAC, walletAddress, {
   action: TxAction.SIGN_META_REQUEST_AND_APPROVE
   // handlerSelector defaults to requestAndApproveExecution
 })
-console.log(check.missing.length === 0 ? 'ready' : check.message)
+// missingFlowGrants only covers this wallet's grants on the two selectors — not the
+// broadcaster half or the target whitelist. Say "grants present," not "ready."
+console.log(check.missing.length === 0 ? 'checked grants present' : check.message)
+// For open/closed readiness (schema + whitelist + role grants), use flowReadiness.
 ```
 
 #### **Handler vs execution selectors (how `EngineBlox` enforces wiring)**
@@ -204,6 +207,9 @@ import {
 // official network, or your own deployment. The encoders below are offline.
 const TREASURY = roleHash('TreasuryManager') // keccak256 of the name, as on chain
 
+// Whitelisting the token for transfer does **not** constrain arguments: the agent can
+// authorize any amount to any recipient the token accepts. For bounded authority, whitelist
+// a gate selector instead — see [Policy targets](./guard-controller.md#policy-targets-whitelist-a-gate-not-the-raw-call).
 const flowPlans = await grantFlow(
   metaRequestAndApproveFlow(EngineBlox.ERC20_TRANSFER_SELECTOR, {
     signerRole: TREASURY,
@@ -417,7 +423,11 @@ const registerAction = {
     TxAction.EXECUTE_META_REQUEST_AND_APPROVE
   ])
 }
-await guardController.guardConfigBatchRequestAndApprove(signedGuardBatch, { from: broadcasterAddress, assertInner: true })
+const registerResult = await guardController.guardConfigBatchRequestAndApprove(signedGuardBatch, {
+  from: broadcasterAddress,
+  assertInner: true // runs inside wait(), not at submit
+})
+await registerResult.wait() // schema must be mined before grantFlow reads it
 
 // Step 2: Grant the flow (role batch): signer and broadcaster, execution selector and handler
 const plans = await grantFlow(
@@ -428,7 +438,11 @@ const plans = await grantFlow(
   { reader: runtimeRBAC }
 )
 const roleActions = flowGrantActions(plans)
-await runtimeRBAC.roleConfigBatchRequestAndApprove(signedRoleBatch, { from: broadcasterAddress, assertInner: true })
+const roleResult = await runtimeRBAC.roleConfigBatchRequestAndApprove(signedRoleBatch, {
+  from: broadcasterAddress,
+  assertInner: true
+})
+await roleResult.wait()
 ```
 
 ## 🧪 **Testing**
@@ -499,7 +513,19 @@ describe('RuntimeRBAC Integration', () => {
 **Solution**: Register the function schema via GuardController before adding it to a role. Use GuardController's `guardConfigBatchRequestAndApprove` with `REGISTER_FUNCTION` action.
 
 ### **Issue: "Insufficient permissions"**
-**Solution**: Ensure the account has the required role and function permissions on **both** the execution selector and the handler selector. `missingFlowGrants(reader, wallet, { executionSelector, action })` names the missing half; `grantFlow` plans the fix.
+**Solution**: Ensure the account has the required role and function permissions on **both** the execution selector and the handler selector used by the refused call. Pass that handler explicitly — for example a time-locked refusal:
+
+```typescript
+import { GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk'
+
+await missingFlowGrants(runtimeRBAC, walletAddress, {
+  executionSelector,
+  handlerSelector: GUARD_CONTROLLER_FUNCTION_SELECTORS.EXECUTE_WITH_TIMELOCK_SELECTOR,
+  action: TxAction.EXECUTE_TIME_DELAY_REQUEST
+})
+```
+
+Omitting `handlerSelector` defaults to `requestAndApproveExecution`, which is the wrong half for an `executeWithTimeLock` refusal. `grantFlow` plans the dual-selector fix once you know which handler to grant.
 
 ### **Issue: "Invalid role hash"**
 **Solution**: Use the correct role hash. Generate it with `roleHash(roleName)` (`keccak256` of the UTF-8 name, as on chain).
