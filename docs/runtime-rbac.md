@@ -140,7 +140,9 @@ const check = await missingFlowGrants(runtimeRBAC, walletAddress, {
 // missingFlowGrants only covers this wallet's grants on the two selectors — not the
 // broadcaster half or the target whitelist. Say "grants present," not "ready."
 console.log(check.missing.length === 0 ? 'checked grants present' : check.message)
-// For open/closed readiness (schema + whitelist + role grants), use flowReadiness.
+// flowReadiness(account, { selector, targets, roles }) probes **one** execution selector
+// (schema + whitelist + grants). It is not full dual-selector meta-tx readiness by itself —
+// keep a missingFlowGrants (or second flowReadiness) check for the handler selector too.
 ```
 
 #### **Handler vs execution selectors (how `EngineBlox` enforces wiring)**
@@ -423,6 +425,9 @@ const registerAction = {
     TxAction.EXECUTE_META_REQUEST_AND_APPROVE
   ])
 }
+// Encode/sign `[registerAction]` into `signedGuardBatch` like
+// [Register Function Schema](./guard-controller.md#register-function-schema)
+// (`guardConfigBatchExecutionParams` + meta-tx), then submit:
 const registerResult = await guardController.guardConfigBatchRequestAndApprove(signedGuardBatch, {
   from: broadcasterAddress,
   assertInner: true // runs inside wait(), not at submit
@@ -438,6 +443,8 @@ const plans = await grantFlow(
   { reader: runtimeRBAC }
 )
 const roleActions = flowGrantActions(plans)
+// Encode/sign `roleActions` into `signedRoleBatch` as in [Create Role via Batch](#create-role-via-batch)
+// (`roleConfigBatchExecutionParams` + meta-tx), then submit:
 const roleResult = await runtimeRBAC.roleConfigBatchRequestAndApprove(signedRoleBatch, {
   from: broadcasterAddress,
   assertInner: true
@@ -518,11 +525,12 @@ describe('RuntimeRBAC Integration', () => {
 ```typescript
 import { GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk'
 
-await missingFlowGrants(runtimeRBAC, walletAddress, {
+const check = await missingFlowGrants(runtimeRBAC, walletAddress, {
   executionSelector,
   handlerSelector: GUARD_CONTROLLER_FUNCTION_SELECTORS.EXECUTE_WITH_TIMELOCK_SELECTOR,
   action: TxAction.EXECUTE_TIME_DELAY_REQUEST
 })
+console.log(check.message) // names which half is missing when check.missing.length > 0
 ```
 
 Omitting `handlerSelector` defaults to `requestAndApproveExecution`, which is the wrong half for an `executeWithTimeLock` refusal. `grantFlow` plans the dual-selector fix once you know which handler to grant.

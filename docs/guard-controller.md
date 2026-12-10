@@ -284,10 +284,13 @@ Then, with the steps already on this page:
 The gate's budget under the gate's rules bounds what that **selector** can spend. Until a bounded
 flow also rejects nonzero **attached payments** on-chain, a signer who can submit a meta-transaction
 can still move account funds through attached payouts to recipients and tokens on the
-`ATTACHED_PAYMENT_RECIPIENT_SELECTOR` / `ERC20_TRANSFER_SELECTOR` whitelists — keep those empty (or
-human-gated) for the same role, or do not treat the gate budget as the signer's worst case. The same
-gate shape fits other targets: a swap router wrapper that fixes the pair and slippage, or a spender
-gate that approves an exact amount to one known contract and resets it after use.
+`ATTACHED_PAYMENT_RECIPIENT_SELECTOR` / `ERC20_TRANSFER_SELECTOR` whitelists. Those lists are
+**global per selector**, not per role — keep them empty on a bounded account, require the bounded
+path to reject attached payments, or obtain human approval of the whole transaction. Do not treat
+signer-specific grants on the payment selectors as a safeguard, and do not treat the gate budget as
+the signer's worst case while those lists allow payouts. The same gate shape fits other targets: a
+swap router wrapper that fixes the pair and slippage, or a spender gate that approves an exact
+amount to one known contract and resets it after use.
 
 ## 🔄 **Complete Workflow Example**
 

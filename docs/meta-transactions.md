@@ -176,13 +176,17 @@ const txParams = MetaTransactionBuilder.createTxParams(
   executionParams
 );
 
-// Prefer the account's own view for chainId and deadline: it takes a *duration*
-// (see metaTxDeadlineFor) and returns `block.timestamp + duration`. The on-chain
-// `createMetaTxParams` still sets **nonce to 0**; `generateUnsignedMetaTransactionForNew`
+// Deadline: use **one** of these — do not mix them for the same signature.
+// 1) Offline builder (below): one absolute deadline from a single block read
+//    (`timestamp + ttl`). Do not add `metaTxDeadlineFor` on top of that timestamp.
+// 2) `account.createMetaTxParams`: pass `await metaTxDeadlineFor(client, ttl)` as a
+//    *duration* only; the contract stores `block.timestamp + duration`. Do not add
+//    another block's timestamp yourself, and do not re-call `metaTxDeadlineFor`
+//    against a later block for the same signature (that re-applies stale-block drift).
+// On-chain `createMetaTxParams` still sets **nonce to 0**; `generateUnsignedMetaTransactionForNew`
 // (or the MetaTransactionSigner unsigned helpers) fills the signer's current nonce later.
 //   const metaTxParams = await account.createMetaTxParams(contractAddress, handlerSelector,
 //     TxAction.SIGN_META_REQUEST_AND_APPROVE, await metaTxDeadlineFor(publicClient, 600), maxGasPrice, signerAddress)
-// The offline builder writes what you pass: an *absolute* deadline, chain id, and nonce (default 0n).
 const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
   contractAddress,
   handlerSelector,   // the exact function that will submit this meta-tx
