@@ -177,14 +177,18 @@ const txParams = MetaTransactionBuilder.createTxParams(
 );
 
 // Deadline: use **one** of these — do not mix them for the same signature.
-// 1) Offline builder (below): one absolute deadline from **latest block time + ttl**,
-//    with only a small wall-clock lag allowed for stale blocks. A fast client clock
-//    must not stretch the window (`max(wall, latest) + ttl` is unsafe). Do not add
-//    `metaTxDeadlineFor` on top of that timestamp.
+// 1) Offline builder (below): `latest.timestamp + ahead + ttl` with `ahead` capped.
+//    Unbounded `max(wall, latest) + ttl` is unsafe (a fast client clock can stretch
+//    the window arbitrarily). This sample keeps the same shape but caps `ahead` at
+//    120s as a stale-lag budget: a wall clock 60s ahead extends validity by 60s;
+//    the cap allows at most 120s beyond `latest + ttl`. Do not add `metaTxDeadlineFor`
+//    on top of that absolute timestamp.
 // 2) `account.createMetaTxParams`: pass `await metaTxDeadlineFor(client, ttl)` as a
-//    *duration* only (handles large on-demand stale drift). The contract stores
-//    `block.timestamp + duration`. Do not add another block's timestamp yourself,
-//    and do not re-call `metaTxDeadlineFor` against a later block for the same signature.
+//    *duration* only when the **chain** is stale and wall time is trusted (on-demand
+//    idle). `metaTxDeadlineFor` embeds the full wall−latest drift — a fast client
+//    clock extends validity the same way. Do not add another block's timestamp
+//    yourself, and do not re-call `metaTxDeadlineFor` against a later block for the
+//    same signature.
 // On-chain `createMetaTxParams` still sets **nonce to 0**; `generateUnsignedMetaTransactionForNew`
 // (or the MetaTransactionSigner unsigned helpers) fills the signer's current nonce later.
 //   const metaTxParams = await account.createMetaTxParams(contractAddress, handlerSelector,
@@ -193,7 +197,9 @@ const latest = await publicClient.getBlock();
 const wall = BigInt(Math.floor(Date.now() / 1000));
 const ahead = wall > latest.timestamp ? wall - latest.timestamp : 0n;
 if (ahead > 120n) {
-  // Large disagreement: fix the clock, wait for a fresh block, or use path (2).
+  // Do not fall through to path (2) unless wall is trusted and the chain is idle —
+  // metaTxDeadlineFor would embed this same unbounded drift. Prefer fixing the
+  // client clock or waiting for a fresh block.
   throw new Error(`wall clock is ${ahead}s ahead of latest block; refuse offline absolute deadline`);
 }
 const absoluteDeadline = latest.timestamp + ahead + 600n; // ttl once; ahead ≤ 120s stale lag only
