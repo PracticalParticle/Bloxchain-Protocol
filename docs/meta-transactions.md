@@ -177,25 +177,31 @@ const txParams = MetaTransactionBuilder.createTxParams(
 );
 
 // Deadline: use **one** of these — do not mix them for the same signature.
-// 1) Offline builder (below): one absolute deadline =
-//    `max(wallClockSeconds, latestBlock.timestamp) + ttl`. Do not add
+// 1) Offline builder (below): one absolute deadline from **latest block time + ttl**,
+//    with only a small wall-clock lag allowed for stale blocks. A fast client clock
+//    must not stretch the window (`max(wall, latest) + ttl` is unsafe). Do not add
 //    `metaTxDeadlineFor` on top of that timestamp.
 // 2) `account.createMetaTxParams`: pass `await metaTxDeadlineFor(client, ttl)` as a
-//    *duration* only; the contract stores `block.timestamp + duration`. Do not add
-//    another block's timestamp yourself, and do not re-call `metaTxDeadlineFor`
-//    against a later block for the same signature (that re-applies stale-block drift).
+//    *duration* only (handles large on-demand stale drift). The contract stores
+//    `block.timestamp + duration`. Do not add another block's timestamp yourself,
+//    and do not re-call `metaTxDeadlineFor` against a later block for the same signature.
 // On-chain `createMetaTxParams` still sets **nonce to 0**; `generateUnsignedMetaTransactionForNew`
 // (or the MetaTransactionSigner unsigned helpers) fills the signer's current nonce later.
 //   const metaTxParams = await account.createMetaTxParams(contractAddress, handlerSelector,
 //     TxAction.SIGN_META_REQUEST_AND_APPROVE, await metaTxDeadlineFor(publicClient, 600), maxGasPrice, signerAddress)
 const latest = await publicClient.getBlock();
 const wall = BigInt(Math.floor(Date.now() / 1000));
-const absoluteDeadline = (wall > latest.timestamp ? wall : latest.timestamp) + 600n; // ttl once
+const ahead = wall > latest.timestamp ? wall - latest.timestamp : 0n;
+if (ahead > 120n) {
+  // Large disagreement: fix the clock, wait for a fresh block, or use path (2).
+  throw new Error(`wall clock is ${ahead}s ahead of latest block; refuse offline absolute deadline`);
+}
+const absoluteDeadline = latest.timestamp + ahead + 600n; // ttl once; ahead ≤ 120s stale lag only
 const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
   contractAddress,
   handlerSelector,   // the exact function that will submit this meta-tx
   TxAction.SIGN_META_REQUEST_AND_APPROVE,
-  absoluteDeadline,  // max(wall, chain time) + ttl
+  absoluteDeadline,  // latest (+ small stale lag) + ttl
   maxGasPrice,       // 0n = no cap
   signerAddress,
   BigInt(chain.id)
