@@ -177,8 +177,9 @@ const txParams = MetaTransactionBuilder.createTxParams(
 );
 
 // Deadline: use **one** of these — do not mix them for the same signature.
-// 1) Offline builder (below): one absolute deadline from a single block read
-//    (`timestamp + ttl`). Do not add `metaTxDeadlineFor` on top of that timestamp.
+// 1) Offline builder (below): one absolute deadline =
+//    `max(wallClockSeconds, latestBlock.timestamp) + ttl`. Do not add
+//    `metaTxDeadlineFor` on top of that timestamp.
 // 2) `account.createMetaTxParams`: pass `await metaTxDeadlineFor(client, ttl)` as a
 //    *duration* only; the contract stores `block.timestamp + duration`. Do not add
 //    another block's timestamp yourself, and do not re-call `metaTxDeadlineFor`
@@ -187,11 +188,14 @@ const txParams = MetaTransactionBuilder.createTxParams(
 // (or the MetaTransactionSigner unsigned helpers) fills the signer's current nonce later.
 //   const metaTxParams = await account.createMetaTxParams(contractAddress, handlerSelector,
 //     TxAction.SIGN_META_REQUEST_AND_APPROVE, await metaTxDeadlineFor(publicClient, 600), maxGasPrice, signerAddress)
+const latest = await publicClient.getBlock();
+const wall = BigInt(Math.floor(Date.now() / 1000));
+const absoluteDeadline = (wall > latest.timestamp ? wall : latest.timestamp) + 600n; // ttl once
 const metaTxParams = MetaTransactionBuilder.createMetaTxParams(
   contractAddress,
   handlerSelector,   // the exact function that will submit this meta-tx
   TxAction.SIGN_META_REQUEST_AND_APPROVE,
-  absoluteDeadline,  // chain time + ttl
+  absoluteDeadline,  // max(wall, chain time) + ttl
   maxGasPrice,       // 0n = no cap
   signerAddress,
   BigInt(chain.id)
