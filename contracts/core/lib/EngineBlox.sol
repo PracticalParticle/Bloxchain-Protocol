@@ -1552,9 +1552,7 @@ library EngineBlox {
 
     /**
      * @dev Sets (adds) a hook contract for a function selector.
-     * @notice Storage only. No core code path reads `functionTargetHooks` or calls a stored hook:
-     *         adding one changes no execution, approval or time-lock behaviour. An extension that
-     *         wants hooks must dispatch them itself (for example from `_postActionHook`).
+     * @notice Storage only: core does not call stored hooks.
      * @param self The SecureOperationState to modify.
      * @param functionSelector The function selector whose hooks will be updated.
      * @param hook The hook contract address to add (must not be zero).
@@ -1608,8 +1606,7 @@ library EngineBlox {
      * @param self The SecureOperationState to check.
      * @param functionSelector The function selector to query.
      * @return Array of hook contract addresses.
-     * @notice Access control should be enforced by the calling contract. The list is configuration
-     *         only; core never calls these addresses.
+     * @notice Access control should be enforced by the calling contract.
      */
     function getHooks(
         SecureOperationState storage self,

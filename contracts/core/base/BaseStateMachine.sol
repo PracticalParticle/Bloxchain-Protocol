@@ -286,8 +286,7 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
 
     /**
      * @dev Post-action hook invoked after any transaction operation that produces a TxRecord.
-     *      Empty in core, and it does not read the per-selector hook list (`getHooks`). Override in
-     *      derived contracts to add centralized post-tx logic (e.g. notifications, side effects).
+     *      Override in derived contracts to add centralized post-tx logic (e.g. notifications, side effects).
      * @param txRecord The transaction record produced by the operation
      */
     function _postActionHook(EngineBlox.TxRecord memory txRecord) internal virtual {}
@@ -296,8 +295,7 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
 
     /**
      * @dev Sets the hook contract for a function selector (internal; no access control).
-     *      Extensions may expose an external setHook with owner check. Storage only: nothing in
-     *      core calls a stored hook, and the core account exposes no external setter.
+     *      Extensions may expose an external setHook with owner check. See `EngineBlox.setHook`.
      * @param functionSelector The function selector
      * @param hook The hook contract address (must not be zero)
      */
@@ -319,8 +317,7 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
      * @dev Returns all configured hooks for a function selector
      * @param functionSelector The function selector
      * @return hooks Array of hook contract addresses
-     * @notice Requires caller to have any role (via _validateAnyRole) to limit information visibility.
-     *         Configuration only: core never calls these addresses.
+     * @notice Requires caller to have any role (via _validateAnyRole) to limit information visibility
      */
     function getHooks(bytes4 functionSelector) public view returns (address[] memory hooks) {
         _validateAnyRole();
