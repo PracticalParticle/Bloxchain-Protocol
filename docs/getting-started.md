@@ -22,6 +22,12 @@ npm install @bloxchain/contracts @bloxchain/sdk viem
 yarn add @bloxchain/contracts @bloxchain/sdk viem
 ```
 
+> **ESM only.** `@bloxchain/sdk` is a native ES module (`"type": "module"`) with no CommonJS
+> build: `import { ... } from '@bloxchain/sdk'` works, `require('@bloxchain/sdk')` does not. In a
+> CommonJS project, load it with `await import('@bloxchain/sdk')` or switch the package to ESM.
+> The entry point is the package root (`@bloxchain/sdk`, plus `@bloxchain/sdk/abi` for ABIs);
+> there is no `@bloxchain/sdk/typescript` path.
+
 Those two packages are enough to operate an account, and to **create** one on a network that
 declares the official factory. You do not need to clone or compile this repository:
 
@@ -100,6 +106,32 @@ const secureOwnable = new SecureOwnable(publicClient, walletClient, accountAddre
 const runtimeRBAC = new RuntimeRBAC(publicClient, walletClient, accountAddress, sepolia);
 const guardController = new GuardController(publicClient, walletClient, accountAddress, sepolia);
 ```
+
+#### Read-only clients (`readAs`)
+
+A dashboard, indexer or agent that only **reads** has no wallet, but most account views are
+role-gated (`getWalletRoles`, `getActiveRolePermissions`, `getTransaction`,
+`getFunctionWhitelistTargets`, ...). Without a sender the node calls them from `address(0)` and
+the account reverts `NoPermission(0x0)`. Name a role holder as the read sender instead:
+
+```typescript
+import { RuntimeRBAC, GuardController } from '@bloxchain/sdk';
+
+const ownerAddress = '0x...'; // any wallet that holds a role on the account
+
+// No wallet client: reads go out as eth_call { from: ownerAddress }
+const reader = new RuntimeRBAC(publicClient, undefined, accountAddress, sepolia, ownerAddress);
+const roles = await reader.getWalletRoles(ownerAddress);
+
+// The same for the guard views; or set it later / per call
+const guardReader = new GuardController(publicClient, undefined, accountAddress, sepolia);
+guardReader.setReadSender(ownerAddress);
+const targets = await guardReader.getFunctionWhitelistTargets('0xa9059cbb');
+```
+
+`readAs` only picks the `from` of an `eth_call`: it grants nothing, signs nothing and cannot write.
+Keeping the views role-gated is deliberate; the reader must name a real role holder. See
+[Integrator checklist §3](./integrator-checklist.md#3-a-read-only-client-needs-a-readas-sender).
 
 Resolve published addresses (libraries, and the official factory once declared) from
 `official-deployed-addresses.json`, which ships with `@bloxchain/contracts`. Do not use the
@@ -529,12 +561,36 @@ A governed ERC-20 `transfer` on a `BasicAccount`, owner-signed and broadcaster-s
 (the request-and-approve meta-transaction path). It needs locks 2 and 3 from
 [§7](#7-the-three-locks): the token whitelisted for `transfer(address,uint256)`, and the
 OWNER / BROADCASTER grant pair on that selector.
-From a checkout of **this repository** (`git clone` → `npm install`),
-`npm run provision:account -- --account 0x... --token 0x...` sets both (without `--token`
-the whitelist is skipped; without `--account` the provisioner may pick the wrong clone).
-If you only installed the published npm packages, use the step-by-step
-[public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action) instead —
-`provision:account` is not shipped in those packages.
+
+#### Governed flow walkthrough (runnable)
+
+[`scripts/sanity-sdk/provision-account.ts`](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/scripts/sanity-sdk/provision-account.ts)
+is the reference for the whole setup, written against the public SDK surface only. Run it, then
+read it: it takes an owner from nothing to an account whose first governed transfer succeeds.
+
+1. **Mint or adopt.** Finds the owner's clone at `--index` (or mints one with `--clone` through the
+   official `BasicFactory`), or adopts `--account` after the shape gate (`assertOwnedAccount`).
+2. **Guard batch.** Whitelists `--token` for `transfer(address,uint256)`
+   (`ADD_TARGET_TO_WHITELIST`). Skipped when already whitelisted.
+3. **Role batch.** Grants the action on the execution selector **and** the handler, for the
+   signing role and the broadcaster (`grantFlow` does the same planning in your own code). Each
+   batch is sized with `batchGas`, submitted with `withOuterHeadroom`, and checked for a `FAILED`
+   inner record.
+4. **Read back.** Every lock is read before anything is sent, so a second run sends nothing.
+
+From a checkout of **this repository** (`git clone`, `npm install`, a `.env` with `RPC_URL`,
+`OWNER_PRIVATE_KEY`, `BROADCASTER_PRIVATE_KEY`):
+
+```bash
+npm run provision:account -- --offline                                  # validate config, no RPC
+npm run provision:account -- --chain sepolia --account 0x... --dry-run  # read chain, print the plan
+npm run provision:account -- --chain sepolia --account 0x... --token 0x...   # apply
+```
+
+Without `--token` the whitelist is skipped; without `--account` the provisioner may pick the
+wrong clone. The script is not shipped in the npm packages; with only the packages installed,
+follow the [public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action)
+or copy the script's steps.
 
 **Probe before you send.** `flowReadiness` reads the schema, the whitelist and the grants in one
 call and names every missing row, so a half-configured account fails here instead of on chain.
@@ -572,7 +628,7 @@ account's owner and broadcaster roles:
 import { createWalletClient, encodeFunctionData, erc20Abi, http, keccak256, toBytes, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
-import { MetaTransactionSigner, GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk';
+import { MetaTransactionSigner, GUARD_CONTROLLER_FUNCTION_SELECTORS, type TransactionOptions } from '@bloxchain/sdk';
 
 const ownerKey = process.env.OWNER_PRIVATE_KEY;
 const broadcasterKey = process.env.BROADCASTER_PRIVATE_KEY;
@@ -598,7 +654,7 @@ const recipient = (process.env.RECIPIENT_ADDRESS as Address | undefined) ?? broa
 const otherToken = process.env.OTHER_TOKEN_ADDRESS as Address | undefined; // nonzero, not on the whitelist
 if (!otherToken) throw new Error('OTHER_TOKEN_ADDRESS is required');
 
-async function governedTransfer(token: Address, to: Address, amount: bigint) {
+async function governedTransfer(token: Address, to: Address, amount: bigint, opts: Partial<TransactionOptions> = {}) {
   const calldata = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] });
   const metaTxParams = await guardController.createMetaTxParams(
     accountAddress,
@@ -621,12 +677,12 @@ async function governedTransfer(token: Address, to: Address, amount: bigint) {
   const signed = await new MetaTransactionSigner(publicClient, ownerWallet, accountAddress, sepolia)
     .signMetaTransactionWithWallet(unsigned);   // signs the contract's EIP-712 digest, never EIP-191
   const asBroadcaster = new GuardController(publicClient, broadcasterWallet, accountAddress, sepolia);
-  return asBroadcaster.requestAndApproveExecution(signed, { from: broadcasterAddress });
+  return asBroadcaster.requestAndApproveExecution(signed, { ...opts, from: broadcasterAddress });
 }
 
 const allowed = await governedTransfer(tokenAddress, recipient, 1n);
 await guardController.waitForTransactionAndAssertInner(allowed); // throws if any inner record is FAILED
-await governedTransfer(otherToken, recipient, 1n);               // reverts TargetNotWhitelisted
+await governedTransfer(otherToken, recipient, 1n);               // throws TargetNotWhitelisted before broadcast
 ```
 
 A mined outer receipt is not a result. `waitForTransactionAndAssertInner` throws when an
@@ -639,12 +695,46 @@ event) before treating tokens as moved; a token that returns `false` without rev
 still leave a `COMPLETED` record. A signer with no grant is refused `NoPermission(signer)` the
 same way an unlisted token is refused `TargetNotWhitelisted`.
 
+#### Prove a refusal on chain (mined refusal)
+
+By default every write simulates first (`simulationMode: 'strict'`), so the refused call above
+throws **before** broadcast and leaves nothing on chain. When you need the refusal itself as
+evidence (an audit trail, a demo, a test that the guard holds on a live network), skip the
+pre-flight and give an explicit gas limit, since a node cannot estimate a call that reverts.
+Then decode it from the hash:
+
+```typescript
+import { explainTransaction } from '@bloxchain/sdk';
+
+const refused = await governedTransfer(otherToken, recipient, 1n, {
+  simulationMode: 'skip', // send without the eth_call pre-flight
+  gas: 500_000n,          // required: estimation fails on a reverting call
+});
+const receipt = await refused.wait(); // receipt must exist before explainTransaction can read it
+// Prefer the mined receipt's hash (replacement txs can differ from refused.hash).
+const why = await explainTransaction(publicClient, receipt.transactionHash, {
+  address: accountAddress,
+});
+// why.outcome === 'reverted', why.error?.errorName === 'TargetNotWhitelisted'
+console.log(why.summary);
+```
+
+`explainTransaction` replays an outer revert against the parent block to name it, and reports
+`inner-failed` when the outer transaction mined but the governed call inside it was recorded
+`FAILED`. A refusal costs the broadcaster the gas used; keep it to deliberate proofs.
+
 > **No review window on this path.** Request-and-approve meta-transactions do **not** wait for
 > the time lock ([why](../WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies)).
 > Whoever holds the signing grant can move funds immediately, bounded only by the whitelist and
 > the broadcaster. Before you give that grant to an automated signer (an agent or a bot key),
 > keep its whitelist to the exact targets it needs, or route it through the time-locked path
 > (`executeWithTimeLock`, then approve after `releaseTime`) so a human can cancel.
+>
+> **Meta-approve does not wait either.** On the time-locked path only the **direct** approve
+> checks `releaseTime`. A meta-transaction approve (`SIGN_META_APPROVE`) is checked for role,
+> deadline and nonce, so a role holding `SIGN_META_APPROVE` on that selector can approve right
+> after the request. If the delay is your review window, do not grant `SIGN_META_APPROVE` there;
+> `flowReadiness` lists such a grant under `warnings`.
 
 Approvals, cancellations and the time-locked path follow the component docs:
 [GuardController](./guard-controller.md) and [Meta-Transactions](./meta-transactions.md). Every

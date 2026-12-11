@@ -14,7 +14,7 @@ SecureOwnable is a secure ownership management contract that implements:
 ## 🚀 **Quick Start**
 
 ```typescript
-import { SecureOwnable } from '@bloxchain/sdk/typescript'
+import { SecureOwnable } from '@bloxchain/sdk'
 import { createPublicClient, createWalletClient, http } from 'viem'
 import { mainnet } from 'viem/chains'
 
@@ -212,7 +212,7 @@ if (timePassed < timeLockPeriod) {
 Operations are split into request and approval phases:
 
 ```typescript
-import { SECURITY_FUNCTION_SELECTORS } from '@bloxchain/sdk/typescript'
+import { SECURITY_FUNCTION_SELECTORS } from '@bloxchain/sdk'
 
 // Phase 1: Request
 const requestTx = await secureOwnable.transferOwnershipRequest({ from: account.address })

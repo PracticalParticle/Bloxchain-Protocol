@@ -37,26 +37,26 @@ Bloxchain Protocol implements a **state machine architecture** with `SecureOpera
 
 ## 📚 Documentation
 
-Comprehensive documentation is available in the repository root [`docs/`](../../docs/) folder:
+Comprehensive documentation is available in the repository root [`docs/`](https://github.com/PracticalParticle/Bloxchain-Protocol/tree/main/docs) folder:
 
 ### **🏗️ Architecture & Design**
-- **[Protocol Architecture](../../docs/bloxchain-architecture.md)** - Bloxchain protocol overview and design principles
-- **[State Machine Engine](../../docs/state-machine-engine.md)** - SecureOperationState engine and state management
-- **[Architecture Patterns](../../docs/architecture-patterns.md)** - Design patterns and best practices
+- **[Protocol Architecture](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/bloxchain-architecture.md)** - Bloxchain protocol overview and design principles
+- **[State Machine Engine](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/state-machine-engine.md)** - SecureOperationState engine and state management
+- **[Architecture Patterns](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/architecture-patterns.md)** - Design patterns and best practices
 
 ### **🚀 Getting Started**
-- **[Getting Started](../../docs/getting-started.md)** - Quick setup and basic usage
-- **[API Reference](../../docs/api-reference.md)** - Complete API documentation
-- **[Integrator Checklist](../../docs/integrator-checklist.md)** - Ten things an outside builder hits, and what the SDK gives you instead
-- **[SecureOwnable Guide](../../docs/secure-ownable.md)** - Ownership management
-- **[RuntimeRBAC Guide](../../docs/runtime-rbac.md)** - Role-based access control
+- **[Getting Started](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/getting-started.md)** - Quick setup and basic usage
+- **[API Reference](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/api-reference.md)** - Complete API documentation
+- **[Integrator Checklist](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/integrator-checklist.md)** - Ten things an outside builder hits, and what the SDK gives you instead
+- **[SecureOwnable Guide](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/secure-ownable.md)** - Ownership management
+- **[RuntimeRBAC Guide](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/runtime-rbac.md)** - Role-based access control
 
 ### **🔍 Development Tools**
-- **[Best Practices](../../docs/best-practices.md)** - Development guidelines
-- **[Examples](../../docs/examples-basic.md)** - Practical code samples
-- **[Types & Interfaces](../../docs/types-interfaces.md)** - Type definitions
+- **[Best Practices](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/best-practices.md)** - Development guidelines
+- **[Examples](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/examples-basic.md)** - Practical code samples
+- **[Types & Interfaces](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/types-interfaces.md)** - Type definitions
 
-**📖 [View All Documentation](../../docs/README.md)**
+**📖 [View All Documentation](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/README.md)**
 
 ## Installation
 
@@ -75,6 +75,10 @@ npm install https://github.com/PracticalParticle/Bloxchain-Protocol.git#main --s
 ```
 
 ### Node.js ESM (`"type": "module"`)
+
+**ESM only.** There is no CommonJS build: use `import { ... } from '@bloxchain/sdk'` (or
+`await import('@bloxchain/sdk')` from CommonJS); `require('@bloxchain/sdk')` fails. Import from the
+package root (plus `@bloxchain/sdk/abi`); there is no `@bloxchain/sdk/typescript` path.
 
 The published package is **native ESM**, built with TypeScript **`module` / `moduleResolution`: `NodeNext`**. All relative imports in `sdk/typescript` source use explicit **`.js`** extensions (and `with { type: 'json' }` for ABIs) so `tsc` output loads under Node without a bundler or post-build patches.
 
@@ -192,7 +196,7 @@ const runtimeRBAC = new RuntimeRBAC(publicClient, walletClient, predicted, chain
 const guardController = new GuardController(publicClient, walletClient, predicted, chain);
 ```
 
-Known limits, documented in [Getting started](../../docs/getting-started.md#-provisioning-an-account-from-npm-alone):
+Known limits, documented in [Getting started](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/getting-started.md#-provisioning-an-account-from-npm-alone):
 
 - **Gas:** pass `basicFactorySendGasLimit(network)` (or use `BasicFactory.fromOfficialNetwork`); under
   the `2^24` cap only a direct EOA call fits. See [Gas and Transaction Limits](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/gas-and-transaction-limits.md).
@@ -225,31 +229,34 @@ const cancelResult = await secureOwnable.transferOwnershipCancellation(
 ### Meta Transactions
 
 ```typescript
-// Create meta transaction parameters
+import { TxAction, metaTxDeadlineFor } from '@bloxchain/sdk';
+
+// Create meta transaction parameters (action is required in 2.x; deadline is a duration)
 const metaTxParams = await secureOwnable.createMetaTxParams(
   handlerContract,
   handlerSelector,
-  deadline,
+  TxAction.SIGN_META_REQUEST_AND_APPROVE,
+  await metaTxDeadlineFor(publicClient, 600),
   maxGasPrice,
   signer
 );
 
-// Generate unsigned meta transaction
+// Generate unsigned meta transaction (executionSelector + ABI-encoded executionParams)
 const metaTx = await secureOwnable.generateUnsignedMetaTransactionForNew(
   requester,
   target,
   value,
   gasLimit,
   operationType,
-  executionType,
-  executionOptions,
+  executionSelector,
+  executionParams,
   metaTxParams
 );
 ```
 
 ## RuntimeRBAC Usage
 
-RuntimeRBAC uses batch-based configuration for all role management operations. See the [RuntimeRBAC Guide](../../docs/runtime-rbac.md) for complete examples.
+RuntimeRBAC uses batch-based configuration for all role management operations. See the [RuntimeRBAC Guide](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/runtime-rbac.md) for complete examples.
 
 ### Query Functions
 
@@ -276,7 +283,7 @@ const permissions = await runtimeRBAC.getActiveRolePermissions(roleHash);
 
 ### Batch Configuration
 
-All role management (create role, add wallet, add permissions, etc.) is done via batch operations. See the [RuntimeRBAC Guide](../../docs/runtime-rbac.md) for detailed batch configuration examples.
+All role management (create role, add wallet, add permissions, etc.) is done via batch operations. See the [RuntimeRBAC Guide](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/docs/runtime-rbac.md) for detailed batch configuration examples.
 
 ## Definitions Usage
 
@@ -378,14 +385,17 @@ TxAction.EXECUTE_META_APPROVE
 TxAction.EXECUTE_META_CANCEL
 ```
 
-### Execution Types
+### Execution parameters
+
+2.x has no execution types. A governed call names its target, its 4-byte `executionSelector`, and
+`executionParams` (the ABI-encoded arguments **without** the selector):
 
 ```typescript
-import { ExecutionType } from '@bloxchain/sdk';
+import { MetaTransactionBuilder } from '@bloxchain/sdk';
 
-ExecutionType.NONE
-ExecutionType.STANDARD
-ExecutionType.RAW
+const txParams = MetaTransactionBuilder.createTxParams(
+  requester, target, value, gasLimit, operationType, executionSelector, executionParams
+);
 ```
 
 ### Transaction Status
@@ -447,7 +457,7 @@ This package follows [Semantic Versioning](https://semver.org/). Stable releases
 
 ## Support and links
 
-- **Documentation**: [SDK and protocol guides](../../docs/) in the repository `docs/` folder; [Bloxchain Protocol README](https://github.com/PracticalParticle/Bloxchain-Protocol#readme) for protocol details
+- **Documentation**: [SDK and protocol guides](https://github.com/PracticalParticle/Bloxchain-Protocol/tree/main/docs) in the repository `docs/` folder; [Bloxchain Protocol README](https://github.com/PracticalParticle/Bloxchain-Protocol#readme) for protocol details
 - **Issues and feature requests**: [GitHub Issues](https://github.com/PracticalParticle/Bloxchain-Protocol/issues)
 - **Homepage**: [bloxchain.app](https://bloxchain.app/)
 - **Author**: [Particle Crypto Security](https://particlecs.com/)

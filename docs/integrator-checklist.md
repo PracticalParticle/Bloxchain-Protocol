@@ -243,6 +243,20 @@ from the contract the guarded call went into, not from the Blox. And scope with
 default, because a cancellation is a decision rather than a fault; pass
 `failOnCancelled: true` if you disagree.
 
+For a transaction that already mined, `explainTransaction(client, hash)` reports `reverted` when
+the **outer receipt status** is failure, `inner-failed` when the outer mined successfully but a
+governed record inside was `FAILED`, or `success`. Outcome does not depend on replay. The **decoded
+reason** on a `reverted` row is optional and **provisional**: replay is an `eth_call` against the
+parent block, so an earlier transaction in the same block can change state — the replay may succeed
+(no `error`), or it may return a name that does not match the mined failure. Treat a missing name as
+"unknown," not as success; treat a present name as best-effort, not proof of the on-chain reason.
+Before reading `error.errorName` as a revert, check `error.kind`: only `kind === 'revert'` is an
+on-chain reason. Transport failures keep `outcome: 'reverted'` but set
+`error.kind === 'transport'` and `error.errorName === 'RpcError'` (see `explainTransaction`). To put
+a refusal on chain deliberately, send with `simulationMode: 'skip'` and an explicit `gas`
+(estimation fails on a reverting call), then `await` the receipt before explaining; see
+[Prove a refusal on chain](./getting-started.md#prove-a-refusal-on-chain-mined-refusal).
+
 The lifecycle events are declared on the `EngineBlox` library, so they do **not**
 appear in a Blox's own compiled ABI. `ENGINE_BLOX_EVENTS_ABI` is exported for when
 you want to parse logs yourself.

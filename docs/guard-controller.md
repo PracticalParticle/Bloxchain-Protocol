@@ -15,8 +15,9 @@ GuardController extends BaseStateMachine with execution control features:
 ## 🚀 **Quick Start**
 
 ```typescript
-import { GuardController } from '@bloxchain/sdk/typescript'
+import { GuardController } from '@bloxchain/sdk' // ESM-only package: import, not require
 import { createPublicClient, createWalletClient, http } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
 import { mainnet } from 'viem/chains'
 
 // Initialize clients
@@ -88,7 +89,7 @@ GuardController uses batch configuration for whitelist management and function s
 #### **Guard Configuration Actions**
 
 ```typescript
-import { GuardConfigActionType } from '@bloxchain/sdk/typescript'
+import { GuardConfigActionType } from '@bloxchain/sdk'
 
 enum GuardConfigActionType {
   ADD_TARGET_TO_WHITELIST,
@@ -100,113 +101,102 @@ enum GuardConfigActionType {
 
 #### **Register Function Schema**
 
+`transfer(address,uint256)` and native transfer are registered by `initialize`; registering them
+again reverts `ResourceAlreadyExists`. Register **your own** selectors, and whitelist their target in
+the same batch:
+
 ```typescript
-import { encodeAbiParameters } from 'viem'
+import { toFunctionSelector } from 'viem'
 import {
+  MetaTransactionSigner,
   GuardConfigActionType,
   TxAction,
   guardConfigBatchExecutionParams,
+  encodeRegisterFunction,
+  encodeAddTargetToWhitelist,
   GUARD_CONTROLLER_FUNCTION_SELECTORS,
-  GUARD_CONTROLLER_OPERATION_TYPES
-} from '@bloxchain/sdk/typescript'
+  GUARD_CONTROLLER_OPERATION_TYPES,
+  batchGas,
+  withOuterHeadroom,
+  metaTxDeadlineFor
+} from '@bloxchain/sdk'
 
-const registerAction = {
-  actionType: GuardConfigActionType.REGISTER_FUNCTION,
-  data: encodeAbiParameters(
-    ['string', 'string', 'uint8[]'],
-    [
-      'transfer(address,uint256)', // function signature
-      'TOKEN_TRANSFER', // operation name
-      [
-        TxAction.EXECUTE_TIME_DELAY_REQUEST,
-        TxAction.EXECUTE_TIME_DELAY_APPROVE,
-        TxAction.EXECUTE_META_REQUEST_AND_APPROVE
-      ]
-    ]
-  )
-}
+// GuardControllerDefinitions address: getOfficialAddress(network, 'GuardControllerDefinitions')
+// on an official network, or your own deployment. The encoders below are offline.
+const DEPOSIT = toFunctionSelector('deposit(uint256)')
+const actions = [
+  {
+    actionType: GuardConfigActionType.REGISTER_FUNCTION,
+    data: encodeRegisterFunction(publicClient, guardDefinitions, 'deposit(uint256)', 'VAULT_DEPOSIT', [
+      TxAction.EXECUTE_TIME_DELAY_REQUEST,
+      TxAction.EXECUTE_TIME_DELAY_APPROVE,
+      TxAction.SIGN_META_REQUEST_AND_APPROVE,
+      TxAction.EXECUTE_META_REQUEST_AND_APPROVE
+    ])
+  },
+  {
+    actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
+    data: encodeAddTargetToWhitelist(publicClient, guardDefinitions, DEPOSIT, vaultAddress)
+  }
+]
+const executionParams = guardConfigBatchExecutionParams(publicClient, guardDefinitions, actions)
 
-// Create execution params (call deployed GuardControllerDefinitions contract; use address from deployed-addresses.json for your chain)
-const guardControllerDefinitionsAddress = '0x...' // e.g. deployedAddresses.sepolia.GuardControllerDefinitions.address
-const executionParams = await guardConfigBatchExecutionParams(publicClient, guardControllerDefinitionsAddress, [registerAction])
+// Size per action, scaled for the network (the 1M GAS_ENVELOPE.guardConfigBatch fits one action only)
+const gasLimit = batchGas('guardConfig', actions.length, { network })
 
-// Create meta-transaction
 const metaTxParams = await guardController.createMetaTxParams(
-  contractAddress,
+  accountAddress,
   GUARD_CONTROLLER_FUNCTION_SELECTORS.GUARD_CONFIG_BATCH_META_SELECTOR,
   TxAction.SIGN_META_REQUEST_AND_APPROVE,
-  3600n, // 1 hour deadline
+  await metaTxDeadlineFor(publicClient, 3600), // a duration, not a timestamp
   0n, // no max gas price
   ownerAddress
 )
 
-const metaTx = await guardController.generateUnsignedMetaTransactionForNew(
-  ownerAddress,
-  contractAddress,
-  0n, // value
-  1000000n, // gas limit
-  GUARD_CONTROLLER_OPERATION_TYPES.CONTROLLER_CONFIG_BATCH,
-  GUARD_CONTROLLER_FUNCTION_SELECTORS.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
-  executionParams,
+const signer = new MetaTransactionSigner(publicClient, ownerWalletClient, accountAddress, chain)
+const unsigned = await signer.createUnsignedMetaTransactionForNew(
+  {
+    requester: ownerAddress,
+    target: accountAddress, // config batches run on the account itself
+    value: 0n,
+    gasLimit,
+    operationType: GUARD_CONTROLLER_OPERATION_TYPES.CONTROLLER_CONFIG_BATCH,
+    executionSelector: GUARD_CONTROLLER_FUNCTION_SELECTORS.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
+    executionParams
+  },
   metaTxParams
 )
+// Sign the EIP-712 typed data. The engine recovers the raw EIP-712 digest, so never use
+// signMessage / personal_sign here: they add the EIP-191 prefix and the call reverts InvalidSignature.
+const signed = await signer.signMetaTransactionWithWallet(unsigned)
 
-// Sign meta-transaction
-const signature = await walletClient.signMessage({
-  message: { raw: metaTx.message },
-  account: ownerAddress
+// Broadcaster submits. Outer gas carries headroom over the signed inner gasLimit, and
+// assertInner makes wait() throw if the batch was recorded FAILED inside a successful receipt.
+const result = await guardController.guardConfigBatchRequestAndApprove(signed, {
+  from: broadcasterAddress,
+  gas: withOuterHeadroom(gasLimit),
+  assertInner: true
 })
-
-// Execute via broadcaster
-const txHash = await guardController.guardConfigBatchRequestAndApprove(
-  { ...metaTx, signature },
-  { from: broadcasterAddress }
-)
+await result.wait()
 ```
+
+A self-registered selector also needs **role grants on both the execution selector and the handler**
+before anyone can use it; see `grantFlow` in [Runtime RBAC](./runtime-rbac.md#grant-a-governed-flow-both-halves).
 
 #### **Add Target to Whitelist**
 
 ```typescript
+import { EngineBlox, GuardConfigActionType, encodeAddTargetToWhitelist } from '@bloxchain/sdk'
+
 const addWhitelistAction = {
   actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
-  data: encodeAbiParameters(
-    ['bytes4', 'address'],
-    [
-      '0xa9059cbb', // function selector (transfer)
-      targetContractAddress // whitelisted target
-    ]
-  )
+  data: encodeAddTargetToWhitelist(publicClient, guardDefinitions, EngineBlox.ERC20_TRANSFER_SELECTOR, tokenAddress)
 }
-
-// Create and execute batch (similar to register function example)
+// Batch it, sign and submit exactly as in "Register Function Schema" above.
 ```
 
-#### **Batch Multiple Operations**
-
-```typescript
-const actions = [
-  // Register function
-  {
-    actionType: GuardConfigActionType.REGISTER_FUNCTION,
-    data: encodeAbiParameters(
-      ['string', 'string', 'uint8[]'],
-      ['transfer(address,uint256)', 'TOKEN_TRANSFER', [6]]
-    )
-  },
-  // Add target to whitelist
-  {
-    actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
-    data: encodeAbiParameters(
-      ['bytes4', 'address'],
-      ['0xa9059cbb', targetAddress]
-    )
-  }
-]
-
-// Execute batch atomically (publicClient and definitionAddress from your setup; see Quick Start)
-const executionParams = await guardConfigBatchExecutionParams(publicClient, guardControllerDefinitionsAddress, actions)
-// ... create and execute meta-transaction
-```
+Do not include `ADD_TARGET_TO_WHITELIST` under `NATIVE_TRANSFER_SELECTOR`: native destinations are not
+whitelist-gated and the action reverts `NotSupported`, failing the whole batch.
 
 ### **3. Whitelist Management**
 
@@ -246,64 +236,143 @@ console.log('Function schema:', {
 // To get supported actions as an array, use EngineBlox.convertBitmapToActions(schema.supportedActionsBitmap)
 ```
 
+### **Policy targets: whitelist a gate, not the raw call**
+
+The guard answers three questions about a governed call: is `target` whitelisted for this
+`executionSelector`, does the role hold the action on the execution selector and its handler, and
+does the signature (role, nonce, deadline, gas price) check out. It does **not** read the call's
+**arguments**. There are no amount caps, recipient lists or spender rules in core, by design:
+argument policy belongs in a contract you control, not in the engine.
+
+So the whitelist row is the whole policy for that selector:
+
+- Whitelisting a token for `transfer(address,uint256)` lets the signing role send **any amount to
+  any address** the token accepts.
+- Whitelisting a token for `approve(address,uint256)` is worse: one call grants an arbitrary spender
+  an arbitrary allowance, and the spender then moves funds with `transferFrom` **outside** the
+  account: no record, no whitelist, no time lock, no cancel. Do not whitelist raw `approve` for a
+  signer you would not trust with the whole balance.
+
+When a signer (an agent, a bot key, a delegate) should have **bounded** authority, put the bounds
+in a small gate contract and whitelist the gate instead of the token:
+
+```solidity
+// Teaching sketch, not audited. The account is the only caller; the gate holds a budget.
+contract PaymentGate {
+    address public immutable account;   // the Blox account that calls pay()
+    IERC20 public immutable token;
+    uint256 public immutable maxPerCall;
+    mapping(address => bool) public allowedRecipient; // set at deploy or by the account
+
+    function pay(address to, uint256 amount) external {
+        require(msg.sender == account, "only account");
+        require(allowedRecipient[to] && amount <= maxPerCall, "policy");
+        token.transfer(to, amount);     // spends the gate's own balance, never the account's
+    }
+}
+```
+
+Then, with the steps already on this page:
+
+1. **Register** `pay(address,uint256)` (`REGISTER_FUNCTION`) and **whitelist the gate** for it
+   (`ADD_TARGET_TO_WHITELIST`); do not whitelist the token for the bounded signer.
+2. **Grant the flow** on the gate selector only (`grantFlow`, both halves) to the bounded role.
+3. **Fund the gate** from the account on a path a human reviews: the time-locked path with
+   `EXECUTE_TIME_DELAY_*` held by the owner, and no `SIGN_META_APPROVE` on that selector for the
+   bounded role (meta-approve does not wait for `releaseTime`).
+
+The gate's budget under the gate's rules bounds what that **selector** can spend. Until a bounded
+flow also rejects nonzero **attached payments** on-chain, a signer who can submit a meta-transaction
+can still move account funds through attached payouts to recipients and tokens on the
+`ATTACHED_PAYMENT_RECIPIENT_SELECTOR` / `ERC20_TRANSFER_SELECTOR` whitelists. Those lists are
+**global per selector**, not per role — keep them empty on a bounded account, require the bounded
+path to reject attached payments, or obtain human approval of the whole transaction. Do not treat
+signer-specific grants on the payment selectors as a safeguard, and do not treat the gate budget as
+the signer's worst case while those lists allow payouts. The same gate shape fits other targets: a
+swap router wrapper that fixes the pair and slippage, or a spender gate that approves an exact
+amount to one known contract and resets it after use.
+
 ## 🔄 **Complete Workflow Example**
 
-### **Setup: Register Function and Whitelist Target**
+### **Setup: Whitelist the Target and Grant the Flow**
+
+For an ERC-20 transfer (built-in schema) the account needs, in this order: the token whitelisted
+for `transfer(address,uint256)` (guard batch), then the signer and broadcaster roles granted the
+action on **both** the execution selector and the handler (role batch). Whitelist is not
+permission: either missing still refuses. The [Getting Started walkthrough](./getting-started.md#governed-flow-walkthrough-runnable)
+runs these steps end to end.
 
 ```typescript
-// Step 1: Register function schema via GuardController
-const registerAction = {
-  actionType: GuardConfigActionType.REGISTER_FUNCTION,
-  data: encodeAbiParameters(
-    ['string', 'string', 'uint8[]'],
-    ['transfer(address,uint256)', 'TOKEN_TRANSFER', [6]] // EXECUTE_META_REQUEST_AND_APPROVE
-  )
-}
+import { EngineBlox, CORE_ROLE_HASHES, grantFlow, flowGrantActions, metaRequestAndApproveFlow } from '@bloxchain/sdk'
 
-// Step 2: Whitelist target contract
-const whitelistAction = {
-  actionType: GuardConfigActionType.ADD_TARGET_TO_WHITELIST,
-  data: encodeAbiParameters(
-    ['bytes4', 'address'],
-    ['0xa9059cbb', tokenContractAddress]
-  )
-}
-
-// Execute batch
-const actions = [registerAction, whitelistAction]
-// ... create and execute meta-transaction as shown above
+// 1. Guard batch: whitelist the token (see "Add Target to Whitelist")
+// 2. Role batch: owner signs, broadcaster executes. OWNER_ROLE and BROADCASTER_ROLE already hold
+//    the handler grant from initialize, so the reader-aware grantFlow only adds what is missing.
+const plans = await grantFlow(
+  metaRequestAndApproveFlow(EngineBlox.ERC20_TRANSFER_SELECTOR, {
+    signerRole: CORE_ROLE_HASHES.OWNER_ROLE,
+    broadcasterRole: CORE_ROLE_HASHES.BROADCASTER_ROLE
+  }),
+  { reader: runtimeRBAC } // a RuntimeRBAC built with readAs: a role holder
+)
+const roleActions = flowGrantActions(plans) // submit as a role config batch
 ```
 
 ### **Execute: Call Whitelisted Function**
 
 ```typescript
-// After function is registered and target is whitelisted, execute via GuardController
-const transferParams = encodeAbiParameters(
-  ['address', 'uint256'],
-  [recipientAddress, amount]
+import { encodeFunctionData, erc20Abi } from 'viem'
+import {
+  MetaTransactionSigner,
+  EngineBlox,
+  GUARD_CONTROLLER_FUNCTION_SELECTORS,
+  TxAction,
+  metaTxDeadlineFor,
+  governedWriteGas
+} from '@bloxchain/sdk'
+
+// executionParams are the call's arguments without the selector
+const transferParams = `0x${encodeFunctionData({
+  abi: erc20Abi,
+  functionName: 'transfer',
+  args: [recipientAddress, amount]
+}).slice(10)}` as const
+
+const metaTxParams = await guardController.createMetaTxParams(
+  accountAddress,
+  GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+  TxAction.SIGN_META_REQUEST_AND_APPROVE,
+  await metaTxDeadlineFor(publicClient, 600),
+  0n,
+  ownerAddress
 )
 
-// Option 1: Request and approve in one step (meta-transaction)
-const metaTx = await guardController.generateUnsignedMetaTransactionForNew(
-  signerAddress,
-  tokenContractAddress, // target
-  0n, // value
-  200000n, // gas limit
-  keccak256('TOKEN_TRANSFER'), // operation type
-  '0xa9059cbb', // transfer selector
-  transferParams,
+const innerGasLimit = 120_000n // the token call itself
+// The schema registered by initialize carries the operation type (keccak256("ERC20_TRANSFER"))
+const { operationType } = await guardController.getFunctionSchema(EngineBlox.ERC20_TRANSFER_SELECTOR)
+const signer = new MetaTransactionSigner(publicClient, ownerWalletClient, accountAddress, chain)
+const unsigned = await signer.createUnsignedMetaTransactionForNew(
+  {
+    requester: ownerAddress,
+    target: tokenAddress,
+    value: 0n,
+    gasLimit: innerGasLimit,
+    operationType,
+    executionSelector: EngineBlox.ERC20_TRANSFER_SELECTOR,
+    executionParams: transferParams
+  },
   metaTxParams
 )
+// Sign the EIP-712 typed data. The engine recovers the raw EIP-712 digest, so never use
+// signMessage / personal_sign here: they add the EIP-191 prefix and the call reverts InvalidSignature.
+const signed = await signer.signMetaTransactionWithWallet(unsigned)
 
-const signature = await walletClient.signMessage({
-  message: { raw: metaTx.message },
-  account: signerAddress
+const result = await guardController.requestAndApproveExecution(signed, {
+  from: broadcasterAddress,
+  gas: governedWriteGas('requestAndApprove', innerGasLimit, { network }),
+  assertInner: true // a mined receipt is not a result
 })
-
-const txHash = await guardController.requestAndApproveExecution(
-  { ...metaTx, signature },
-  { from: broadcasterAddress }
-)
+await result.wait()
 ```
 
 ## 📡 **Event Monitoring**
@@ -381,23 +450,19 @@ if (schema.isProtected) {
 
 ### **3. Role-Based Permissions**
 
-Combine with RuntimeRBAC for role-based access control:
+Combine with RuntimeRBAC for role-based access control. A governed call checks the action on the
+execution selector **and** on the handler it is submitted through; `missingFlowGrants` names the
+half that is missing (the contract's `NoPermission` / `SignerNotAuthorized` carry only the wallet):
 
 ```typescript
-import { RuntimeRBAC } from '@bloxchain/sdk/typescript'
+import { RuntimeRBAC, missingFlowGrants, TxAction } from '@bloxchain/sdk'
 
-const runtimeRBAC = new RuntimeRBAC(publicClient, walletClient, rbacAddress, mainnet)
-
-// Check if account has permission to execute
-const hasPermission = await runtimeRBAC.hasActionPermission(
-  accountAddress,
-  functionSelector,
-  TxAction.EXECUTE_META_REQUEST_AND_APPROVE
-)
-
-if (!hasPermission) {
-  throw new Error('Account does not have permission')
-}
+const reader = new RuntimeRBAC(publicClient, undefined, accountAddress, chain, ownerAddress) // readAs: a role holder
+const check = await missingFlowGrants(reader, signerAddress, {
+  executionSelector: functionSelector,
+  action: TxAction.SIGN_META_REQUEST_AND_APPROVE
+})
+if (check.missing.length > 0) throw new Error(check.message)
 ```
 
 ## 🔧 **Advanced Usage**
@@ -437,9 +502,18 @@ Set a **positive `gasLimit`** in the example above when the recipient is a contr
 
 For operations requiring additional security:
 
+> **Meta-approve does not wait.** The time lock applies to the **direct** approve below. A
+> meta-transaction approve (`approveTimeLockExecutionWithMetaTx`, `SIGN_META_APPROVE`) is checked
+> for the signer's role, deadline and nonce, but **not** for `releaseTime`: a role that holds
+> `SIGN_META_APPROVE` on this selector can approve immediately after the request. If the delay is
+> your review window, do not grant `SIGN_META_APPROVE` on that selector. `flowReadiness` lists such a
+> grant under `warnings`.
+
 ```typescript
+import { txIdFromReceipt } from '@bloxchain/sdk'
+
 // Step 1: Request time-locked execution
-const txHash = await guardController.executeWithTimeLock(
+const request = await guardController.executeWithTimeLock(
   targetAddress,
   value,
   functionSelector,
@@ -449,14 +523,17 @@ const txHash = await guardController.executeWithTimeLock(
   { from: requesterAddress }
 )
 
-// Extract transaction ID from receipt
-const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
-const txId = extractTxIdFromReceipt(receipt)
+// Read the transaction ID from the receipt's TransactionEvent
+const receipt = await request.wait()
+const txId = txIdFromReceipt(receipt, { address: accountAddress })
+if (txId === undefined) {
+  throw new Error('No single TransactionEvent txId in receipt; check address filter or logs')
+}
 
 // Step 2: Wait for timelock period to expire
 // ... wait ...
 
-// Step 3: Approve execution
+// Step 3: Approve execution (only when txId is known)
 await guardController.approveTimeLockExecution(
   txId,
   { from: approverAddress }
@@ -547,7 +624,7 @@ describe('GuardController Integration', () => {
 **Solution**: `GuardControllerDefinitions` already registers the `NATIVE_TRANSFER_SELECTOR` pseudo-schema (plus `ATTACHED_PAYMENT_RECIPIENT_SELECTOR` and `ERC20_TRANSFER_SELECTOR`). If your contract inherits from a **base-only** state machine **without** loading `GuardControllerDefinitions`, you must register these schemas manually via a guard-config or definition bundle.
 
 ### **Issue: Unregistered function still has whitelist entries / hooks**
-**Solution**: `EngineBlox.unregisterFunction` removes the schema and supported-function membership but does **not** sweep `functionTargetWhitelist` or `functionTargetHooks` for that selector. Stale rows are inert while the selector is absent (whitelist checks revert `ResourceNotFound`), but they **reappear** if the selector is re-registered. Clear them explicitly with `REMOVE_TARGET_FROM_WHITELIST` / `clearHook` before or after unregistering.
+**Solution**: `EngineBlox.unregisterFunction` removes the schema and supported-function membership but does **not** sweep `functionTargetWhitelist` or `functionTargetHooks` for that selector. Stale rows are inert while the selector is absent (whitelist checks revert `ResourceNotFound`), but they **reappear** if the selector is re-registered. Clear whitelist rows explicitly with `REMOVE_TARGET_FROM_WHITELIST` before or after unregistering (hook rows are reserved storage that core never calls; only an extension exposing `clearHook` can remove them).
 
 ### **Issue: Payment failure rolls back the entire execution**
 **Solution**: This is **intentional all-or-nothing** atomicity. If the main call succeeds but `executeAttachedPayment` reverts (e.g. insufficient balance, whitelist mismatch), the whole approval/execute transaction reverts including the main effect. Ensure payment prerequisites (balance, whitelist) are met before submitting.
