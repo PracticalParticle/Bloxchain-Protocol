@@ -11,8 +11,11 @@ import { getTestConfig } from '../base/test-config.ts';
 import { MetaTransactionSigner } from '../../../sdk/typescript/utils/metaTx/metaTransaction.tsx';
 import { MetaTransaction, MetaTxParams } from '../../../sdk/typescript/interfaces/lib.index.tsx';
 import { TxAction } from '../../../sdk/typescript/types/lib.index.tsx';
-import { FUNCTION_SELECTORS } from '../../../sdk/typescript/types/core.security.index.tsx';
+import { FUNCTION_SELECTORS, OPERATION_TYPES } from '../../../sdk/typescript/types/core.security.index.tsx';
 import { extractErrorInfo } from '../../../sdk/typescript/utils/contract-errors.ts';
+import { explainTransaction } from '../../../sdk/typescript/utils/explain-transaction.ts';
+import { enhanceViemError } from '../../../sdk/typescript/utils/viem-error-handler.ts';
+import { ABIS } from '../../../sdk/typescript/abi.ts';
 
 /** Extract raw revert data from a viem/contract error for decoding. */
 function getRevertDataFromError(error: any): string | null {
@@ -207,6 +210,117 @@ export abstract class BaseSecureOwnableTest extends BaseSDKTest {
     }
 
     throw lastError ?? new Error('Unable to read pending transactions with available wallets');
+  }
+
+  /**
+   * Name a write/simulate failure for sanity logs (custom error when present).
+   */
+  protected async formatSecureOwnableFailure(error: unknown, txHash?: Hex): Promise<string> {
+    const asAny = error as any;
+    try {
+      const enhanced = await enhanceViemError(asAny, ABIS.SecureOwnable as any[]);
+      if (enhanced?.name && enhanced.name !== 'Error') {
+        return `${enhanced.name}: ${enhanced.message}`;
+      }
+      if (enhanced?.message) return enhanced.message;
+    } catch {
+      // fall through to selector / hash decode
+    }
+    const revertData = getRevertDataFromError(asAny);
+    if (revertData) {
+      const info = extractErrorInfo(revertData);
+      if (info.isKnownError && info.error?.name) {
+        return `${info.error.name}: ${info.userMessage}`;
+      }
+      if (info.userMessage) return info.userMessage;
+    }
+    if (txHash) {
+      try {
+        const why = await explainTransaction(this.publicClient, txHash, {
+          abi: ABIS.SecureOwnable as readonly unknown[],
+          address: this.contractAddress ?? undefined,
+        });
+        return why.summary;
+      } catch {
+        // fall through
+      }
+    }
+    return asAny?.shortMessage ?? asAny?.message ?? String(error);
+  }
+
+  /**
+   * Cancel leftover ownership / broadcaster pending requests on a shared TestAccount.
+   * Recovery and timelock are request-and-approve (no lingering pending lane), but an open
+   * ownership or broadcaster request still blocks later suites via PendingSecureRequest.
+   */
+  protected async ensureCleanSecureOwnableFixture(): Promise<void> {
+    console.log('\n🧹 ENSURE CLEAN SECUREOWNABLE FIXTURE');
+    console.log('------------------------------------');
+
+    if (!this.secureOwnable) {
+      throw new Error('SecureOwnable SDK not initialized');
+    }
+
+    // Refresh roles — shared fixtures drift after prior suites.
+    await this.discoverRoleAssignments();
+
+    let pendingTxs: bigint[];
+    try {
+      pendingTxs = await this.getPendingTransactionsWithAccess();
+    } catch (error: any) {
+      const detail = await this.formatSecureOwnableFailure(error);
+      console.log(`⚠️  Could not list pending transactions: ${detail}`);
+      return;
+    }
+
+    if (pendingTxs.length === 0) {
+      console.log('✅ No pending secure requests');
+      return;
+    }
+
+    console.log(`📋 Found ${pendingTxs.length} pending transaction(s) to clear`);
+
+    for (const txId of pendingTxs) {
+      try {
+        const tx = await this.secureOwnable.getTransaction(txId);
+        const operationType = (tx.params?.operationType ?? '').toString().toLowerCase();
+        console.log(`📋 Cancelling tx ${txId} (op=${operationType || 'unknown'})`);
+        await this.waitForTimelockWithTxId(txId);
+
+        if (operationType === OPERATION_TYPES.OWNERSHIP_TRANSFER.toLowerCase()) {
+          const recoveryWallet = this.getRoleWallet('recovery');
+          const recoveryName = this.getWalletNameByAddress(recoveryWallet.address);
+          const cancelResult = await this.createSecureOwnableWithWallet(recoveryName).transferOwnershipCancellation(
+            txId,
+            this.getTxOptions(recoveryWallet.address)
+          );
+          await cancelResult.wait();
+        } else if (operationType === OPERATION_TYPES.BROADCASTER_UPDATE.toLowerCase()) {
+          const ownerWallet = this.getRoleWallet('owner');
+          const ownerName = this.getWalletNameByAddress(ownerWallet.address);
+          const cancelResult = await this.createSecureOwnableWithWallet(ownerName).updateBroadcasterCancellation(
+            txId,
+            this.getTxOptions(ownerWallet.address)
+          );
+          await cancelResult.wait();
+        } else {
+          console.log(`⚠️  No cancel path for operation ${operationType || '(empty)'} on tx ${txId}; leaving it`);
+          continue;
+        }
+
+        console.log(`✅ Cancelled tx ${txId}`);
+      } catch (error: any) {
+        const detail = await this.formatSecureOwnableFailure(error);
+        console.log(`⚠️  Failed to cancel tx ${txId}: ${detail}`);
+      }
+    }
+
+    const remaining = await this.getPendingTransactionsWithAccess().catch(() => [] as bigint[]);
+    if (remaining.length === 0) {
+      console.log('✅ Fixture pending list is empty');
+    } else {
+      console.log(`⚠️  ${remaining.length} pending transaction(s) remain after cleanup: ${remaining.join(', ')}`);
+    }
   }
 
   /**

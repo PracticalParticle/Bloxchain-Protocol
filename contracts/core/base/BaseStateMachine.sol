@@ -295,7 +295,7 @@ abstract contract BaseStateMachine is Initializable, ERC165Upgradeable, Reentran
 
     /**
      * @dev Sets the hook contract for a function selector (internal; no access control).
-     *      Extensions may expose an external setHook with owner check.
+     *      Extensions may expose an external setHook with owner check. See `EngineBlox.setHook`.
      * @param functionSelector The function selector
      * @param hook The hook contract address (must not be zero)
      */

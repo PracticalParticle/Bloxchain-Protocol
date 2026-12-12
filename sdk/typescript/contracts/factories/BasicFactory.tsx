@@ -18,7 +18,8 @@ import {
 import { TransactionOptions, TransactionResult } from '../../interfaces/base.index.js';
 import { GAS_ENVELOPE, MAX_TX_GAS } from '../../utils/gas.js';
 import { isAccount } from '../../utils/account-gate.js';
-import { handleViemError } from '../../utils/viem-error-handler.js';
+import { enhanceViemError } from '../../utils/viem-error-handler.js';
+import { getOfficialBasicMint, type ResolvedOfficialNetwork } from '../../utils/official-addresses.js';
 import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json' };
 
 /**
@@ -38,12 +39,9 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   (CREATE2) send with `options.gas` when the caller sets it, otherwise the
  *   `sendGasLimit` passed at construction (`basicFactorySendGasLimit(network)`),
  *   otherwise the EIP-7825 cap (`16777216`).
- * - **Gas (dual regime):** Pass the resolved send limit via
- *   `basicFactorySendGasLimit(network)` (shared catalog EIP-7825 ~16.7M; network overlay
- *   `sendWithGasLimit` where Glamsterdam / live raised-tx-gas applies, e.g. Sepolia ~100M).
- *   Pre-flight `simulateContract` uses the **same** gas as the send. Never size the send
- *   from a bare estimate. On capped nets (M-1), a mint still needs ~16.67M *available* for
- *   nested EIP-150, so only a **direct EOA** call fits under `2^24`.
+ * - **Gas:** build with {@link BasicFactory.fromOfficialNetwork} so mints send the catalog
+ *   limit (pre-flight simulates at the same gas); under the `2^24` cap only a direct EOA call
+ *   fits. See `docs/gas-and-transaction-limits.md`.
  * - **Self-owner:** the sender must be the owner, so `options.from` must equal
  *   `params.initialOwner`; otherwise the factory reverts `RestrictedOwner(caller, owner)`. The
  *   wrapper checks this before any RPC call and throws. Broadcaster and recovery may still be
@@ -66,8 +64,14 @@ import BasicFactoryAbi from '../../abi/BasicFactory.abi.json' with { type: 'json
  *   same addresses on every network, or predicted addresses differ.
  *
  * The account gate rejects the factory address because it has no `owner()`. Prefer
- * `getOfficialBasicMint(network)` from the shared CreateX catalog in
- * `official-deployed-addresses.json`.
+ * {@link BasicFactory.fromOfficialNetwork}, which reads the factory address **and** the
+ * network's mint gas limit from `official-deployed-addresses.json` in one step:
+ *
+ * ```ts
+ * const network = resolveOfficialNetwork(official, chainId);
+ * const factory = BasicFactory.fromOfficialNetwork(publicClient, walletClient, network, chain);
+ * await factory.cloneBloxDeterministic(params, { from: owner }); // network sendWithGasLimit
+ * ```
  */
 
 /** Selectors on the pinned factory. */
@@ -134,6 +138,37 @@ export class BasicFactory {
       throw new Error('BasicFactory sendGasLimit must be a positive gas limit');
     }
     this.defaultSendGasLimit = sendGasLimit ?? GAS_ENVELOPE.cloneSendGasLimit;
+  }
+
+  /**
+   * The official factory on a resolved catalog network, sending mints with that network's
+   * limit ({@link getOfficialBasicMint} `.sendGasLimit`, i.e. `basicFactorySendGasLimit(network)`).
+   *
+   * This is the default construction path: a client built any other way falls back to the
+   * EIP-7825 cap even where the catalog declares a higher `sendWithGasLimit`.
+   *
+   * @param network Network from `resolveOfficialNetwork`
+   * @throws {OfficialContractNotDeclaredError} when the network does not declare the official mint
+   */
+  static fromOfficialNetwork(
+    client: PublicClient,
+    walletClient: WalletClient | undefined,
+    network: ResolvedOfficialNetwork,
+    chain: Chain
+  ): BasicFactory {
+    if (network.chainId !== chain.id) {
+      throw new Error(
+        `BasicFactory.fromOfficialNetwork: network chainId ${network.chainId} (${network.network}) ` +
+          `does not match chain.id ${chain.id}`
+      );
+    }
+    const mint = getOfficialBasicMint(network);
+    return new BasicFactory(client, walletClient, mint.factory, chain, mint.sendGasLimit);
+  }
+
+  /** The limit a mint is sent with when `options.gas` is not set. */
+  get sendGasLimit(): bigint {
+    return this.defaultSendGasLimit;
   }
 
   get address(): Address {
@@ -232,7 +267,7 @@ export class BasicFactory {
 
     try {
       // Resolve send gas before pre-flight so simulateContract and writeContract share one limit
-      // (catalog raised-gas nets / Glamsterdam need ≫ eth_call default).
+      // (a catalog limit can exceed a node's default eth_call gas).
       request.gas =
         options.gas !== undefined ? BigInt(String(options.gas)) : this.defaultSendGasLimit;
 
@@ -260,7 +295,24 @@ export class BasicFactory {
       const hash = await this.walletClient.writeContract(request);
       return { hash, wait: () => this.client.waitForTransactionReceipt({ hash }) };
     } catch (error) {
-      throw await handleViemError(error, this.abi as unknown as any[]);
+      const enhanced = await enhanceViemError(error, this.abi as unknown as any[]);
+      const emptyRevert =
+        enhanced.kind === 'unknown' && /revert|out of gas/i.test(String(enhanced.message ?? ''));
+      if (enhanced.errorName === 'OperationFailed' || emptyRevert) {
+        // BasicFactory reports every failed initialize as a bare OperationFailed(). The usual
+        // causes are gas, not policy: say so instead of leaving an opaque name.
+        const hint =
+          `BasicFactory.${functionName} failed at gas ${String(request.gas)} with no named reason. ` +
+          'The factory reports any failed initialize as OperationFailed(); the usual causes are ' +
+          '(1) a send limit below what this network needs: build the client with ' +
+          'BasicFactory.fromOfficialNetwork (network sendWithGasLimit) or pass options.gas; ' +
+          '(2) an RPC whose eth_call gas cap is below the send limit, which fails the pre-flight only: ' +
+          "use an RPC that accepts the full limit, or simulationMode 'skip' with an explicit gas; " +
+          '(3) a timelock outside the implementation range (BasicAccount: 1 day to 90 days).';
+        enhanced.message = `${enhanced.message} — ${hint}`;
+        enhanced.userMessage = `${enhanced.userMessage} — ${hint}`;
+      }
+      throw enhanced;
     }
   }
 
@@ -373,7 +425,7 @@ export class BasicFactory {
         args,
       } as any)) as T;
     } catch (error) {
-      throw await handleViemError(error, this.abi as unknown as any[]);
+      throw await enhanceViemError(error, this.abi as unknown as any[]);
     }
   }
 }

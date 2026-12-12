@@ -52,7 +52,7 @@ library EngineBlox {
     /// @dev Maximum total number of roles allowed in the system (prevents gas exhaustion in permission checks)
     uint256 public constant MAX_ROLES = 1000;
     
-    /// @dev Maximum number of hooks allowed per function selector (prevents gas exhaustion in hook execution)
+    /// @dev Maximum number of hook addresses stored per function selector (caps storage growth; core never executes hooks)
     uint256 public constant MAX_HOOKS_PER_SELECTOR = 100;
     
     /// @dev Maximum total number of functions allowed in the system (prevents gas exhaustion in function operations)
@@ -199,7 +199,7 @@ library EngineBlox {
         // ============ FUNCTION TARGET MANAGEMENT ============
         // Per-function target whitelist (always enforced; address(this) is always allowed)
         mapping(bytes4 => EnumerableSet.AddressSet) functionTargetWhitelist;
-        // Per-function target hooks (generic pipeline for hook setup)
+        // Per-function hook addresses. Reserved: stored and listed only; no core code path calls them
         mapping(bytes4 => EnumerableSet.AddressSet) functionTargetHooks;
 
         // ============ SYSTEM MACRO SELECTORS ============
@@ -1552,6 +1552,7 @@ library EngineBlox {
 
     /**
      * @dev Sets (adds) a hook contract for a function selector.
+     * @notice Storage only: core does not call stored hooks.
      * @param self The SecureOperationState to modify.
      * @param functionSelector The function selector whose hooks will be updated.
      * @param hook The hook contract address to add (must not be zero).

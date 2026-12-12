@@ -15,8 +15,9 @@ RuntimeRBAC extends BaseStateMachine with advanced role management:
 ## 🚀 **Quick Start**
 
 ```typescript
-import { RuntimeRBAC } from '@bloxchain/sdk/typescript'
+import { RuntimeRBAC } from '@bloxchain/sdk' // ESM-only package: import, not require
 import { createPublicClient, createWalletClient, http } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
 import { mainnet } from 'viem/chains'
 
 // Initialize clients
@@ -123,13 +124,25 @@ permissions.forEach(permission => {
 ```
 
 #### **Check Action Permission**
+
+A governed call needs the action on the execution selector **and** on the handler it is submitted
+through. `missingFlowGrants` checks both and names the missing half (reads are role-gated, so the
+reader needs a `readAs` role holder):
+
 ```typescript
-const hasPermission = await runtimeRBAC.hasActionPermission(
-  '0x...', // account address
-  '0xa9059cbb', // function selector
-  TxAction.EXECUTE_TIME_DELAY_REQUEST
-)
-console.log('Has action permission:', hasPermission)
+import { missingFlowGrants, TxAction, EngineBlox } from '@bloxchain/sdk'
+
+const check = await missingFlowGrants(runtimeRBAC, walletAddress, {
+  executionSelector: EngineBlox.ERC20_TRANSFER_SELECTOR,
+  action: TxAction.SIGN_META_REQUEST_AND_APPROVE
+  // handlerSelector defaults to requestAndApproveExecution
+})
+// missingFlowGrants only covers this wallet's grants on the two selectors — not the
+// broadcaster half or the target whitelist. Say "grants present," not "ready."
+console.log(check.missing.length === 0 ? 'checked grants present' : check.message)
+// flowReadiness(account, { selector, targets, roles }) probes **one** execution selector
+// (schema + whitelist + grants). It is not full dual-selector meta-tx readiness by itself —
+// keep a missingFlowGrants (or second flowReadiness) check for the handler selector too.
 ```
 
 #### **Handler vs execution selectors (how `EngineBlox` enforces wiring)**
@@ -167,105 +180,137 @@ enum RoleConfigActionType {
 
 ### **Create Role via Batch**
 
-```typescript
-import { encodeAbiParameters } from 'viem'
+`CREATE_ROLE` takes a name and a wallet limit only. Wallets and function grants are separate
+actions, and a batch applies them in order, so one batch can create the role, add its wallet and
+grant it a flow:
 
-// Define function permissions for the role
-const functionPermissions = [
-  {
-    functionSelector: '0xa9059cbb', // transfer(address,uint256)
-    grantedActionsBitmap: 0b000000111, // EXECUTE_TIME_DELAY_REQUEST, APPROVE, CANCEL
-    // Runtime-registered selectors must self-reference; prefer resolveHandlerForSelectors for built-ins.
-    handlerForSelectors: ['0xa9059cbb']
-  }
+```typescript
+import {
+  MetaTransactionSigner,
+  RoleConfigActionType,
+  TxAction,
+  EngineBlox,
+  CORE_ROLE_HASHES,
+  RUNTIME_RBAC_FUNCTION_SELECTORS,
+  RUNTIME_RBAC_OPERATION_TYPES,
+  roleHash,
+  encodeCreateRole,
+  encodeAddWallet,
+  grantFlow,
+  flowGrantActions,
+  metaRequestAndApproveFlow,
+  roleConfigBatchExecutionParams,
+  batchGas,
+  withOuterHeadroom,
+  metaTxDeadlineFor
+} from '@bloxchain/sdk'
+
+// RuntimeRBACDefinitions address: getOfficialAddress(network, 'RuntimeRBACDefinitions') on an
+// official network, or your own deployment. The encoders below are offline.
+const TREASURY = roleHash('TreasuryManager') // keccak256 of the name, as on chain
+
+// Whitelisting the token for transfer does **not** constrain arguments: the agent can
+// authorize any amount to any recipient the token accepts. For bounded authority, whitelist
+// a gate selector instead — see [Policy targets](./guard-controller.md#policy-targets-whitelist-a-gate-not-the-raw-call).
+const flowPlans = await grantFlow(
+  metaRequestAndApproveFlow(EngineBlox.ERC20_TRANSFER_SELECTOR, {
+    signerRole: TREASURY,
+    broadcasterRole: CORE_ROLE_HASHES.BROADCASTER_ROLE
+  }),
+  { reader: runtimeRBAC } // skips halves BROADCASTER_ROLE already holds
+)
+
+const actions = [
+  { actionType: RoleConfigActionType.CREATE_ROLE, data: encodeCreateRole(publicClient, rbacDefinitions, 'TreasuryManager', 5n) },
+  { actionType: RoleConfigActionType.ADD_WALLET, data: encodeAddWallet(publicClient, rbacDefinitions, TREASURY, agentAddress) },
+  ...flowGrantActions(flowPlans)
 ]
 
-// Create batch action
-const createRoleAction = {
-  actionType: 'CREATE_ROLE',
-  data: encodeAbiParameters(
-    ['string', 'uint256', 'tuple[]'],
-    [
-      'TreasuryManager',
-      5, // maxWallets
-      functionPermissions
-    ]
-  )
-}
+const gasLimit = batchGas('roleConfig', actions.length, { network }) // per action, network-scaled
 
-// Create meta-transaction for batch
 const metaTxParams = await runtimeRBAC.createMetaTxParams(
-  contractAddress,
-  '0x...', // roleConfigBatchRequestAndApprove selector
+  accountAddress,
+  RUNTIME_RBAC_FUNCTION_SELECTORS.ROLE_CONFIG_BATCH_META_SELECTOR,
   TxAction.SIGN_META_REQUEST_AND_APPROVE,
-  24n * 60n * 60n, // 24 hour deadline
-  BigInt('50000000000'), // max gas price
+  await metaTxDeadlineFor(publicClient, 3600), // a duration, not a timestamp
+  0n, // no max gas price
   ownerAddress
 )
 
-const metaTx = await runtimeRBAC.generateUnsignedMetaTransactionForNew(
-  ownerAddress,
-  contractAddress,
-  0n, // value
-  0n, // gas limit
-  keccak256('ROLE_CONFIG_BATCH'), // operation type
-  '0x...', // executeRoleConfigBatch selector
-  encodeAbiParameters(
-    ['tuple[]'],
-    [[createRoleAction]]
-  ),
+const signer = new MetaTransactionSigner(publicClient, ownerWalletClient, accountAddress, chain)
+const unsigned = await signer.createUnsignedMetaTransactionForNew(
+  {
+    requester: ownerAddress,
+    target: accountAddress,
+    value: 0n,
+    gasLimit,
+    operationType: RUNTIME_RBAC_OPERATION_TYPES.ROLE_CONFIG_BATCH,
+    executionSelector: RUNTIME_RBAC_FUNCTION_SELECTORS.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
+    executionParams: roleConfigBatchExecutionParams(publicClient, rbacDefinitions, actions)
+  },
   metaTxParams
 )
-
-// Sign the meta-transaction
-const signature = await walletClient.signMessage({
-  message: { raw: metaTx.message },
-  account: ownerAddress
-})
+// Sign the EIP-712 typed data. The engine recovers the raw EIP-712 digest, so never use
+// signMessage / personal_sign here: they add the EIP-191 prefix and the call reverts InvalidSignature.
+const signed = await signer.signMetaTransactionWithWallet(unsigned)
 
 // Execute via broadcaster
-const txHash = await runtimeRBAC.roleConfigBatchRequestAndApprove(
-  { ...metaTx, signature },
-  { from: broadcasterAddress }
-)
+const result = await runtimeRBAC.roleConfigBatchRequestAndApprove(signed, {
+  from: broadcasterAddress,
+  gas: withOuterHeadroom(gasLimit),
+  assertInner: true // throw if the batch was recorded FAILED inside a successful receipt
+})
+await result.wait()
 ```
+
+#### **Grant a governed flow (both halves)**
+
+`ADD_FUNCTION_TO_ROLE` on the execution selector alone is not enough. The engine checks the action
+on the **execution selector** (for example ERC-20 `transfer`) **and** on the **handler selector** it
+was submitted through (for example `requestAndApproveExecution`); missing either reverts
+`NoPermission(caller)` or `SignerNotAuthorized(signer)`, and neither error names the selector.
+`grantFlow` plans both `ADD_FUNCTION_TO_ROLE` actions per role; with a `reader` it derives
+`handlerForSelectors` from the schema, skips halves the role already holds, and throws instead of
+re-granting a selector the role holds with different actions. `missingFlowGrants` answers the
+reverse question after a refusal. The target also has to be whitelisted (a guard batch):
+whitelist is not permission, and either missing still refuses.
 
 ### **Add Wallet to Role via Batch**
 
 ```typescript
+import { RoleConfigActionType, encodeAddWallet } from '@bloxchain/sdk'
+
 const addWalletAction = {
   actionType: RoleConfigActionType.ADD_WALLET,
-  data: encodeAbiParameters(
-    ['bytes32', 'address'],
-    [roleHash, walletAddress]
-  )
+  data: encodeAddWallet(publicClient, rbacDefinitions, roleHashValue, walletAddress)
 }
 
-// Create and execute batch (similar to create role example)
+// Batch, sign and submit as in "Create Role via Batch"
 ```
 
 ### **Add Function Permission to Role via Batch**
 
 **Note**: The function schema must be registered via GuardController before adding permissions.
+For a flow someone will actually call, prefer `grantFlow` (both halves) over a single grant.
 
 ```typescript
+import { RoleConfigActionType, TxAction, encodeAddFunctionToRole, resolveHandlerForSelectors, createBitmapFromActions } from '@bloxchain/sdk'
+
 const addFunctionToRoleAction = {
   actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
-  data: encodeAbiParameters(
-    ['bytes32', 'tuple'],
-    [
-      roleHash,
-      {
-        functionSelector: '0xa9059cbb',
-        grantedActionsBitmap: 0b000000111,
-        // Or: await resolveHandlerForSelectors(reader, '0xa9059cbb')
-        handlerForSelectors: ['0xa9059cbb']
-      }
-    ]
-  )
+  data: encodeAddFunctionToRole(publicClient, rbacDefinitions, roleHashValue, {
+    functionSelector: '0xa9059cbb', // transfer(address,uint256)
+    grantedActionsBitmap: createBitmapFromActions([
+      TxAction.EXECUTE_TIME_DELAY_REQUEST,
+      TxAction.EXECUTE_TIME_DELAY_APPROVE,
+      TxAction.EXECUTE_TIME_DELAY_CANCEL
+    ]),
+    // Self-reference for a runtime-registered selector; for built-ins read it from the schema
+    handlerForSelectors: await resolveHandlerForSelectors(reader, '0xa9059cbb')
+  })
 }
 
-// Create and execute batch (similar to create role example)
+// Batch, sign and submit as in "Create Role via Batch"
 ```
 
 ## 📡 **Event Monitoring**
@@ -322,15 +367,15 @@ if (wallets.length >= role.maxWallets) {
 Fine-grained permission control with action-level permissions:
 
 ```typescript
-// Check specific action permission
-const canRequest = await runtimeRBAC.hasActionPermission(
-  account,
-  '0xa9059cbb', // transfer function selector
-  TxAction.EXECUTE_TIME_DELAY_REQUEST
-)
+// Check a specific action on both the execution selector and its handler
+const check = await missingFlowGrants(runtimeRBAC, account, {
+  executionSelector: '0xa9059cbb', // transfer function selector
+  handlerSelector: GUARD_CONTROLLER_FUNCTION_SELECTORS.EXECUTE_WITH_TIMELOCK_SELECTOR,
+  action: TxAction.EXECUTE_TIME_DELAY_REQUEST
+})
 
-if (!canRequest) {
-  throw new Error('Account does not have request permission')
+if (check.missing.length > 0) {
+  throw new Error(check.message) // names the missing selector
 }
 ```
 
@@ -350,76 +395,61 @@ if (schema.isProtected) {
 ### **Batch Role Operations**
 
 ```typescript
+import { RoleConfigActionType, roleHash, encodeCreateRole, encodeAddWallet, batchGas, maxActionsPerBatch } from '@bloxchain/sdk'
+
 // Create multiple roles in a single batch
 const actions = [
-  {
-    actionType: 'CREATE_ROLE',
-    data: encodeAbiParameters(
-      ['string', 'uint256', 'tuple[]'],
-      ['ADMIN_ROLE', 3, adminPermissions]
-    )
-  },
-  {
-    actionType: 'CREATE_ROLE',
-    data: encodeAbiParameters(
-      ['string', 'uint256', 'tuple[]'],
-      ['MODERATOR_ROLE', 10, moderatorPermissions]
-    )
-  },
-  {
-    actionType: 'ADD_WALLET',
-    data: encodeAbiParameters(
-      ['bytes32', 'address'],
-      [adminRoleHash, adminAddress]
-    )
-  }
+  { actionType: RoleConfigActionType.CREATE_ROLE, data: encodeCreateRole(publicClient, rbacDefinitions, 'ADMIN_ROLE', 3n) },
+  { actionType: RoleConfigActionType.CREATE_ROLE, data: encodeCreateRole(publicClient, rbacDefinitions, 'MODERATOR_ROLE', 10n) },
+  { actionType: RoleConfigActionType.ADD_WALLET, data: encodeAddWallet(publicClient, rbacDefinitions, roleHash('ADMIN_ROLE'), adminAddress) }
 ]
 
-// Execute batch via meta-transaction
+// Size it per action; chunk anything above maxActionsPerBatch('roleConfig', { network })
+const gasLimit = batchGas('roleConfig', actions.length, { network })
+// Execute via meta-transaction as in "Create Role via Batch"
 ```
 
 ### **Function Registration Workflow**
 
-**Note**: Function schema registration is now handled by GuardController. Use GuardController's `guardConfigBatchRequestAndApprove` with the `REGISTER_FUNCTION` action.
+**Note**: Function schema registration is handled by GuardController. Use GuardController's `guardConfigBatchRequestAndApprove` with the `REGISTER_FUNCTION` action.
 
 ```typescript
-import { GuardController, GuardConfigActionType } from '@bloxchain/sdk/typescript'
+import { GuardConfigActionType, TxAction, encodeRegisterFunction, grantFlow, flowGrantActions, metaRequestAndApproveFlow, CORE_ROLE_HASHES, roleHash } from '@bloxchain/sdk'
+import { toFunctionSelector } from 'viem'
 
-// Step 1: Register function schema via GuardController
+// Step 1: Register the function schema (guard batch, signed and submitted like a role batch)
 const registerAction = {
   actionType: GuardConfigActionType.REGISTER_FUNCTION,
-  data: encodeAbiParameters(
-    ['string', 'string', 'uint8[]'],
-    [
-      'withdraw(address,uint256)',
-      'WITHDRAW_OPERATION',
-      [TxAction.EXECUTE_TIME_DELAY_REQUEST, TxAction.EXECUTE_TIME_DELAY_APPROVE]
-    ]
-  )
+  data: encodeRegisterFunction(publicClient, guardDefinitions, 'withdraw(address,uint256)', 'WITHDRAW_OPERATION', [
+    TxAction.SIGN_META_REQUEST_AND_APPROVE,
+    TxAction.EXECUTE_META_REQUEST_AND_APPROVE
+  ])
 }
+// Encode/sign `[registerAction]` into `signedGuardBatch` like
+// [Register Function Schema](./guard-controller.md#register-function-schema)
+// (`guardConfigBatchExecutionParams` + meta-tx), then submit:
+const registerResult = await guardController.guardConfigBatchRequestAndApprove(signedGuardBatch, {
+  from: broadcasterAddress,
+  assertInner: true // runs inside wait(), not at submit
+})
+await registerResult.wait() // schema must be mined before grantFlow reads it
 
-// Execute via GuardController
-await guardController.guardConfigBatchRequestAndApprove(metaTx, { from: broadcasterAddress })
-
-// Step 2: Add function permission to role via RuntimeRBAC
-const addPermissionAction = {
-  actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
-  data: encodeAbiParameters(
-    ['bytes32', 'tuple'],
-    [
-      roleHash,
-      {
-        functionSelector: '0x...', // withdraw selector
-        grantedActionsBitmap: 0b000000011,
-        // Self-reference for a REGISTER_FUNCTION selector; or resolveHandlerForSelectors(...)
-        handlerForSelectors: ['0x...']
-      }
-    ]
-  )
-}
-
-// Execute via RuntimeRBAC
-await runtimeRBAC.roleConfigBatchRequestAndApprove(metaTx, { from: broadcasterAddress })
+// Step 2: Grant the flow (role batch): signer and broadcaster, execution selector and handler
+const plans = await grantFlow(
+  metaRequestAndApproveFlow(toFunctionSelector('withdraw(address,uint256)'), {
+    signerRole: roleHash('TreasuryManager'),
+    broadcasterRole: CORE_ROLE_HASHES.BROADCASTER_ROLE
+  }),
+  { reader: runtimeRBAC }
+)
+const roleActions = flowGrantActions(plans)
+// Encode/sign `roleActions` into `signedRoleBatch` as in [Create Role via Batch](#create-role-via-batch)
+// (`roleConfigBatchExecutionParams` + meta-tx), then submit:
+const roleResult = await runtimeRBAC.roleConfigBatchRequestAndApprove(signedRoleBatch, {
+  from: broadcasterAddress,
+  assertInner: true
+})
+await roleResult.wait()
 ```
 
 ## 🧪 **Testing**
@@ -460,21 +490,19 @@ describe('RuntimeRBAC Integration', () => {
   it('should complete role creation workflow', async () => {
     // Create role via batch
     const createAction = {
-      actionType: 'CREATE_ROLE',
-      data: encodeAbiParameters(
-        ['string', 'uint256', 'tuple[]'],
-        ['TEST_ROLE', 5, []]
-      )
+      actionType: RoleConfigActionType.CREATE_ROLE,
+      data: encodeCreateRole(publicClient, rbacDefinitions, 'TEST_ROLE', 5n)
     }
 
-    // Execute batch via meta-transaction
-    const txHash = await runtimeRBAC.roleConfigBatchRequestAndApprove(
-      metaTx,
-      { from: broadcasterAddress }
+    // Build and sign the batch as in "Create Role via Batch", then execute via broadcaster
+    const result = await runtimeRBAC.roleConfigBatchRequestAndApprove(
+      signedMetaTx,
+      { from: broadcasterAddress, assertInner: true }
     )
+    await result.wait()
 
     // Verify role exists
-    const role = await runtimeRBAC.getRole(roleHash)
+    const role = await runtimeRBAC.getRole(roleHash('TEST_ROLE'))
     expect(role.roleName).toBe('TEST_ROLE')
   })
 })
@@ -492,10 +520,23 @@ describe('RuntimeRBAC Integration', () => {
 **Solution**: Register the function schema via GuardController before adding it to a role. Use GuardController's `guardConfigBatchRequestAndApprove` with `REGISTER_FUNCTION` action.
 
 ### **Issue: "Insufficient permissions"**
-**Solution**: Ensure the account has the required role and function permissions. Check with `hasActionPermission`.
+**Solution**: Ensure the account has the required role and function permissions on **both** the execution selector and the handler selector used by the refused call. Pass that handler explicitly — for example a time-locked refusal:
+
+```typescript
+import { GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk'
+
+const check = await missingFlowGrants(runtimeRBAC, walletAddress, {
+  executionSelector,
+  handlerSelector: GUARD_CONTROLLER_FUNCTION_SELECTORS.EXECUTE_WITH_TIMELOCK_SELECTOR,
+  action: TxAction.EXECUTE_TIME_DELAY_REQUEST
+})
+console.log(check.message) // names which half is missing when check.missing.length > 0
+```
+
+Omitting `handlerSelector` defaults to `requestAndApproveExecution`, which is the wrong half for an `executeWithTimeLock` refusal. `grantFlow` plans the dual-selector fix once you know which handler to grant.
 
 ### **Issue: "Invalid role hash"**
-**Solution**: Use the correct role hash. Generate it using `keccak256(abi.encodePacked(roleName))`.
+**Solution**: Use the correct role hash. Generate it with `roleHash(roleName)` (`keccak256` of the UTF-8 name, as on chain).
 
 ### **Issue: "Handler selector mismatch"**
 **Solution**: Ensure the **`handlerForSelectors`** array on the function permission is drawn from the **function schema's** own `handlerForSelectors` array — `addFunctionToRole` validates this whenever the schema sets **`enforceHandlerRelations`**, and reverts **`HandlerForSelectorMismatch(bytes4(0), <offending handler>)`** otherwise (the first argument is a placeholder; the second names the handler that was rejected).

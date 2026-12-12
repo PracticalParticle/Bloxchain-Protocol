@@ -28,19 +28,17 @@ export class OwnershipTransferTests extends BaseSecureOwnableTest {
     console.log('   6. Meta-transaction cancellation (owner signs, broadcaster executes)');
     console.log('   7. Meta-transaction approval (owner signs, broadcaster executes)');
 
-    // Verify recovery ≠ owner (required for ownership transfers)
+    // Clear leftover pending lanes, then require recovery ≠ owner (recovery suite heals this).
+    await this.ensureCleanSecureOwnableFixture();
+
     const owner = this.roles.owner;
     const recovery = this.roles.recovery;
     if (owner.toLowerCase() === recovery.toLowerCase()) {
       console.log('⚠️  WARNING: Recovery address equals owner address');
       console.log('⚠️  Ownership transfer requires recovery ≠ owner');
       console.log('⚠️  Please run recovery-update tests first to set recovery to a different address');
-      console.log('⚠️  Skipping ownership transfer tests');
       throw new Error('Recovery address must be different from owner address for ownership transfer tests');
     }
-
-    // Cleanup any pending transactions first
-    await this.cleanupPendingTransactions();
 
     await this.testStep1CreateOwnershipRequest();
     await this.testStep2TimeDelayCancel();
@@ -51,74 +49,6 @@ export class OwnershipTransferTests extends BaseSecureOwnableTest {
     // Meta-transaction workflows
     await this.testStep6MetaTransactionCancellation();
     await this.testStep7MetaTransactionApproval();
-  }
-
-  /**
-   * Cleanup pending transactions before starting tests
-   */
-  protected async cleanupPendingTransactions(): Promise<void> {
-    console.log('\n🧹 CLEANING UP PENDING TRANSACTIONS');
-    console.log('------------------------------------');
-
-    if (!this.secureOwnable) {
-      throw new Error('SecureOwnable SDK not initialized');
-    }
-
-    try {
-      const pendingTxs = await this.getPendingTransactionsWithAccess();
-      if (pendingTxs.length === 0) {
-        console.log('✅ No pending transactions to clean up');
-        return;
-      }
-
-      console.log(`📋 Found ${pendingTxs.length} pending transactions to clean up`);
-
-      for (const txId of pendingTxs) {
-        try {
-          const tx = await this.secureOwnable!.getTransaction(txId);
-          const operationType = tx.params.operationType;
-          console.log(`📋 Cleaning up transaction ${txId}`);
-
-          // Try to cancel based on operation type
-          if (operationType.toLowerCase() === OPERATION_TYPES.OWNERSHIP_TRANSFER.toLowerCase()) {
-            // Recovery can cancel ownership transfer
-            const recoveryWallet = this.getRoleWallet('recovery');
-            const recoveryWalletName = Object.keys(this.wallets).find(
-              (k) => this.wallets[k].address.toLowerCase() === recoveryWallet.address.toLowerCase()
-            ) || 'wallet1';
-            const secureOwnableRecovery = this.createSecureOwnableWithWallet(recoveryWalletName);
-            
-            // Wait for timelock if needed
-            await this.waitForTimelockWithTxId(txId);
-            
-            await secureOwnableRecovery.transferOwnershipCancellation(txId, this.getTxOptions(recoveryWallet.address));
-          } else if (operationType.toLowerCase() === OPERATION_TYPES.BROADCASTER_UPDATE.toLowerCase()) {
-            // Owner can cancel broadcaster update
-            const ownerWallet = this.getRoleWallet('owner');
-            const ownerWalletName = Object.keys(this.wallets).find(
-              (k) => this.wallets[k].address.toLowerCase() === ownerWallet.address.toLowerCase()
-            ) || 'wallet1';
-            const secureOwnableOwner = this.createSecureOwnableWithWallet(ownerWalletName);
-            
-            // Wait for timelock if needed
-            await this.waitForTimelockWithTxId(txId);
-            
-            await secureOwnableOwner.updateBroadcasterCancellation(txId, this.getTxOptions(ownerWallet.address));
-          }
-
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          console.log(`✅ Transaction ${txId} cancelled successfully`);
-        } catch (error: any) {
-          console.log(`❌ Failed to cancel transaction ${txId}: ${error.message}`);
-        }
-      }
-
-      // Verify cleanup
-      const remainingPending = await this.getPendingTransactionsWithAccess();
-      console.log(`📋 Remaining pending transactions: ${remainingPending.length}`);
-    } catch (error: any) {
-      console.log(`❌ Cleanup failed: ${error.message}`);
-    }
   }
 
   async testStep1CreateOwnershipRequest(): Promise<void> {

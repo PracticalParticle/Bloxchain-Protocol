@@ -20,6 +20,9 @@ export class RecoveryUpdateTests extends BaseSecureOwnableTest {
     console.log('📋 This test changes recovery to an unused wallet');
     console.log('   to ensure recovery ≠ owner for ownership transfer tests');
 
+    // Shared TestAccount may hold open ownership/broadcaster requests from prior runs.
+    await this.ensureCleanSecureOwnableFixture();
+
     // Check if recovery needs to be updated
     const owner = this.roles.owner;
     const recovery = this.roles.recovery;
@@ -196,7 +199,8 @@ export class RecoveryUpdateTests extends BaseSecureOwnableTest {
       const secureOwnableBroadcaster = this.createSecureOwnableWithWallet(broadcasterWalletName);
       const result = await secureOwnableBroadcaster.updateRecoveryRequestAndApprove(
         fullMetaTx,
-        this.getTxOptions(broadcasterWallet.address)
+        // Explicit gas: avoid bad eth_estimateGas on dirty fixtures; covers R&A + inner.
+        this.getTxOptions(broadcasterWallet.address, { gas: 3_000_000n, assertInner: true })
       );
 
       this.assertTest(!!result.hash, 'Recovery update transaction created');
@@ -205,7 +209,13 @@ export class RecoveryUpdateTests extends BaseSecureOwnableTest {
       const receipt = await result.wait();
       // Viem receipt.status can be 'success' or 'reverted' (string), or 1/0 (number)
       const isSuccess = receipt.status === 'success' || (typeof receipt.status === 'number' && receipt.status === 1);
-      this.assertTest(isSuccess, `Transaction succeeded (status: ${receipt.status})`);
+      if (!isSuccess) {
+        const detail = await this.formatSecureOwnableFailure(
+          new Error(`Transaction succeeded (status: ${receipt.status})`),
+          result.hash as Hex
+        );
+        throw new Error(`Recovery update mined as reverted: ${detail}`);
+      }
 
       // Verify recovery changed
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -226,8 +236,9 @@ export class RecoveryUpdateTests extends BaseSecureOwnableTest {
 
       console.log(`    ✅ Recovery updated to ${description} successfully`);
     } catch (error: any) {
-      console.log(`    ❌ Recovery change to ${description} failed: ${error.message}`);
-      throw error;
+      const detail = await this.formatSecureOwnableFailure(error, error?.hash ?? error?.transactionHash);
+      console.log(`    ❌ Recovery change to ${description} failed: ${detail}`);
+      throw new Error(`Recovery change to ${description} failed: ${detail}`);
     }
   }
 

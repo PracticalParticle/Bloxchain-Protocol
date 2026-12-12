@@ -217,7 +217,7 @@ than conventional. The only available shape is a **split**:
 - a separate **broadcaster/operator** role holds the matching `EXECUTE_*` action and submits the signed
   meta-transaction on chain.
 
-The same timelock collapse is reachable from the hook side, and is tracked as separate protocol work.
+Hooks do not change this: core stores per-selector hook addresses but never calls them, so a hook can neither add nor bypass a check.
 
 ---
 

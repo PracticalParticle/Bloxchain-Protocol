@@ -250,7 +250,7 @@ await getSupportedRoles()
 ### **Basic Setup**
 
 ```typescript
-import { Definitions } from '@bloxchain/sdk/typescript'
+import { Definitions } from '@bloxchain/sdk'
 
 // Initialize Definitions
 const definitions = new Definitions(

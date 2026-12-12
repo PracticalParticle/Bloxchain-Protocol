@@ -9,7 +9,8 @@
  * @version 1.0.0
  */
 
-import { decodeAbiParameters, decodeErrorResult } from 'viem';
+import { decodeAbiParameters, decodeErrorResult, toFunctionSelector, type Abi } from 'viem';
+import { ALL_ERROR_ABI } from '../abi.js';
 import { extractErrorInfo, getUserFriendlyErrorMessage, GuardianContractError } from './contract-errors.js';
 import {
   extractRevertData,
@@ -45,6 +46,60 @@ export interface EnhancedViemError extends Error {
   raw?: `0x${string}`;
   /** Set when the signer refused or faulted before anything was broadcast. */
   signerFailure?: SignerFailure;
+}
+
+/**
+ * The error every SDK contract wrapper throws when a call or write fails.
+ *
+ * A real `Error` (so `instanceof Error`, `stack` and `cause` work), carrying the structured
+ * fields of {@link EnhancedViemError}. Switch on `errorName`; `message` is prose.
+ */
+export class BloxchainContractError extends Error implements EnhancedViemError {
+  originalError: any;
+  contractError: GuardianContractError | null = null;
+  userMessage: string;
+  isKnownError = false;
+  errorData?: string;
+  kind?: 'revert' | 'signer' | 'unknown';
+  errorName?: string;
+  args?: Record<string, unknown>;
+  selector?: `0x${string}`;
+  raw?: `0x${string}`;
+  signerFailure?: SignerFailure;
+
+  constructor(message: string, originalError: unknown, name?: string) {
+    super(message, { cause: originalError });
+    this.name = name || 'BloxchainContractError';
+    this.originalError = originalError;
+    this.userMessage = message;
+  }
+}
+
+/**
+ * A wrapper ABI plus every custom error the protocol declares ({@link ALL_ERROR_ABI}).
+ *
+ * Library errors (`EngineBlox` / `SharedValidation`: `SignerNotAuthorized`,
+ * `TargetNotWhitelisted`, `NoPermission`, ...) revert **through** an account but are not in its
+ * component ABI, so decoding against the component ABI alone leaves them unnamed. Errors the
+ * given ABI already declares win; duplicates by signature are dropped.
+ */
+export function withProtocolErrors(abi: readonly unknown[] | undefined): Abi {
+  const base = (Array.isArray(abi) ? abi : []) as Abi;
+  const seen = new Set<string>();
+  for (const item of base) {
+    if ((item as { type?: string }).type === 'error') seen.add(errorSignatureKey(item));
+  }
+  const extra = ALL_ERROR_ABI.filter((item) => !seen.has(errorSignatureKey(item)));
+  return [...base, ...extra] as Abi;
+}
+
+function errorSignatureKey(item: unknown): string {
+  const e = item as { name?: string; inputs?: Array<{ type: string }> };
+  try {
+    return toFunctionSelector(`${e.name}(${(e.inputs ?? []).map((i) => i.type).join(',')})`);
+  } catch {
+    return `${e.name}`;
+  }
 }
 
 /**
@@ -108,33 +163,42 @@ async function tryDecodeErrorString(errorData: string): Promise<string | null> {
   }
 }
 
+/** JSON.stringify that prints bigint as a decimal string (addresses/strings unchanged). */
+function serializeErrorArgs(args: unknown): string {
+  return JSON.stringify(args, (_key, value) => (typeof value === 'bigint' ? value.toString() : value));
+}
+
 /**
  * Enhance Viem error with contract error information
+ *
+ * Decodes against `abi` **plus** {@link ALL_ERROR_ABI}, so library errors that revert through
+ * an account (`SignerNotAuthorized`, `TargetNotWhitelisted`, ...) keep their names.
+ *
  * @param error The original Viem error
  * @param abi Contract ABI for decoding
- * @returns Enhanced error with decoded contract error information
+ * @returns A {@link BloxchainContractError} (a real `Error`) with the decoded fields
  */
 export async function enhanceViemError(
   error: any,
   abi: any[]
-): Promise<EnhancedViemError> {
-  const errorData = extractErrorData(error);
+): Promise<BloxchainContractError> {
+  // Already enhanced (a wrapper re-throwing through another wrapper): keep it as is.
+  if (error instanceof BloxchainContractError) return error;
 
-  // Default enhanced error
-  const enhancedError: EnhancedViemError = {
-    name: error.name || 'TransactionError',
-    message: error.message || 'Transaction failed',
-    originalError: error,
-    contractError: null,
-    userMessage: error.message || 'Transaction failed',
-    isKnownError: false,
-    errorData: errorData || undefined,
-    kind: 'unknown',
-    errorName: 'Unknown',
-    args: {},
-    raw: (errorData as `0x${string}`) || undefined,
-    selector: errorData ? (errorData.slice(0, 10).toLowerCase() as `0x${string}`) : undefined
-  };
+  const errorData = extractErrorData(error);
+  abi = withProtocolErrors(abi) as any[];
+
+  const enhancedError = new BloxchainContractError(
+    error?.message || 'Transaction failed',
+    error,
+    error?.name || 'TransactionError'
+  );
+  enhancedError.errorData = errorData || undefined;
+  enhancedError.kind = 'unknown';
+  enhancedError.errorName = 'Unknown';
+  enhancedError.args = {};
+  enhancedError.raw = (errorData as `0x${string}`) || undefined;
+  enhancedError.selector = errorData ? (errorData.slice(0, 10).toLowerCase() as `0x${string}`) : undefined;
 
   // R5: the signer may have answered instead of the chain. A remote signer's
   // refusal (policy violation, user rejection) or fault (auth, outage) arrives
@@ -174,7 +238,9 @@ export async function enhanceViemError(
   // Try to decode using Viem's decodeErrorResult first (most accurate)
   const viemDecoded = await tryDecodeWithViem(errorData, abi);
   if (viemDecoded) {
-    const viemMessage = `${viemDecoded.errorName}(${JSON.stringify(viemDecoded.args)})`;
+    // Solidity uint256 args decode as bigint; JSON.stringify throws on bigint, which would
+    // abort enhancement before the named BloxchainContractError is returned.
+    const viemMessage = `${viemDecoded.errorName}(${serializeErrorArgs(viemDecoded.args)})`;
     enhancedError.message = `${error.message} (${viemMessage})`;
     enhancedError.userMessage = `${error.message} (${viemMessage})`;
     
@@ -225,6 +291,7 @@ export async function enhanceViemError(
  * @throws EnhancedViemError with decoded contract error information
  */
 export async function handleViemError(error: any, abi: any[]): Promise<never> {
+  // Throws a BloxchainContractError (an Error subclass), never a plain object.
   const enhanced = await enhanceViemError(error, abi);
   throw enhanced;
 }

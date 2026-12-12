@@ -57,7 +57,7 @@ struct SecureOperationState {
     // Event forwarding
     address eventForwarder;
 
-    // Per-function target whitelist & hooks
+    // Per-function target whitelist (enforced) & hooks (reserved: stored, never called by core)
     mapping(bytes4 => EnumerableSet.AddressSet) functionTargetWhitelist;
     mapping(bytes4 => EnumerableSet.AddressSet) functionTargetHooks;
 

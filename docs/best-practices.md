@@ -314,7 +314,7 @@ function processContract(address: string) {
 ✅ **Do:**
 ```typescript
 // Strong typing
-import { Address } from '@bloxchain/sdk/typescript'
+import type { Address } from '@bloxchain/sdk'
 
 function processContract(address: Address) {
   // address is guaranteed to be a valid Ethereum address
@@ -752,7 +752,7 @@ A comprehensive integration with Guardian protocol contracts.
 
 ## Quick Start
 ```typescript
-import { SecureOwnable } from '@bloxchain/sdk/typescript'
+import { SecureOwnable } from '@bloxchain/sdk'
 
 const secureOwnable = new SecureOwnable(client, walletClient, address, chain)
 const owner = await secureOwnable.owner()

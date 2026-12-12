@@ -144,6 +144,12 @@ export interface OfficialBasicMint {
   factory: Address;
   /** `BasicAccount`: the implementation the factory is pinned to (compare with `implementation()`). */
   implementation: Address;
+  /**
+   * Gas limit to send a mint with on this network: {@link basicFactorySendGasLimit}. Pass it as
+   * `BasicFactory`'s `sendGasLimit`, or build the client with `BasicFactory.fromOfficialNetwork`,
+   * which does. Raised-gas networks publish far more than `2^24` here.
+   */
+  sendGasLimit: bigint;
 }
 
 export class OfficialNetworkNotFoundError extends Error {
@@ -311,7 +317,8 @@ export function basicFactorySendGasLimit(network: ResolvedOfficialNetwork): bigi
 }
 
 /**
- * The official mint on a network: the declared `BasicFactory` and `BasicAccount` addresses.
+ * The official mint on a network: the declared `BasicFactory` and `BasicAccount` addresses,
+ * and the gas limit to send a mint with there ({@link basicFactorySendGasLimit}).
  *
  * Fails closed. Both rows must be declared; a missing or pending row throws, and there is no
  * fallback to any other factory.
@@ -323,6 +330,7 @@ export function getOfficialBasicMint(network: ResolvedOfficialNetwork): Official
   return {
     factory: getOfficialAddress(network, OFFICIAL_MINT_CONTRACTS.factory),
     implementation: getOfficialAddress(network, OFFICIAL_MINT_CONTRACTS.implementation),
+    sendGasLimit: basicFactorySendGasLimit(network),
   };
 }
 

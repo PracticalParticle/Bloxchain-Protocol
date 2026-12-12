@@ -22,6 +22,12 @@ npm install @bloxchain/contracts @bloxchain/sdk viem
 yarn add @bloxchain/contracts @bloxchain/sdk viem
 ```
 
+> **ESM only.** `@bloxchain/sdk` is a native ES module (`"type": "module"`) with no CommonJS
+> build: `import { ... } from '@bloxchain/sdk'` works, `require('@bloxchain/sdk')` does not. In a
+> CommonJS project, load it with `await import('@bloxchain/sdk')` or switch the package to ESM.
+> The entry point is the package root (`@bloxchain/sdk`, plus `@bloxchain/sdk/abi` for ABIs);
+> there is no `@bloxchain/sdk/typescript` path.
+
 Those two packages are enough to operate an account, and to **create** one on a network that
 declares the official factory. You do not need to clone or compile this repository:
 
@@ -101,6 +107,32 @@ const runtimeRBAC = new RuntimeRBAC(publicClient, walletClient, accountAddress, 
 const guardController = new GuardController(publicClient, walletClient, accountAddress, sepolia);
 ```
 
+#### Read-only clients (`readAs`)
+
+A dashboard, indexer or agent that only **reads** has no wallet, but most account views are
+role-gated (`getWalletRoles`, `getActiveRolePermissions`, `getTransaction`,
+`getFunctionWhitelistTargets`, ...). Without a sender the node calls them from `address(0)` and
+the account reverts `NoPermission(0x0)`. Name a role holder as the read sender instead:
+
+```typescript
+import { RuntimeRBAC, GuardController } from '@bloxchain/sdk';
+
+const ownerAddress = '0x...'; // any wallet that holds a role on the account
+
+// No wallet client: reads go out as eth_call { from: ownerAddress }
+const reader = new RuntimeRBAC(publicClient, undefined, accountAddress, sepolia, ownerAddress);
+const roles = await reader.getWalletRoles(ownerAddress);
+
+// The same for the guard views; or set it later / per call
+const guardReader = new GuardController(publicClient, undefined, accountAddress, sepolia);
+guardReader.setReadSender(ownerAddress);
+const targets = await guardReader.getFunctionWhitelistTargets('0xa9059cbb');
+```
+
+`readAs` only picks the `from` of an `eth_call`: it grants nothing, signs nothing and cannot write.
+Keeping the views role-gated is deliberate; the reader must name a real role holder. See
+[Integrator checklist §3](./integrator-checklist.md#3-a-read-only-client-needs-a-readas-sender).
+
 Resolve published addresses (libraries, and the official factory once declared) from
 `official-deployed-addresses.json`, which ships with `@bloxchain/contracts`. Do not use the
 git-ignored lab file `deployed-addresses.json` for public setup.
@@ -152,7 +184,7 @@ Pass either source's addresses to SDK helpers such as
 The official mint is **`BasicFactory` → `BasicAccount`**. It needs
 `@bloxchain/sdk`, an RPC URL, the `BasicFactory` address for the network, and an **owner
 wallet that sends the mint itself** and pays for it (a direct EOA call: see
-[Known limitation: gas](#5-known-limitation-the-mint-fits-the-cap-only-as-a-direct-eoa-call-m-1)).
+[Gas and Transaction Limits](./gas-and-transaction-limits.md)).
 
 > **Declaration status.** The CreateX catalog (`bloxchain-official-addresses/2`) declares one
 > shared `BasicFactory` / `BasicAccount` address book for 10 live networks and 6 testnets, listed in
@@ -303,69 +335,10 @@ gate rejects it at the owner check.
 
 ### 5. Known limitation: the mint fits the cap only as a direct EOA call (M-1)
 
-```text
-                                           gas used    gas limit the sender needs
-BasicFactory mint, direct EOA call          ~16.14M     ~16.67M   fits, ~108k headroom
-  ... one contract frame in front               -       ~16.94M   over the cap
-  ... ERC-4337 (two frames)                     -       ~17.21M   over the cap
-EIP-7825 per-transaction cap (Osaka)                   16,777,216 (2^24)
-```
-
-`initialize` on a new `BasicAccount` is large, and at every nested call it receives only 63/64
-of the remaining gas (EIP-150). So a mint that **uses** about 16.14M must be **sent** with about
-16.67M available. On networks where EIP-7825 is active (Osaka), a single transaction may not
-ask for more than `2^24`:
-
-- **Supported:** the owner's **EOA calls `BasicFactory` directly**, with a gas limit of
-  `16777216` (the SDK default). About 108k of limit headroom remains.
-- **Unsupported on cap-enforcing networks:** any contract between the owner and the factory,
-  such as a Safe or another smart-contract wallet, an ERC-4337 account, a meta-transaction
-  forwarder or a multicall/batching contract. Each frame holds back more gas, the required limit
-  goes over `2^24`, and the transaction fails with a generic out-of-gas error rather than a named
-  revert.
-- **Do not size the send from gas used.** The ~16.14M figure (and the "~636k headroom" it
-  implies) is correct as gas *used*, not as the limit a sender needs.
-- **A network whose block or per-transaction gas limit is below about 16.7M** cannot mint even
-  directly.
-- **Dual regime.** Cap-enforcing nets keep EIP-7825 `2^24` — EOA-direct only (M-1). The
-  shared catalog `BasicFactory.gas` stays at that cap. Where Glamsterdam (or other
-  raised-tx-gas) is live, a **network overlay** raises `networks.<name>.gas.BasicFactory`
-  `sendWithGasLimit` / `maxTxGas` (e.g. Sepolia 100M). Always pass
-  `basicFactorySendGasLimit(network)` into `BasicFactory`; pre-flight simulation uses that same
-  gas. Do not hard-code Sepolia.
-
-The factory and implementation have no settings, so changing this means a new implementation
-or factory. This is a known limitation of the BasicAccount + BasicFactory stack (M-1).
-
-General gas rules for the mint, in order of importance (both regimes):
-
-1. **Send an explicit gas limit from the catalog**, not an estimate. Pass
-   `basicFactorySendGasLimit(network)` to the `BasicFactory` constructor: `2^24`
-   (`GAS_ENVELOPE.cloneSendGasLimit`) on cap-enforcing networks, the raised
-   `sendWithGasLimit` where the catalog declares one. Without it the wrapper falls back to
-   `2^24`.
-2. **Fail loudly below the floor.** An estimate well under ~15 M means the estimator never
-   priced the clone: a public node without a state override answers "insufficient funds"
-   rather than a number, and an estimate that comes back exactly *at* the cap was clamped.
-   `assertGasEnvelope` treats both as errors.
-3. **Simulation does not size gas.** `simulationMode` proves the call is revert-free and
-   nothing more. The wrapper runs the pre-flight at the **same** gas it sends (`options.gas`,
-   else the constructor `sendGasLimit`, else `2^24`), so a raised-gas mint is not
-   false-negatived by a low default `eth_call` gas. The default stays `'strict'`;
-   `'warn-only'` and `'skip'` are escapes, never a per-network default.
-4. **A lab chain that has not implemented EIP-7825 will accept more**, which is how this
-   passes locally and fails on a cap-enforcing network. A lab run also hides M-1: a contract
-   caller that works there fails on a cap-enforcing network.
-5. **On a raised-gas network, the RPC is part of the path.** Some public gateways cap
-   `eth_call` gas below the mint (the pre-flight reverts even at the catalog gas), and some
-   reject `eth_sendRawTransaction` above their own limit ("Request exceeds defined limit").
-   These are gateway limits, not network limits: keep the catalog `sendWithGasLimit` and use
-   an RPC that accepts it. Where no single RPC does both, give the wrapper a `PublicClient`
-   on an RPC that simulates at that gas and a `WalletClient` on one that accepts the send.
-
-```typescript
-import { MAX_TX_GAS, GAS_ENVELOPE, assertUnderMaxTxGas } from '@bloxchain/sdk';
-```
+On cap-era networks the mint needs about 16.67M gas available against the `2^24` cap, so only the
+owner's **EOA calling `BasicFactory` directly** fits; build the factory with
+`BasicFactory.fromOfficialNetwork` so it sends the catalog limit. Why, the send rules, and the
+raised-tx-gas exception: [Gas and Transaction Limits](./gas-and-transaction-limits.md).
 
 ### 6. Network requirements for the official stack (I-1)
 
@@ -382,7 +355,7 @@ minimums:
   `BasicAccount` and `BasicFactory` at the **same addresses on every network** (CreateX), or
   `predictClone` gives a different address per chain.
 - **Standard CREATE2 and EIP-1167 semantics**, which address prediction assumes.
-- **A per-transaction gas limit of at least about 16.7M** (see M-1 above).
+- **A per-transaction gas limit of at least about 16.7M** (see [Gas and Transaction Limits](./gas-and-transaction-limits.md)).
 
 ### 7. The three locks
 
@@ -447,7 +420,7 @@ catalog declares.
 | Account | `BasicAccount` (`contracts/account/`), 1-day floor, 90-day ceiling, implementation initializer locked |
 | Factory | `BasicFactory` (`contracts/factory/`), a pinned minter: clones **one** implementation, fixed in its constructor |
 | SDK / wiring | `BasicFactory` in `@bloxchain/sdk`; addresses from `getOfficialBasicMint(network)` |
-| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. On networks that enforce the EIP-7825 gas cap, the mint must also be a **direct EOA** call to the factory (M-1); contract wallets and nested frames are unsupported there |
+| Who may mint | Anyone, **for themselves only**: `msg.sender` must equal `initialOwner`. The mint must be a **direct EOA** call to the factory ([gas limits](./gas-and-transaction-limits.md)) |
 | What may be minted | Only the blox pinned at construction (`BasicAccount`) |
 | How the address is chosen | New address each call (`cloneBlox`), or a deterministic address (`cloneBloxDeterministic`, `CREATE2`) with `predictClone` |
 | Governance on the factory | None: no owner, no roles, no timelock, no whitelist. Another account is another mint from the same factory |
@@ -455,25 +428,9 @@ catalog declares.
 
 `BasicFactory.cloneBlox(initialOwner, broadcaster, recovery, timeLockPeriodSec)` clones
 `implementation()` and runs `initialize` on the clone in the same transaction (clone, register,
-initialize, `BloxCloned`); a failed initialize reverts the mint. **Send either mint with an
-explicit gas limit.** The catalog default is `16777216` (the EIP-7825 cap). A network may
-raise `BasicFactory.gas.sendWithGasLimit` above that. `basicFactorySendGasLimit(network)`
-returns the configured limit, and the SDK wrapper uses it when you pass that value at
-construction. `options.gas` still overrides it. Without a constructor limit the wrapper
-falls back to `16777216`.
-
-```text
-BasicFactory.cloneBlox (BasicAccount)               16,137,707 gas used (Foundry, execution, cold, sent by the owner)
-BasicFactory.cloneBloxDeterministic (BasicAccount)  16,140,930 gas used (same state; +3,223)
-gas limit a direct EOA sender needs                ~16,670,000 (63/64 forwarding; see M-1)
-EIP-7825 per-transaction cap                        16,777,216 (2^24)
-BasicFactory runtime size                               1,960 bytes (EIP-170 limit 24,576)
-BasicFactory creation                                 431,467 gas
-```
-
-`test/foundry/unit/BasicFactory.t.sol` (`test_BothMints_FitUnderEip7825Cap`) logs the gas-used
-figures. They are gas *used*: the headroom that matters is between the required limit and the
-cap (~108k), not between gas used and the cap.
+initialize, `BloxCloned`); a failed initialize reverts the mint. **Send either mint with the
+network's catalog gas limit**, never an estimate: `BasicFactory.fromOfficialNetwork` does this
+(see [Gas and Transaction Limits](./gas-and-transaction-limits.md)).
 
 #### Deterministic mint: same address on every matched network
 
@@ -604,12 +561,36 @@ A governed ERC-20 `transfer` on a `BasicAccount`, owner-signed and broadcaster-s
 (the request-and-approve meta-transaction path). It needs locks 2 and 3 from
 [§7](#7-the-three-locks): the token whitelisted for `transfer(address,uint256)`, and the
 OWNER / BROADCASTER grant pair on that selector.
-From a checkout of **this repository** (`git clone` → `npm install`),
-`npm run provision:account -- --account 0x... --token 0x...` sets both (without `--token`
-the whitelist is skipped; without `--account` the provisioner may pick the wrong clone).
-If you only installed the published npm packages, use the step-by-step
-[public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action) instead —
-`provision:account` is not shipped in those packages.
+
+#### Governed flow walkthrough (runnable)
+
+[`scripts/sanity-sdk/provision-account.ts`](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/scripts/sanity-sdk/provision-account.ts)
+is the reference for the whole setup, written against the public SDK surface only. Run it, then
+read it: it takes an owner from nothing to an account whose first governed transfer succeeds.
+
+1. **Mint or adopt.** Finds the owner's clone at `--index` (or mints one with `--clone` through the
+   official `BasicFactory`), or adopts `--account` after the shape gate (`assertOwnedAccount`).
+2. **Guard batch.** Whitelists `--token` for `transfer(address,uint256)`
+   (`ADD_TARGET_TO_WHITELIST`). Skipped when already whitelisted.
+3. **Role batch.** Grants the action on the execution selector **and** the handler, for the
+   signing role and the broadcaster (`grantFlow` does the same planning in your own code). Each
+   batch is sized with `batchGas`, submitted with `withOuterHeadroom`, and checked for a `FAILED`
+   inner record.
+4. **Read back.** Every lock is read before anything is sent, so a second run sends nothing.
+
+From a checkout of **this repository** (`git clone`, `npm install`, a `.env` with `RPC_URL`,
+`OWNER_PRIVATE_KEY`, `BROADCASTER_PRIVATE_KEY`):
+
+```bash
+npm run provision:account -- --offline                                  # validate config, no RPC
+npm run provision:account -- --chain sepolia --account 0x... --dry-run  # read chain, print the plan
+npm run provision:account -- --chain sepolia --account 0x... --token 0x...   # apply
+```
+
+Without `--token` the whitelist is skipped; without `--account` the provisioner may pick the
+wrong clone. The script is not shipped in the npm packages; with only the packages installed,
+follow the [public walkthrough](https://docs.bloxchain.app/get-started/sdk-first-governed-action)
+or copy the script's steps.
 
 **Probe before you send.** `flowReadiness` reads the schema, the whitelist and the grants in one
 call and names every missing row, so a half-configured account fails here instead of on chain.
@@ -647,7 +628,7 @@ account's owner and broadcaster roles:
 import { createWalletClient, encodeFunctionData, erc20Abi, http, keccak256, toBytes, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { sepolia } from 'viem/chains';
-import { MetaTransactionSigner, GUARD_CONTROLLER_FUNCTION_SELECTORS } from '@bloxchain/sdk';
+import { MetaTransactionSigner, GUARD_CONTROLLER_FUNCTION_SELECTORS, type TransactionOptions } from '@bloxchain/sdk';
 
 const ownerKey = process.env.OWNER_PRIVATE_KEY;
 const broadcasterKey = process.env.BROADCASTER_PRIVATE_KEY;
@@ -673,7 +654,7 @@ const recipient = (process.env.RECIPIENT_ADDRESS as Address | undefined) ?? broa
 const otherToken = process.env.OTHER_TOKEN_ADDRESS as Address | undefined; // nonzero, not on the whitelist
 if (!otherToken) throw new Error('OTHER_TOKEN_ADDRESS is required');
 
-async function governedTransfer(token: Address, to: Address, amount: bigint) {
+async function governedTransfer(token: Address, to: Address, amount: bigint, opts: Partial<TransactionOptions> = {}) {
   const calldata = encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [to, amount] });
   const metaTxParams = await guardController.createMetaTxParams(
     accountAddress,
@@ -696,12 +677,12 @@ async function governedTransfer(token: Address, to: Address, amount: bigint) {
   const signed = await new MetaTransactionSigner(publicClient, ownerWallet, accountAddress, sepolia)
     .signMetaTransactionWithWallet(unsigned);   // signs the contract's EIP-712 digest, never EIP-191
   const asBroadcaster = new GuardController(publicClient, broadcasterWallet, accountAddress, sepolia);
-  return asBroadcaster.requestAndApproveExecution(signed, { from: broadcasterAddress });
+  return asBroadcaster.requestAndApproveExecution(signed, { ...opts, from: broadcasterAddress });
 }
 
 const allowed = await governedTransfer(tokenAddress, recipient, 1n);
 await guardController.waitForTransactionAndAssertInner(allowed); // throws if any inner record is FAILED
-await governedTransfer(otherToken, recipient, 1n);               // reverts TargetNotWhitelisted
+await governedTransfer(otherToken, recipient, 1n);               // throws TargetNotWhitelisted before broadcast
 ```
 
 A mined outer receipt is not a result. `waitForTransactionAndAssertInner` throws when an
@@ -714,12 +695,46 @@ event) before treating tokens as moved; a token that returns `false` without rev
 still leave a `COMPLETED` record. A signer with no grant is refused `NoPermission(signer)` the
 same way an unlisted token is refused `TargetNotWhitelisted`.
 
+#### Prove a refusal on chain (mined refusal)
+
+By default every write simulates first (`simulationMode: 'strict'`), so the refused call above
+throws **before** broadcast and leaves nothing on chain. When you need the refusal itself as
+evidence (an audit trail, a demo, a test that the guard holds on a live network), skip the
+pre-flight and give an explicit gas limit, since a node cannot estimate a call that reverts.
+Then decode it from the hash:
+
+```typescript
+import { explainTransaction } from '@bloxchain/sdk';
+
+const refused = await governedTransfer(otherToken, recipient, 1n, {
+  simulationMode: 'skip', // send without the eth_call pre-flight
+  gas: 500_000n,          // required: estimation fails on a reverting call
+});
+const receipt = await refused.wait(); // receipt must exist before explainTransaction can read it
+// Prefer the mined receipt's hash (replacement txs can differ from refused.hash).
+const why = await explainTransaction(publicClient, receipt.transactionHash, {
+  address: accountAddress,
+});
+// why.outcome === 'reverted', why.error?.errorName === 'TargetNotWhitelisted'
+console.log(why.summary);
+```
+
+`explainTransaction` replays an outer revert against the parent block to name it, and reports
+`inner-failed` when the outer transaction mined but the governed call inside it was recorded
+`FAILED`. A refusal costs the broadcaster the gas used; keep it to deliberate proofs.
+
 > **No review window on this path.** Request-and-approve meta-transactions do **not** wait for
 > the time lock ([why](../WHITEPAPER.md#33-direct-delay-and-meta-authorization-are-different-policies)).
 > Whoever holds the signing grant can move funds immediately, bounded only by the whitelist and
 > the broadcaster. Before you give that grant to an automated signer (an agent or a bot key),
 > keep its whitelist to the exact targets it needs, or route it through the time-locked path
 > (`executeWithTimeLock`, then approve after `releaseTime`) so a human can cancel.
+>
+> **Meta-approve does not wait either.** On the time-locked path only the **direct** approve
+> checks `releaseTime`. A meta-transaction approve (`SIGN_META_APPROVE`) is checked for role,
+> deadline and nonce, so a role holding `SIGN_META_APPROVE` on that selector can approve right
+> after the request. If the delay is your review window, do not grant `SIGN_META_APPROVE` there;
+> `flowReadiness` lists such a grant under `warnings`.
 
 Approvals, cancellations and the time-locked path follow the component docs:
 [GuardController](./guard-controller.md) and [Meta-Transactions](./meta-transactions.md). Every

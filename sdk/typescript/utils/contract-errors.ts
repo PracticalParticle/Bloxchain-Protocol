@@ -683,7 +683,10 @@ export const ERROR_SIGNATURES: Record<string, {
   '0xf37a3442': {
     name: 'NoPermission',
     params: ['caller'],
-    userMessage: (params) => `NoPermission: Caller ${params.caller} does not have permission`
+    userMessage: (params) =>
+      `NoPermission: Caller ${params.caller} does not have permission. A governed call checks the ` +
+      'action on both the execution selector and the handler selector it was submitted through; ' +
+      'missingFlowGrants() names which one is missing, grantFlow() writes both'
   },
   '0x3975c914': {
     name: 'NoPermissionForFunction',
@@ -713,7 +716,10 @@ export const ERROR_SIGNATURES: Record<string, {
   '0x3b94fe24': {
     name: 'SignerNotAuthorized',
     params: ['signer'],
-    userMessage: (params) => `SignerNotAuthorized: Signer ${params.signer} is not authorized`
+    userMessage: (params) =>
+      `SignerNotAuthorized: Signer ${params.signer} is not authorized. The signer needs the signed ` +
+      'action on both the execution selector and the meta-tx handler selector; ' +
+      'missingFlowGrants() names which one is missing, grantFlow() writes both'
   },
   '0x7ae1eaa8': {
     name: 'MetaTxHandlerSelectorMismatch',
