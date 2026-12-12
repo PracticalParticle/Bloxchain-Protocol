@@ -290,23 +290,24 @@ export abstract class BaseSecureOwnableTest extends BaseSDKTest {
         if (operationType === OPERATION_TYPES.OWNERSHIP_TRANSFER.toLowerCase()) {
           const recoveryWallet = this.getRoleWallet('recovery');
           const recoveryName = this.getWalletNameByAddress(recoveryWallet.address);
-          await this.createSecureOwnableWithWallet(recoveryName).transferOwnershipCancellation(
+          const cancelResult = await this.createSecureOwnableWithWallet(recoveryName).transferOwnershipCancellation(
             txId,
             this.getTxOptions(recoveryWallet.address)
           );
+          await cancelResult.wait();
         } else if (operationType === OPERATION_TYPES.BROADCASTER_UPDATE.toLowerCase()) {
           const ownerWallet = this.getRoleWallet('owner');
           const ownerName = this.getWalletNameByAddress(ownerWallet.address);
-          await this.createSecureOwnableWithWallet(ownerName).updateBroadcasterCancellation(
+          const cancelResult = await this.createSecureOwnableWithWallet(ownerName).updateBroadcasterCancellation(
             txId,
             this.getTxOptions(ownerWallet.address)
           );
+          await cancelResult.wait();
         } else {
           console.log(`⚠️  No cancel path for operation ${operationType || '(empty)'} on tx ${txId}; leaving it`);
           continue;
         }
 
-        await new Promise((r) => setTimeout(r, 500));
         console.log(`✅ Cancelled tx ${txId}`);
       } catch (error: any) {
         const detail = await this.formatSecureOwnableFailure(error);

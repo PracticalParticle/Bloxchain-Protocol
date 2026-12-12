@@ -5,7 +5,14 @@ import { TxRecord, MetaTransaction, MetaTxParams } from '../../interfaces/lib.in
 import { TxAction } from '../../types/lib.index.js';
 import { FunctionSchema } from '../../types/definition.index.js';
 import { handleViemError, enhanceViemError } from '../../utils/viem-error-handler.js';
-import { governedWriteGas, withOuterHeadroom, type GovernedGasPath } from '../../utils/gas.js';
+import {
+  assertUnderMaxTxGas,
+  governedWriteGas,
+  MaxTxGasExceededError,
+  networkMaxTxGas,
+  withOuterHeadroom,
+  type GovernedGasPath
+} from '../../utils/gas.js';
 import type { MetaTxDeadlineDuration } from '../../utils/metaTx/metaTransaction.js';
 import {
   assertInnerSuccess,
@@ -197,9 +204,17 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
       }
 
       // Outer headroom over a meta-transaction's signed inner gasLimit (see TransactionOptions.outerGas).
+      // Cancellation does not execute the target, so skip the inner→outer headroom check for those
+      // handlers; approval paths that run the target keep it.
       const outerGasMode = options.outerGas ?? 'warn';
       const innerGasLimit = BaseStateMachine.innerGasLimitOf(args);
-      if (outerGasMode !== 'off' && innerGasLimit !== undefined && innerGasLimit > 0n) {
+      const skipOuterGasForCancel = /Cancel|Cancellation/i.test(functionName);
+      if (
+        !skipOuterGasForCancel &&
+        outerGasMode !== 'off' &&
+        innerGasLimit !== undefined &&
+        innerGasLimit > 0n
+      ) {
         const path = BaseStateMachine.governedPathForWrite(functionName);
         const minimum = withOuterHeadroom(innerGasLimit);
         if (outerGasMode === 'floor') {
@@ -208,6 +223,15 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
           const floor = governedWriteGas(path, innerGasLimit, { network: options.gasNetwork });
           if (writeContractParams.gas === undefined || writeContractParams.gas < floor) {
             writeContractParams.gas = floor;
+          }
+          // Cap the *selected* gas after the floor so an explicit value above the floor but over
+          // the network cap cannot reach the wallet.
+          if (writeContractParams.gas !== undefined) {
+            assertUnderMaxTxGas(
+              writeContractParams.gas,
+              functionName,
+              networkMaxTxGas(options.gasNetwork)
+            );
           }
         } else if (writeContractParams.gas !== undefined && writeContractParams.gas < minimum) {
           // eslint-disable-next-line no-console
@@ -252,6 +276,8 @@ export abstract class BaseStateMachine implements IBaseStateMachine {
         wait: () => this.client.waitForTransactionReceipt({ hash })
       };
     } catch (error: any) {
+      // Keep MaxTxGasExceededError intact (class, gas, cap) for outerGas: 'floor' callers.
+      if (error instanceof MaxTxGasExceededError) throw error;
       // Use utility to handle and enhance error with contract error decoding
       // handleViemError returns Promise<never> and always throws, so this will never return
       // TypeScript doesn't recognize Promise<never> in control flow, so we explicitly throw

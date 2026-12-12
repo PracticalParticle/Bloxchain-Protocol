@@ -71,6 +71,28 @@ export interface FlowGrantPlan {
 
 const norm = (h: string) => h.toLowerCase();
 
+/** Sorted unique lowercase selectors — equality ignores order and duplicates. */
+function handlerListKey(handlers: readonly Hex[]): string {
+  return [...new Set(handlers.map(norm))].sort().join(',');
+}
+
+function sameHandlerLists(a: readonly Hex[] | undefined, b: readonly Hex[]): boolean {
+  return handlerListKey(a ?? []) === handlerListKey(b);
+}
+
+/** Union of two handler lists, deduplicated (first-seen order preserved). */
+function mergeHandlerLists(a: readonly Hex[], b: readonly Hex[]): Hex[] {
+  const seen = new Set<string>();
+  const out: Hex[] = [];
+  for (const h of [...a, ...b]) {
+    const key = norm(h);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(h);
+  }
+  return out;
+}
+
 /** Signer / broadcaster actions per meta-tx entry point. */
 export const META_FLOW_ACTIONS = {
   requestAndApprove: {
@@ -172,10 +194,12 @@ function mixesSignAndExecute(bitmap: number): boolean {
  *   for you because some built-in grants cannot be removed.
  *
  * Halves requested twice in the **same** `grantFlow` call for the same role and selector are
- * merged into one `ADD_FUNCTION_TO_ROLE` with the union of action bits. The union may widen
- * signer-only or broadcaster-only grants; a mix of meta-sign and meta-execute bits throws
- * (those belong on separate roles — see {@link metaRequestAndApproveFlow}). The same check
- * runs on each spec's initial bitmap before encoding.
+ * merged into one `ADD_FUNCTION_TO_ROLE` with the union of action bits. Matching
+ * `handlerForSelectors` lists are deduplicated; incompatible lists are rejected so a later
+ * spec cannot silently drop distinct handlers. The union may widen signer-only or
+ * broadcaster-only grants; a mix of meta-sign and meta-execute bits throws (those belong on
+ * separate roles — see {@link metaRequestAndApproveFlow}). The same check runs on each
+ * spec's initial bitmap before encoding.
  *
  * Put the returned `actions` in one role config batch, sized with `batchGas('roleConfig', n)`.
  */
@@ -262,8 +286,18 @@ export async function grantFlow(
 
       const previous = planned.get(plannedKey);
       if (previous) {
+        const priorHandlers = previous.permission.handlerForSelectors ?? [];
+        if (!sameHandlerLists(priorHandlers, half.handlers)) {
+          // Same role + selector: either lists match (dedupe) or they conflict — never drop.
+          throw new Error(
+            `grantFlow: role ${spec.role} on ${half.selector} has incompatible handlerForSelectors ` +
+              `[${priorHandlers.join(', ')}] vs [${half.handlers.join(', ')}]; ` +
+              'use one matching list, or split into separate role grants'
+          );
+        }
         const union = previous.bitmap | bitmap;
         if (union === previous.bitmap) {
+          // Already planned with every requested action and the same handlers — dedupe.
           plan.alreadyHeld.push(half.selector);
           continue;
         }
@@ -275,6 +309,7 @@ export async function grantFlow(
         }
         previous.bitmap = union;
         previous.permission.grantedActionsBitmap = union;
+        previous.permission.handlerForSelectors = mergeHandlerLists(priorHandlers, half.handlers);
         previous.action.data = encodeAddFunctionToRole(
           undefined as never,
           ZERO_ADDRESS,

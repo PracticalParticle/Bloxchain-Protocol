@@ -156,6 +156,12 @@ export class BasicFactory {
     network: ResolvedOfficialNetwork,
     chain: Chain
   ): BasicFactory {
+    if (network.chainId !== chain.id) {
+      throw new Error(
+        `BasicFactory.fromOfficialNetwork: network chainId ${network.chainId} (${network.network}) ` +
+          `does not match chain.id ${chain.id}`
+      );
+    }
     const mint = getOfficialBasicMint(network);
     return new BasicFactory(client, walletClient, mint.factory, chain, mint.sendGasLimit);
   }
