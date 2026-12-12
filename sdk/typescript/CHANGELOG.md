@@ -5,6 +5,23 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/sdk-v2.0.2...sdk-v2.1.0) (2026-12-12)
+
+
+### Features
+
+* **sdk:** catalog mint gas, batch sizing, role hashes, named errors, flow grants ([dac676a](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/dac676abc1cb5ba1c1cb7aab7e51b0ed0c710e13))
+* **sdk:** warn in flowReadiness when meta-approve can skip the time lock ([84a23e9](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/84a23e97e30a634262c71bbc342ca31f95588b89))
+
+
+### Bug Fixes
+
+* **sdk:** harden DX from CodeRabbit Wave A/B review ([41883c0](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/41883c063168a370615ac7b6151810d699e0a333))
+* **sdk:** harden review follow-ups for gas, grants, and explain ([8f8ce33](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/8f8ce3318dc4e23be0fc0a078a8a8faccc47ec4a))
+* **sdk:** harden review follow-ups for gas, grants, and explain ([04f3f18](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/04f3f18bead8edf45b6f9096c6b3933efb4fa61d))
+* **sdk:** reject sign+execute bitmap unions in grantFlow merge ([40c9cde](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/40c9cde91b188b3174be70dbd988b3592448169a))
+* **sdk:** tighten grantFlow sign/execute mix checks to meta bits ([6a26eaa](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/6a26eaa62f463e68d085b234f6e64039fd979845))
+
 ## [2.0.2](https://github.com/PracticalParticle/Bloxchain-Protocol/compare/sdk-v2.0.1...sdk-v2.0.2) (2026-12-02)
 
 
