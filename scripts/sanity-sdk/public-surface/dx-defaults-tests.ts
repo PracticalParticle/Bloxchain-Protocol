@@ -231,6 +231,16 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
       'fromOfficialNetwork: factory address is the declared official one',
       factory.address === getOfficialBasicMint(sepolia).factory
     );
+    let chainMismatch = false;
+    try {
+      BasicFactory.fromOfficialNetwork(client, wallet, sepolia, { id: 1 } as Chain);
+    } catch (e: any) {
+      chainMismatch =
+        /chainId/.test(e?.message ?? '') &&
+        String(e?.message ?? '').includes(String(sepolia.chainId)) &&
+        String(e?.message ?? '').includes('1');
+    }
+    add('fromOfficialNetwork rejects a chain.id that does not match the network', chainMismatch);
   }
   {
     const { client, wallet } = recordingClients({ simulateError: revertError(encodeError('OperationFailed()')) });
@@ -255,6 +265,14 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
 
   // ---------------- Batch gas ----------------
   {
+    let zeroScaleThrows = false;
+    try {
+      batchGas('roleConfig', 1, { scale: 0n });
+    } catch (e: any) {
+      zeroScaleThrows = /scale must be a positive/.test(e?.message ?? '');
+    }
+    add('batchGas rejects a non-positive scale override', zeroScaleThrows);
+
     const six = batchGas('guardConfig', 6);
     add('guardConfig x6 (cap-era) covers the measured ~2.94M', six >= 2_935_687n, String(six));
     add('envelope guardConfigBatch is below a measured 4-action batch (documented as 1-action only)',
@@ -335,7 +353,9 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
     const why = await explainTransaction(txClient, HASH);
     add(
       'explainTransaction decodes a reverted transaction by hash (replay at the parent block)',
-      why.outcome === 'reverted' && why.error?.errorName === 'TargetNotWhitelisted',
+      why.outcome === 'reverted' &&
+        why.error?.errorName === 'TargetNotWhitelisted' &&
+        /approximate replay/.test(why.summary),
       why.summary
     );
     const innerClient = {
@@ -402,14 +422,43 @@ export async function runDxDefaultsTests(): Promise<SurfaceTestResult[]> {
       { role, executionSelector: TRANSFER, actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE] },
       { role, executionSelector: TRANSFER, actions: [TxAction.SIGN_META_APPROVE] },
     ]);
-    const sameSideBit = Number(sameSide[0].permissions[0]?.grantedActionsBitmap ?? 0);
+    const mergedBit =
+      (1 << TxAction.SIGN_META_REQUEST_AND_APPROVE) | (1 << TxAction.SIGN_META_APPROVE);
+    const sameSideEncoded = flowGrantActions(sameSide).map((a) => {
+      const [, perm] = decodeAbiParameters(
+        parseAbiParameters('bytes32, (bytes4, uint16, bytes4[])'),
+        a.data as Hex
+      ) as any;
+      return Number(perm[1]);
+    });
     add(
       'grantFlow merges same-side signer actions on one selector',
       flowGrantActions(sameSide).length === 2 &&
-        (sameSideBit & (1 << TxAction.SIGN_META_REQUEST_AND_APPROVE)) !== 0 &&
-        (sameSideBit & (1 << TxAction.SIGN_META_APPROVE)) !== 0,
-      String(sameSideBit)
+        sameSideEncoded.length === 2 &&
+        sameSideEncoded.every((bit) => bit === mergedBit),
+      sameSideEncoded.join(', ')
     );
+
+    let incompatibleHandlers = false;
+    try {
+      await grantFlow([
+        {
+          role,
+          executionSelector: TRANSFER,
+          actions: [TxAction.SIGN_META_REQUEST_AND_APPROVE],
+          executionHandlerForSelectors: [HANDLER],
+        },
+        {
+          role,
+          executionSelector: TRANSFER,
+          actions: [TxAction.SIGN_META_APPROVE],
+          executionHandlerForSelectors: [TRANSFER],
+        },
+      ]);
+    } catch (e: any) {
+      incompatibleHandlers = /incompatible handlerForSelectors/.test(e?.message ?? '');
+    }
+    add('grantFlow refuses to merge halves with incompatible handlerForSelectors', incompatibleHandlers);
 
     let mixedThrows = false;
     try {

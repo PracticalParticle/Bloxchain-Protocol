@@ -73,32 +73,51 @@ const REJECTION_REASONS: Record<AccountRejection, string> = {
  * transport problem. RPC timeouts and provider failures must surface to the caller.
  *
  * Class-based only: match nested `ContractFunctionRevertedError` /
- * `ContractFunctionZeroDataError`. Do not classify by generic message substrings such as
- * "does not exist", which also appear on JSON-RPC method-not-found transport errors.
+ * `ContractFunctionZeroDataError`. Also unwraps SDK `BloxchainContractError` (and any
+ * `Error` with a `cause` / `originalError`) so wrapped zero-data answers stay expected.
+ * Do not classify by generic message substrings such as "does not exist", which also
+ * appear on JSON-RPC method-not-found transport errors.
  */
 export function isExpectedContractFailure(error: unknown): boolean {
   const isContractAnswer = (value: unknown): boolean =>
     value instanceof ContractFunctionRevertedError ||
     value instanceof ContractFunctionZeroDataError;
 
-  if (isContractAnswer(error)) return true;
+  const visited = new Set<unknown>();
+  const walk = (value: unknown): boolean => {
+    if (value === undefined || value === null || visited.has(value)) return false;
+    visited.add(value);
 
-  if (error instanceof ContractFunctionExecutionError) {
-    if (isContractAnswer(error.cause)) return true;
-  }
+    if (isContractAnswer(value)) return true;
 
-  if (error instanceof BaseError) {
-    let current: BaseError | undefined = error;
-    while (current) {
-      if (isContractAnswer(current)) return true;
-      if (current instanceof ContractFunctionExecutionError && isContractAnswer(current.cause)) {
-        return true;
-      }
-      current = current.cause instanceof BaseError ? current.cause : undefined;
+    if (value instanceof ContractFunctionExecutionError) {
+      if (isContractAnswer(value.cause)) return true;
     }
-  }
 
-  return false;
+    if (value instanceof BaseError) {
+      let current: BaseError | undefined = value;
+      while (current) {
+        if (isContractAnswer(current)) return true;
+        if (current instanceof ContractFunctionExecutionError && isContractAnswer(current.cause)) {
+          return true;
+        }
+        const nestedCause: unknown = current.cause;
+        current = nestedCause instanceof BaseError ? nestedCause : undefined;
+        if (!current && nestedCause !== undefined && walk(nestedCause)) return true;
+      }
+    }
+
+    // BloxchainContractError (and similar wrappers) are plain Errors with cause / originalError.
+    if (value instanceof Error) {
+      const withExtras = value as Error & { cause?: unknown; originalError?: unknown };
+      if (walk(withExtras.cause)) return true;
+      if (walk(withExtras.originalError)) return true;
+    }
+
+    return false;
+  };
+
+  return walk(error);
 }
 
 /** A read that may legitimately revert; a revert is an answer. Transport errors rethrow. */

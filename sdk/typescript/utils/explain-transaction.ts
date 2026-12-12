@@ -44,7 +44,9 @@ export interface ExplainTransactionOptions {
  * A reverted transaction's receipt carries no revert data, so the outer revert is recovered by
  * replaying the transaction as an `eth_call` against the state **before** its block. That is the
  * same state the transaction saw unless an earlier transaction in the same block changed it, so a
- * replay that succeeds leaves `error` undefined rather than guessing.
+ * replay that succeeds leaves `error` undefined rather than guessing. A decoded replay revert is
+ * labeled as an **approximate** reason in `summary`; use an execution trace when an exact
+ * on-chain failure reason is required.
  *
  * ```ts
  * const why = await explainTransaction(publicClient, hash);
@@ -80,6 +82,8 @@ export async function explainTransaction(
       // Transport / unknown replay failures are reported separately so the summary
       // does not present an RPC glitch as on-chain revert text.
       if (explained.kind === 'revert') {
+        // Parent-block eth_call can differ from the mined tx when an earlier tx in the
+        // same block changed state — treat as an approximate replay reason, not confirmed.
         error = explained;
       } else {
         const detail =
@@ -93,7 +97,7 @@ export async function explainTransaction(
           error: explained,
           innerOutcomes: [],
           innerFailures: [],
-          summary: `reverted: replay failed (${explained.kind}) — ${detail}`,
+          summary: `reverted: approximate replay failed (${explained.kind}) — ${detail}`,
         };
       }
     }
@@ -107,7 +111,9 @@ export async function explainTransaction(
       error,
       innerOutcomes: [],
       innerFailures: [],
-      summary: `reverted: ${why}`,
+      summary: error
+        ? `reverted: approximate replay reason — ${why} (use an execution trace for an exact failure reason)`
+        : `reverted: ${why}`,
     };
   }
 

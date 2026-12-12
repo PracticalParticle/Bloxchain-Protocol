@@ -134,13 +134,31 @@ export interface BatchGasOptions {
    * per-transaction cap ({@link networkMaxTxGas}). Omit on a cap-era network you do not resolve.
    */
   network?: GasCatalogNetwork;
-  /** Override the scale, in {@link GAS_SCALE_UNIT} (e.g. `15_000n` = 1.5x). Wins over `network`. */
+  /**
+   * Override the scale, in {@link GAS_SCALE_UNIT} (e.g. `15_000n` = 1.5x). Wins over `network`.
+   * Must be positive; `0n` or negative throws (never returns a zero inner limit).
+   */
   scale?: bigint;
   /** Override the per-transaction cap. Wins over `network`. */
   cap?: bigint;
 }
 
+function resolveScale(options: BatchGasOptions): bigint {
+  const scale = options.scale ?? networkGasScale(options.network);
+  if (scale <= 0n) {
+    throw new Error(
+      `gas scale must be a positive integer in GAS_SCALE_UNIT (${GAS_SCALE_UNIT.toString()} = 1.0x); got ${scale.toString()}`
+    );
+  }
+  return scale;
+}
+
 function ceilScale(gas: bigint, scale: bigint): bigint {
+  if (scale <= 0n) {
+    throw new Error(
+      `gas scale must be a positive integer in GAS_SCALE_UNIT (${GAS_SCALE_UNIT.toString()} = 1.0x); got ${scale.toString()}`
+    );
+  }
   return (gas * scale + GAS_SCALE_UNIT - 1n) / GAS_SCALE_UNIT;
 }
 
@@ -188,7 +206,9 @@ export function batchGas(path: GovernedGasPath, actions: number, options: BatchG
     );
   }
   const { base, perAction } = GAS_ENVELOPE.perPath[path];
-  const scale = options.scale ?? networkGasScale(options.network);
+  // Count-based sizing fits grants / whitelist / register actions. State-dependent role teardown
+  // (REMOVE_ROLE) is not sized here — see docs/gas-and-transaction-limits.md.
+  const scale = resolveScale(options);
   const gas = ceilScale(base + BigInt(actions) * perAction, scale);
   // Cap check uses the same outer envelope as `outerGas: 'floor'` ({@link governedWriteGas}).
   governedWriteGas(path, gas, options);
@@ -208,7 +228,7 @@ export function governedWriteGas(
   innerGasLimit: bigint,
   options: BatchGasOptions = {}
 ): bigint {
-  const scale = options.scale ?? networkGasScale(options.network);
+  const scale = resolveScale(options);
   const cap = options.cap ?? networkMaxTxGas(options.network);
   const gas = withOuterHeadroom(innerGasLimit) + ceilScale(GAS_ENVELOPE.perPath[path].base, scale);
   assertUnderMaxTxGas(gas, `${path} with inner gasLimit ${innerGasLimit.toString()}`, cap);
@@ -221,7 +241,7 @@ export function governedWriteGas(
  */
 export function maxActionsPerBatch(path: GovernedGasPath, options: BatchGasOptions = {}): number {
   const { base, perAction } = GAS_ENVELOPE.perPath[path];
-  const scale = options.scale ?? networkGasScale(options.network);
+  const scale = resolveScale(options);
   const cap = options.cap ?? networkMaxTxGas(options.network);
   const fits = (n: number) => {
     if (n > MAX_BATCH_SIZE) return false;

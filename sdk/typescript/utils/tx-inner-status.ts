@@ -166,6 +166,9 @@ export function readInnerOutcomes(
   const wanted = options.address?.toLowerCase();
   const scoped = wanted ? logs.filter((l) => l.address?.toLowerCase() === wanted) : logs;
 
+  // Key by emitter address + txId so multi-account receipts cannot overwrite each other.
+  const resultKey = (address: string, txId: bigint | string) =>
+    `${address.toLowerCase()}:${String(txId)}`;
   const results = new Map<string, Hex>();
   const terminal: InnerTxOutcome[] = [];
 
@@ -183,7 +186,7 @@ export function readInnerOutcomes(
     }
 
     if (decoded.eventName === 'TxExecutionResult') {
-      results.set(String(decoded.args.txId), decoded.args.result as Hex);
+      results.set(resultKey(log.address, decoded.args.txId as bigint), decoded.args.result as Hex);
       continue;
     }
 
@@ -204,7 +207,7 @@ export function readInnerOutcomes(
   }
 
   for (const outcome of terminal) {
-    const result = results.get(String(outcome.txId));
+    const result = results.get(resultKey(outcome.address, outcome.txId));
     if (result !== undefined) outcome.result = result;
     if (outcome.status === TxStatus.FAILED && result && result.length >= 10) {
       const decodedRevert = decodeRevert(result, options.abi);

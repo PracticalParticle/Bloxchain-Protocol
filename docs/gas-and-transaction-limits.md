@@ -84,6 +84,12 @@ which applies `base + n x perAction` (`GAS_ENVELOPE.perPath`) and throws `MaxTxG
 when the batch cannot fit one transaction. Helper reference:
 [API Reference, sizing governed writes](./api-reference.md#sizing-governed-writes-and-config-batches).
 
+Count-based sizing fits grants, whitelist entries, and similar actions whose cost scales with
+`n`. Do **not** use `batchGas('roleConfig', n)` alone to size a state-dependent teardown such as
+`REMOVE_ROLE` (storage walks grow with wallets and function permissions still on the role). Pass
+an explicit inner `gasLimit` measured for that cleanup, or split cleanup into bounded
+`REVOKE_WALLET` / `REMOVE_FUNCTION_FROM_ROLE` batches first, then remove the empty role.
+
 ```typescript
 import { MAX_TX_GAS, GAS_ENVELOPE, assertUnderMaxTxGas, batchGas, withOuterHeadroom } from '@bloxchain/sdk';
 ```
