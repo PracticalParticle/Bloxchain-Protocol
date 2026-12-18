@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bug Fixes
 
-* **sdk:** harden DX from CodeRabbit Wave A/B review ([41883c0](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/41883c063168a370615ac7b6151810d699e0a333))
+* **sdk:** harden DX from CodeRabbit review ([41883c0](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/41883c063168a370615ac7b6151810d699e0a333))
 * **sdk:** harden review follow-ups for gas, grants, and explain ([8f8ce33](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/8f8ce3318dc4e23be0fc0a078a8a8faccc47ec4a))
 * **sdk:** harden review follow-ups for gas, grants, and explain ([04f3f18](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/04f3f18bead8edf45b6f9096c6b3933efb4fa61d))
 * **sdk:** reject sign+execute bitmap unions in grantFlow merge ([40c9cde](https://github.com/PracticalParticle/Bloxchain-Protocol/commit/40c9cde91b188b3174be70dbd988b3592448169a))
