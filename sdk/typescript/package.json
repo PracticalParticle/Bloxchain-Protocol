@@ -62,9 +62,9 @@
     "access": "public"
   },
   "devDependencies": {
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "typescript": "6.0.2",
-    "viem": "2.58.8"
+    "viem": "2.58.10"
   },
   "peerDependencies": {
     "@bloxchain/contracts": "^2.0.0",
