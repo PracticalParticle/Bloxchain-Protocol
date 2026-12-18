@@ -1,3 +1,5 @@
 mythril==0.24.8
 # Mythril caps coverage below 7; newer pytest-cov releases require coverage 7+.
 pytest-cov==4.1.0
+# Floor for GHSA filelock cluster (Dependabot); resolved graph pins ==4.3.0.
+filelock>=4.3.0

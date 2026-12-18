@@ -13,7 +13,7 @@ security scans do not resolve mutable transitive dependencies at run time.
 
 Regenerate the `.txt` files with Python 3.11 and `pip-compile
 --generate-hashes`. Install them with Python 3.11 as well. Pillow 13.0.0 and
-filelock 4.2.4 in the Mythril lockfile require that interpreter:
+filelock 4.3.0 in the Mythril lockfile require that interpreter:
 
 ```bash
 python3.11 -m pip install --require-hashes -r .github/requirements/slither.txt
