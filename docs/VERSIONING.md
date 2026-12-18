@@ -9,27 +9,26 @@ These numbers are **not** required to match.
 | Layer | Where | Example | Bumped when |
 |-------|--------|---------|-------------|
 | **A. On-chain protocol** | `contracts/core/lib/EngineBlox.sol` → `VERSION`; mirrored in `sdk/typescript/lib/EngineBlox.tsx` | `"1.1.0"` | EIP-712 / meta-tx domain break, incompatible EngineBlox semantics |
-| **B. npm `@bloxchain/contracts`** | `package/package.json` | `2.0.0` | Publishable Solidity artifact changes (ABI, packaged sources) |
-| **C. npm `@bloxchain/sdk`** | `sdk/typescript/package.json` | `2.0.1` | TypeScript SDK fixes and features |
+| **B. npm `@bloxchain/contracts`** | `package/package.json` | `2.x.x` | Publishable Solidity artifact changes (ABI, packaged sources) |
+| **C. npm `@bloxchain/sdk`** | `sdk/typescript/package.json` | `2.x.x` | TypeScript SDK fixes and features |
 
-**Example:** npm `@bloxchain/sdk@2.0.1` does **not** mean on-chain `EngineBlox.VERSION` became `2.0.1`. Protocol bumps are rare and manual. Exact npm patch/minor numbers in the example column are illustrative; check npm `latest` / GitHub tags for the current release.
+**Example:** a newer `@bloxchain/sdk` patch or minor does **not** change on-chain `EngineBlox.VERSION`. Protocol bumps are rare and manual. Exact npm patch/minor numbers live on [npm](https://www.npmjs.com/package/@bloxchain/sdk) and GitHub tags (`sdk-v*`, `contracts-v*`), not as evergreen cells in this guide.
 
 ## Compatibility matrix
 
 | On-chain `VERSION` | `@bloxchain/contracts` | `@bloxchain/sdk` | Notes |
 |--------------------|-------------------------|------------------|--------|
 | `1.0.0` | `1.x.x` | `1.x.x` | Historical line (CreateX catalog `createx-v1`). SDK on that line declared peer `@bloxchain/contracts` `^1.0.0`. Pin both packages to the same concrete `1.x` in lockfiles if you still target that fleet. Request-and-approve signs the predicted `txCounter + 1`. No `protocolVersion()` selector. |
-| `1.1.0` | `2.0.0` | `2.0.1` | Published npm `latest` on the current line (catalog **`createx-v1.1.0`**). This SDK release still declares optional peer `@bloxchain/contracts` **`^1.0.0`** (stale vs contracts `2.0.0` — some installs need `legacy-peer-deps` until the next SDK publish). Prefer pinning exact versions in lockfiles. Request-and-approve signs `txId = 0`; ledger id assigned when the record is created. Accounts expose `protocolVersion()`. New EngineBlox + BasicAccount + BasicFactory (new CreateX addresses); existing `1.0.0` clones stay on the archived catalog. SDK resolves the domain per account and supports both on-chain rows. |
-| `1.1.0` | `2.0.0` | next (`≥2.0.2`) | Repo tip after the peer bump: `sdk/typescript/package.json` declares optional peer `@bloxchain/contracts` **`^2.0.0`**. Publish that tip as the next SDK patch (expected `2.0.2` via Release Please on `main`) so npm `latest` matches. Same catalog and on-chain behavior as the `2.0.1` row. |
+| `1.1.0` | `2.x.x` | `2.x.x` | Current line (catalog **`createx-v1.1.0`**). Optional peer `@bloxchain/contracts` **`^2.0.0`** from SDK **`2.0.2`** onward (`2.0.1` still declared **`^1.0.0`**). Prefer pinning exact versions in lockfiles. Request-and-approve signs `txId = 0`; ledger id assigned when the record is created. Accounts expose `protocolVersion()`. New EngineBlox + BasicAccount + BasicFactory (new CreateX addresses); existing `1.0.0` clones stay on the archived catalog. SDK resolves the domain per account and supports both on-chain rows. |
 
 **CreateX address catalog (with `1.1.0` on-chain):** the published current catalog id is **`createx-v1.1.0`** in [`official-deployed-addresses.json`](../official-deployed-addresses.json). Prior catalog **`createx-v1`** is kept under `archivedCatalogs` for history only — it is not the default integrator surface. Addresses are identical across networks that declare the same catalog id; they differ between catalog versions. See [README — Official CreateX catalog](../README.md#official-createx-catalog).
 
-Update this table when **A** or the supported major line for **B/C** changes.
+Update this table when **A** or the supported **major** line for **B/C** changes. Do **not** rewrite it for every SDK or contracts patch/minor on the same major.
 
 ## npm packages
 
 - **`@bloxchain/contracts`** and **`@bloxchain/sdk`** use **independent semver** (they do not share a single version number). npm majors can move while on-chain `EngineBlox.VERSION` stays (for example on-chain `1.1.0` with npm major **2**).
-- Current `latest`: `@bloxchain/contracts@2.0.0`, `@bloxchain/sdk@2.0.1` (confirm on npm; SDK `2.0.0` was not published — first public 2.x SDK is `2.0.1`).
+- Current `latest` on the major **2** line: confirm on npm ([`@bloxchain/contracts`](https://www.npmjs.com/package/@bloxchain/contracts), [`@bloxchain/sdk`](https://www.npmjs.com/package/@bloxchain/sdk)). The two packages may sit on different patch/minor numbers. SDK `2.0.0` was not published — first public 2.x SDK was `2.0.1`; from `2.0.2` onward the optional peer is `^2.0.0`.
 - Changelogs: [package/CHANGELOG.md](../package/CHANGELOG.md), [sdk/typescript/CHANGELOG.md](../sdk/typescript/CHANGELOG.md).
 - Repo root is **not** published (`package.json` is `private`).
 
@@ -43,7 +42,7 @@ The first documented **stable** line is **`1.0.0`** on dist-tag **`latest`**.
 
 | You need… | Pin / action |
 |-----------|----------------|
-| SDK bugfix or TS API change | Bump `@bloxchain/sdk` only |
+| SDK bug fix or TS API change | Bump `@bloxchain/sdk` only |
 | New ABI or packaged contract layout | Bump `@bloxchain/contracts`; check SDK release notes and peer range |
 | Protocol signing / meta-tx domain change | Follow **protocol** migration notes; bump SDK when a release includes the mirror; may require wallet/client updates |
 
