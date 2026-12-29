@@ -59,6 +59,7 @@ interface ISecureOwnable {
 
     /**
      * @dev Approves a pending broadcaster update transaction after the release time
+     * @notice Reverts with `PendingSecureRequest` while an ownership transfer is pending.
      * @param txId The transaction ID
      * @return The transaction ID (use getTransaction(txId) for full record)
      */

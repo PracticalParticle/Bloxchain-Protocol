@@ -420,6 +420,113 @@ contract SecureOwnableTest is CommonBase {
         }
     }
 
+    // ============ BROADCASTER UPDATE WHILE OWNERSHIP TRANSFER IS PENDING ============
+
+    /// @dev Opens a broadcaster update, then an ownership transfer, and moves past both release times.
+    function _openBothLanes() internal returns (uint256 updateTxId, uint256 transferTxId) {
+        vm.prank(owner);
+        updateTxId = testAccount.updateBroadcasterRequest(user1, broadcaster);
+        vm.prank(recovery);
+        transferTxId = testAccount.transferOwnershipRequest();
+        advanceTime(DEFAULT_TIMELOCK_PERIOD + 1);
+    }
+
+    function _assertTxStatus(address viewer, uint256 txId, EngineBlox.TxStatus expected) internal {
+        vm.prank(viewer);
+        assertEq(uint8(testAccount.getTransaction(txId).status), uint8(expected));
+    }
+
+    function _signBroadcasterUpdate(uint256 txId, bytes4 handlerSelector, EngineBlox.TxAction action)
+        internal
+        returns (EngineBlox.MetaTransaction memory metaTx)
+    {
+        EngineBlox.MetaTxParams memory params =
+            testAccount.createMetaTxParams(address(testAccount), handlerSelector, action, 1 hours, 0, owner);
+        vm.prank(owner);
+        metaTx = testAccount.generateUnsignedMetaTransactionForExisting(txId, params);
+        metaTx.signature = metaTxSigner.signMetaTransaction(metaTx, 1, address(testAccount));
+    }
+
+    function test_UpdateBroadcasterDelayedApproval_Revert_OwnershipTransferPending() public {
+        (uint256 updateTxId, uint256 transferTxId) = _openBothLanes();
+
+        vm.prank(owner);
+        vm.expectRevert(SharedValidation.PendingSecureRequest.selector);
+        testAccount.updateBroadcasterDelayedApproval(updateTxId);
+        _assertTxStatus(owner, updateTxId, EngineBlox.TxStatus.PENDING);
+        assertEq(testAccount.getBroadcasters()[0], broadcaster);
+
+        // The transfer completes, and the new owner decides on the update that is still pending.
+        vm.prank(recovery);
+        testAccount.transferOwnershipDelayedApproval(transferTxId);
+        assertEq(testAccount.owner(), recovery);
+
+        vm.prank(recovery);
+        testAccount.updateBroadcasterCancellation(updateTxId);
+        _assertTxStatus(recovery, updateTxId, EngineBlox.TxStatus.CANCELLED);
+        assertEq(testAccount.getBroadcasters()[0], broadcaster);
+    }
+
+    function test_UpdateBroadcasterDelayedApproval_NewOwnerCanApproveAfterTransfer() public {
+        (uint256 updateTxId, uint256 transferTxId) = _openBothLanes();
+        vm.prank(recovery);
+        testAccount.transferOwnershipDelayedApproval(transferTxId);
+
+        vm.prank(recovery);
+        testAccount.updateBroadcasterDelayedApproval(updateTxId);
+        _assertTxStatus(recovery, updateTxId, EngineBlox.TxStatus.COMPLETED);
+        assertEq(testAccount.getBroadcasters()[0], user1);
+    }
+
+    function test_UpdateBroadcasterDelayedApproval_AfterOwnershipTransferCancelled() public {
+        (uint256 updateTxId, uint256 transferTxId) = _openBothLanes();
+        vm.prank(recovery);
+        testAccount.transferOwnershipCancellation(transferTxId);
+
+        // The original release time still applies, so no new wait starts.
+        vm.prank(owner);
+        testAccount.updateBroadcasterDelayedApproval(updateTxId);
+        _assertTxStatus(owner, updateTxId, EngineBlox.TxStatus.COMPLETED);
+        assertEq(testAccount.getBroadcasters()[0], user1);
+    }
+
+    function test_UpdateBroadcasterApprovalWithMetaTx_OwnershipTransferPending() public {
+        (uint256 updateTxId, uint256 transferTxId) = _openBothLanes();
+        EngineBlox.MetaTransaction memory metaTx = _signBroadcasterUpdate(
+            updateTxId,
+            SecureOwnableDefinitions.UPDATE_BROADCASTER_APPROVE_META_SELECTOR,
+            EngineBlox.TxAction.SIGN_META_APPROVE
+        );
+
+        vm.prank(broadcaster);
+        testAccount.updateBroadcasterApprovalWithMetaTx(metaTx);
+        _assertTxStatus(owner, updateTxId, EngineBlox.TxStatus.COMPLETED);
+        _assertTxStatus(owner, transferTxId, EngineBlox.TxStatus.PENDING);
+        assertEq(testAccount.getBroadcasters()[0], user1);
+    }
+
+    function test_UpdateBroadcasterCancellation_OwnershipTransferPending() public {
+        (uint256 updateTxId, uint256 transferTxId) = _openBothLanes();
+        vm.prank(owner);
+        testAccount.updateBroadcasterCancellation(updateTxId);
+        _assertTxStatus(owner, updateTxId, EngineBlox.TxStatus.CANCELLED);
+        _assertTxStatus(owner, transferTxId, EngineBlox.TxStatus.PENDING);
+    }
+
+    function test_UpdateBroadcasterCancellationWithMetaTx_OwnershipTransferPending() public {
+        (uint256 updateTxId, uint256 transferTxId) = _openBothLanes();
+        EngineBlox.MetaTransaction memory metaTx = _signBroadcasterUpdate(
+            updateTxId,
+            SecureOwnableDefinitions.UPDATE_BROADCASTER_CANCEL_META_SELECTOR,
+            EngineBlox.TxAction.SIGN_META_CANCEL
+        );
+
+        vm.prank(broadcaster);
+        testAccount.updateBroadcasterCancellationWithMetaTx(metaTx);
+        _assertTxStatus(owner, updateTxId, EngineBlox.TxStatus.CANCELLED);
+        _assertTxStatus(owner, transferTxId, EngineBlox.TxStatus.PENDING);
+    }
+
     // ============ RECOVERY UPDATE TESTS ============
 
     function test_UpdateRecoveryExecutionParams_ValidAddress() public {
