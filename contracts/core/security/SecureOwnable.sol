@@ -31,6 +31,9 @@ import "./interface/ISecureOwnable.sol";
  * A new ownership-transfer request is allowed if no ownership transfer is already pending
  * (a broadcaster update may still be pending). A new broadcaster-update request is allowed only
  * when neither type has a pending request.
+ * While an ownership transfer is pending, `updateBroadcasterDelayedApproval` reverts with
+ * `PendingSecureRequest`. The broadcaster update stays pending with its original release time, and its
+ * meta-tx approval and both cancellation paths stay available.
  *
  * **Ownership transfer vs recovery (threat model):**
  * - `transferOwnershipRequest` snapshots `getRecovery()` into the pending tx `executionParams`. On execution,
@@ -202,11 +205,13 @@ abstract contract SecureOwnable is BaseStateMachine, ISecureOwnable {
 
     /**
      * @dev Approves a pending broadcaster update transaction after the release time
+     * @notice Reverts with `PendingSecureRequest` while an ownership transfer is pending.
      * @param txId The transaction ID
      * @return The transaction ID
      */
     function updateBroadcasterDelayedApproval(uint256 txId) public returns (uint256) {
         SharedValidation.validateOwner(owner());
+        _requireNoPendingRequest(SecureOwnableDefinitions.OWNERSHIP_TRANSFER);
         return _completeApprove(_approveTransaction(txId));
     }
 
